@@ -44,7 +44,8 @@
 <script>
 (function () {
     const token = localStorage.getItem('authToken') || localStorage.getItem('token') || sessionStorage.getItem('token');
-    const headers = { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` };
+    const headers = { 'Content-Type': 'application/json' };
+    if (token && token !== 'null' && token !== 'undefined') headers.Authorization = `Bearer ${token}`;
     const fmt = (n) => 'GH₵ ' + Number(n || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
     const urlTab = new URLSearchParams(window.location.search).get('tab');

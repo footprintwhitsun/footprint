@@ -353,7 +353,8 @@
     <script>
     (function () {
         const token = localStorage.getItem('authToken') || localStorage.getItem('token') || sessionStorage.getItem('token');
-        const authHeaders = { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` };
+        const authHeaders = { 'Content-Type': 'application/json' };
+        if (token && token !== 'null' && token !== 'undefined') authHeaders.Authorization = `Bearer ${token}`;
         const esc = (v) => String(v == null ? '' : v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
         const money = (n) => (typeof formatCurrency === 'function' ? formatCurrency(Number(n) || 0) : 'GH₵ ' + (Number(n) || 0).toFixed(2));
         const moneyPlain = (n) => Number(n || 0).toFixed(2);

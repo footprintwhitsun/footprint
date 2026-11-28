@@ -38,7 +38,8 @@
 <script>
 (function () {
     const token = localStorage.getItem('authToken') || localStorage.getItem('token') || sessionStorage.getItem('token');
-    const headers = { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` };
+    const headers = { 'Content-Type': 'application/json' };
+    if (token && token !== 'null' && token !== 'undefined') headers.Authorization = `Bearer ${token}`;
     const esc = OkwUI.escapeHtml;
     const fmt = (n) => (typeof formatCurrency === 'function' ? formatCurrency(n) : 'GH₵ ' + Number(n || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
     const monthStart = () => new Date().toISOString().slice(0, 8) + '01';

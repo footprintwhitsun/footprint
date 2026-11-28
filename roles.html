@@ -105,7 +105,9 @@
 (function () {
     const ACTIONS = ['view', 'create', 'edit', 'delete', 'approve', 'export'];
     const token = localStorage.getItem('authToken') || localStorage.getItem('token') || sessionStorage.getItem('token');
-    const headers = { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` };
+    const headers = { 'Content-Type': 'application/json' };
+    if (token && token !== 'null' && token !== 'undefined') headers.Authorization = `Bearer ${token}`;
+    const apiFetch = (url, opts = {}) => window.fetch(url, { credentials: 'include', ...opts, headers: { ...headers, ...(opts.headers || {}) } });
 
     let roles = [];
     let modules = [];
@@ -113,7 +115,7 @@
     let selectedRole = null;
 
     async function loadData() {
-        const res = await fetch('/api/roles', { headers });
+        const res = await apiFetch('/api/roles', { headers });
         if (!res.ok) {
             OkwUI.toast('Failed to load roles', 'danger');
             return;
@@ -240,7 +242,7 @@
         if (!selectedRole) return;
         const permissions = collectMatrixPermissions();
         const roleName = document.getElementById('role-name-input')?.value.trim();
-        const res = await fetch(`/api/roles/${selectedRole.id}`, {
+        const res = await apiFetch(`/api/roles/${selectedRole.id}`, {
             method: 'PUT',
             headers,
             body: JSON.stringify({ name: roleName || selectedRole.name, permissions })
@@ -258,7 +260,7 @@
         const name = prompt('New role name (e.g., Storekeeper, Driver, Yard Supervisor):');
         if (!name || !name.trim()) return;
         const description = prompt('Short description for this role:', '') || '';
-        const res = await fetch('/api/roles', {
+        const res = await apiFetch('/api/roles', {
             method: 'POST',
             headers,
             body: JSON.stringify({ name: name.trim(), description, permissions: { home: ['view'] } })
@@ -277,7 +279,7 @@
         if (!selectedRole) return;
         const name = prompt(`Copy "${selectedRole.name}" as:`, `${selectedRole.name} Copy`);
         if (!name || !name.trim()) return;
-        const res = await fetch(`/api/roles/${selectedRole.id}/copy`, {
+        const res = await apiFetch(`/api/roles/${selectedRole.id}/copy`, {
             method: 'POST',
             headers,
             body: JSON.stringify({ name: name.trim() })
@@ -296,7 +298,7 @@
         if (!selectedRole || selectedRole.is_system) return;
         const ok = await OkwUI.confirm('Delete Role', `Delete custom role "${selectedRole.name}"?`, { danger: true, confirmText: 'Delete' });
         if (!ok) return;
-        const res = await fetch(`/api/roles/${selectedRole.id}`, { method: 'DELETE', headers });
+        const res = await apiFetch(`/api/roles/${selectedRole.id}`, { method: 'DELETE', headers });
         if (res.ok) {
             selectedRole = null;
             OkwUI.toast('Role deleted', 'success');

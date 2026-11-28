@@ -841,9 +841,11 @@ document.getElementById('btnCloseStmt').addEventListener('click', function(){ wi
                 const name = backdrop.querySelector('#ac-name').value.trim();
                 if (!name) return OkwUI.toast('Customer name is required', 'warning');
                 const token = localStorage.getItem('authToken') || localStorage.getItem('token');
+                const hdrs = { 'Content-Type': 'application/json' };
+                if (token && token !== 'null' && token !== 'undefined') hdrs.Authorization = `Bearer ${token}`;
                 const res = await fetch('/api/pos/customers/quick', {
                     method: 'POST',
-                    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+                    headers: hdrs,
                     credentials: 'include',
                     body: JSON.stringify({
                         name,

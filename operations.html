@@ -56,10 +56,12 @@
 <script>
 (function () {
     const token = localStorage.getItem('authToken') || localStorage.getItem('token') || sessionStorage.getItem('token');
-    const headers = { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` };
+    const headers = { 'Content-Type': 'application/json' };
+    if (token && token !== 'null' && token !== 'undefined') headers.Authorization = `Bearer ${token}`;
+    const apiFetch = (url, opts = {}) => window.fetch(url, { credentials: 'include', ...opts, headers: { ...headers, ...(opts.headers || {}) } });
 
     async function renderDeliveries() {
-        const res = await fetch('/api/deliveries', { headers });
+        const res = await apiFetch('/api/deliveries', { headers });
         const d = await res.json().catch(() => ({}));
         const list = d.deliveries || [];
         document.getElementById('op-panel').innerHTML = `<div id="del-tbl"></div>`;
@@ -89,7 +91,7 @@
     window.__delStatus = async (id, status) => {
         let receiver_name = '';
         if (status === 'Delivered') receiver_name = prompt('Signed / received by (name):', '') || '';
-        const res = await fetch(`/api/deliveries/${id}/status`, { method: 'PATCH', headers, body: JSON.stringify({ status, receiver_name }) });
+        const res = await apiFetch(`/api/deliveries/${id}/status`, { method: 'PATCH', headers, body: JSON.stringify({ status, receiver_name }) });
         if (res.ok) { OkwUI.toast(`Delivery marked ${status}`, 'success'); renderDeliveries(); }
     };
 
@@ -112,7 +114,7 @@
             const q = document.getElementById('sc-query').value.trim();
             const qty = document.getElementById('sc-qty').value;
             if (!q || qty === '') return OkwUI.toast('Enter item/barcode and counted qty', 'warning');
-            const r = await fetch(`/api/pos/search?q=${encodeURIComponent(q)}&limit=1`, { headers });
+            const r = await apiFetch(`/api/pos/search?q=${encodeURIComponent(q)}&limit=1`, { headers });
             const d = await r.json().catch(() => ({}));
             const prod = (d.products || [])[0];
             if (!prod) return OkwUI.toast('Product not found', 'danger');
@@ -132,14 +134,14 @@
 
         document.getElementById('sc-submit').onclick = async () => {
             if (!scanned.length) return;
-            const r = await fetch('/api/daily-close/submit-counts', { method: 'POST', headers, body: JSON.stringify({ counts: scanned }) });
+            const r = await apiFetch('/api/daily-close/submit-counts', { method: 'POST', headers, body: JSON.stringify({ counts: scanned }) });
             const d = await r.json().catch(() => ({}));
             if (r.ok) { OkwUI.toast(`Applied ${d.adjusted} stock adjustments`, 'success'); scanned.length = 0; }
         };
     }
 
     async function renderReorder() {
-        const res = await fetch('/api/reorder/suggestions', { headers });
+        const res = await apiFetch('/api/reorder/suggestions', { headers });
         const d = await res.json().catch(() => ({}));
         const items = d.suggestions || [];
         const totalUnits = items.reduce((s, it) => s + Number(it.suggested_qty || 0), 0);
@@ -172,7 +174,7 @@
         document.getElementById('btn-draft-po').onclick = async () => {
             if (!items.length) return OkwUI.toast('No items need reordering', 'info');
             const supplier = prompt('Supplier name for draft PO:', 'Primary Supplier') || 'Primary Supplier';
-            const r = await fetch('/api/reorder/draft-po', { method: 'POST', headers, body: JSON.stringify({ items, supplier_name: supplier }) });
+            const r = await apiFetch('/api/reorder/draft-po', { method: 'POST', headers, body: JSON.stringify({ items, supplier_name: supplier }) });
             const resData = await r.json().catch(() => ({}));
             if (r.ok) OkwUI.toast(`Draft PO ${resData.purchase_order?.po_number || ''} created`, 'success');
         };

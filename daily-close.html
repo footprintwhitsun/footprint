@@ -166,7 +166,9 @@
 <script>
 (function () {
     const token = localStorage.getItem('authToken') || localStorage.getItem('token') || sessionStorage.getItem('token');
-    const headers = { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` };
+    const headers = { 'Content-Type': 'application/json' };
+    if (token && token !== 'null' && token !== 'undefined') headers.Authorization = `Bearer ${token}`;
+    const apiFetch = (url, opts = {}) => window.fetch(url, { credentials: 'include', ...opts, headers: { ...headers, ...(opts.headers || {}) } });
     const fmt = (n) => Number(n || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
     const dateIn = document.getElementById('dc-date');
@@ -175,7 +177,7 @@
 
     async function loadBranches() {
         try {
-            const res = await fetch('/api/branches', { headers });
+            const res = await apiFetch('/api/branches', { headers });
             if (!res.ok) return;
             const d = await res.json();
             const list = Array.isArray(d) ? d : (d.branches || []);
@@ -190,7 +192,7 @@
     async function loadDailyClose() {
         const date = dateIn.value;
         const branch = document.getElementById('dc-branch').value;
-        const res = await fetch(`/api/daily-close?date=${encodeURIComponent(date)}&branch=${encodeURIComponent(branch)}`, { headers });
+        const res = await apiFetch(`/api/daily-close?date=${encodeURIComponent(date)}&branch=${encodeURIComponent(branch)}`, { headers });
         if (!res.ok) return OkwUI.toast('Failed to load daily close data', 'danger');
         currentData = await res.json();
         document.getElementById('inv-sheet-meta').textContent = `OKWESIWA CO LTD · ${currentData.branch || 'All branches'} · ${currentData.date}`;
@@ -285,7 +287,7 @@
 
     document.getElementById('btn-close-day').onclick = async () => {
         const counted = parseFloat(document.getElementById('dc-counted-cash').value || 0);
-        const res = await fetch('/api/daily-close/close', {
+        const res = await apiFetch('/api/daily-close/close', {
             method: 'POST', headers,
             body: JSON.stringify({ date: dateIn.value, branch: document.getElementById('dc-branch').value, counted_cash: counted })
         });
@@ -299,14 +301,14 @@
             .filter(inp => inp.value !== '')
             .map(inp => ({ barcode: inp.dataset.phys, physical_count: inp.value, closing_stock: inp.dataset.closing }));
         if (!counts.length) return OkwUI.toast('Enter at least one physical count first', 'warning');
-        const res = await fetch('/api/daily-close/submit-counts', { method: 'POST', headers, body: JSON.stringify({ counts }) });
+        const res = await apiFetch('/api/daily-close/submit-counts', { method: 'POST', headers, body: JSON.stringify({ counts }) });
         const d = await res.json().catch(() => ({}));
         if (res.ok) { OkwUI.toast(`Applied ${d.adjusted} stock adjustments`, 'success'); loadDailyClose(); }
         else OkwUI.toast(d.message || 'Failed to apply counts', 'danger');
     };
 
     document.getElementById('btn-email-ceo').onclick = async () => {
-        const res = await fetch('/api/daily-close/email-ceo', {
+        const res = await apiFetch('/api/daily-close/email-ceo', {
             method: 'POST', headers, body: JSON.stringify({ date: dateIn.value, branch: document.getElementById('dc-branch').value })
         });
         const d = await res.json().catch(() => ({}));
