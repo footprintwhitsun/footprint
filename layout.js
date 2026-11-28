@@ -101,6 +101,11 @@
         { label: 'List Stock Adjustments', url: '/stock-adjustments?tab=list', roles: ['ceo', 'admin', 'manager', 'store_manager'], group: 'Stock Adjustment', icon: 'layers' },
         { label: 'Add Stock Adjustment', url: '/stock-adjustments?tab=add', roles: ['ceo', 'admin', 'manager', 'store_manager'], group: 'Stock Adjustment', icon: 'clipboardCheck' },
 
+        // Expenses (immediately under Stock Adjustment)
+        { label: 'List Expenses', url: '/expenses?tab=list', roles: ['ceo', 'admin', 'manager', 'store_manager'], group: 'Expenses', icon: 'dollarSign' },
+        { label: 'Add Expense', url: '/expenses?tab=add', roles: ['ceo', 'admin', 'manager', 'store_manager'], group: 'Expenses', icon: 'receipt' },
+        { label: 'Expense Categories', url: '/expenses?tab=categories', roles: ['ceo', 'admin', 'manager', 'store_manager'], group: 'Expenses', icon: 'folder' },
+
         { label: 'Pending Approvals', url: '/ceo-portal?tab=approvals-pending', roles: ['ceo', 'admin'], group: 'CEO', icon: 'clock' },
         { label: 'Approval History', url: '/ceo-portal?tab=approvals-history', roles: ['ceo', 'admin'], group: 'CEO', icon: 'fileCheck' },
         { label: 'Branches', url: '/ceo-portal?tab=branches', roles: ['ceo', 'admin'], group: 'CEO', icon: 'mapPin' },
@@ -130,10 +135,7 @@
         { label: 'Credit Clients', url: '/credit-customers?tab=clients', roles: ['ceo', 'admin', 'manager', 'store_manager'], group: 'Credit', icon: 'creditCard' },
         { label: 'Manager Authorization', url: '/credit-customers?tab=auth', roles: ['ceo', 'admin', 'manager', 'store_manager'], group: 'Credit', icon: 'lock' },
 
-        // Expenses & Accounts (Money)
-        { label: 'List Expenses', url: '/expenses?tab=list', roles: ['admin', 'manager', 'store_manager'], group: 'Accounts', subgroup: 'Expenses & Cash', icon: 'dollarSign' },
-        { label: 'Add Expense', url: '/expenses?tab=add', roles: ['admin', 'manager', 'store_manager'], group: 'Accounts', subgroup: 'Expenses & Cash', icon: 'receipt' },
-        { label: 'Expense Categories', url: '/expenses?tab=categories', roles: ['admin', 'manager', 'store_manager'], group: 'Accounts', subgroup: 'Expenses & Cash', icon: 'folder' },
+        // Accounts (General Ledger)
         { label: 'Chart of Accounts', url: '/money?tab=coa', roles: ['ceo', 'admin', 'manager', 'store_manager'], group: 'Accounts', subgroup: 'General Ledger', icon: 'fileCheck' },
         { label: 'Journal Entries', url: '/money?tab=journal', roles: ['ceo', 'admin', 'manager', 'store_manager'], group: 'Accounts', subgroup: 'General Ledger', icon: 'receipt' },
         { label: 'Trial Balance & Balance Sheet', url: '/money?tab=trial-balance', roles: ['ceo', 'admin', 'manager', 'store_manager'], group: 'Accounts', subgroup: 'General Ledger', icon: 'barChart' },
@@ -1206,6 +1208,7 @@
                     'Sell': 'shoppingBag',
                     'Stock Transfers': 'truck',
                     'Stock Adjustment': 'layers',
+                    'Expenses': 'dollarSign',
                     'CEO': 'shield',
                     'Company': 'layers',
                     'Credit': 'creditCard',
