@@ -92,6 +92,10 @@
         { label: 'Add Promotions & Discount', url: '/promotions', roles: ['ceo', 'admin', 'manager', 'store_manager'], group: 'Sell', icon: 'tag' },
         { label: 'Import Sales', url: '/sell?tab=import', roles: ['ceo', 'admin', 'manager', 'store_manager'], group: 'Sell', icon: 'upload' },
 
+        // Stock Transfers (immediately under Sell)
+        { label: 'List Stock Transfers', url: '/stock-transfers?tab=list', roles: ['ceo', 'admin', 'manager', 'store_manager'], group: 'Stock Transfers', icon: 'truck' },
+        { label: 'Add Stock Transfer', url: '/stock-transfers?tab=add', roles: ['ceo', 'admin', 'manager', 'store_manager'], group: 'Stock Transfers', icon: 'truck' },
+
         { label: 'Pending Approvals', url: '/ceo-portal?tab=approvals-pending', roles: ['ceo', 'admin'], group: 'CEO', icon: 'clock' },
         { label: 'Approval History', url: '/ceo-portal?tab=approvals-history', roles: ['ceo', 'admin'], group: 'CEO', icon: 'fileCheck' },
         { label: 'Branches', url: '/ceo-portal?tab=branches', roles: ['ceo', 'admin'], group: 'CEO', icon: 'mapPin' },
@@ -118,8 +122,6 @@
         { label: 'Stock Adjustments', url: '/stock-adjustments?tab=list', roles: ['admin', 'manager', 'store_manager'], group: 'Inventory', subgroup: 'Movement', icon: 'layers' },
         { label: 'Add Stock Adjustment', url: '/stock-adjustments?tab=add', roles: ['admin', 'manager', 'store_manager'], group: 'Inventory', subgroup: 'Movement', icon: 'clipboardCheck' },
         { label: 'Bulk Adjustment', url: '/stock-adjustments?tab=bulk', roles: ['admin', 'manager', 'store_manager'], group: 'Inventory', subgroup: 'Movement', icon: 'layers' },
-        { label: 'Stock Transfers', url: '/stock-transfers?tab=list', roles: ['admin', 'manager', 'store_manager'], group: 'Inventory', subgroup: 'Movement', icon: 'truck' },
-        { label: 'Add Stock Transfer', url: '/stock-transfers?tab=add', roles: ['admin', 'manager', 'store_manager'], group: 'Inventory', subgroup: 'Movement', icon: 'truck' },
         { label: 'Deliveries & Counts', url: '/operations', roles: ['admin', 'manager', 'store_manager', 'storekeeper', 'driver'], group: 'Inventory', subgroup: 'Movement', icon: 'clipboardCheck' },
 
         // Credit
@@ -1200,6 +1202,7 @@
                     'Products': 'package',
                     'Purchases': 'shoppingCart',
                     'Sell': 'shoppingBag',
+                    'Stock Transfers': 'truck',
                     'CEO': 'shield',
                     'Company': 'layers',
                     'Credit': 'creditCard',
