@@ -183,6 +183,13 @@
                 if (same) return;
 
                 const isDone = ['received', 'completed'].includes(String(tr.status || '').toLowerCase());
+                const curUser = (() => { try { return JSON.parse(localStorage.getItem('currentUser') || localStorage.getItem('user') || '{}'); } catch (_) { return {}; } })();
+                const curRole = String(curUser.role || '').toLowerCase();
+                const curBranch = String(curUser.store_location || curUser.branch_name || '').toLowerCase().trim();
+                const canReceive = !isDone && (
+                    ['super_admin', 'admin', 'ceo'].includes(curRole) ||
+                    (curBranch && curBranch === String(tr.to_location || '').toLowerCase().trim())
+                );
                 const menu = document.createElement('div');
                 menu.id = 'stFloatingMenu';
                 menu.dataset.forId = String(tr.id);
@@ -191,7 +198,7 @@
                 const st = 'width:100%;text-align:left;background:transparent;border:none;padding:8px 11px;border-radius:6px;font-size:12.5px;font-weight:500;cursor:pointer;display:block;color:#0f172a;box-sizing:border-box;';
                 menu.innerHTML = `
                     <button type="button" role="menuitem" data-sa="view" style="${st}">View / Print</button>
-                    ${!isDone ? `<button type="button" role="menuitem" data-sa="receive" style="${st}font-weight:600;color:#15803d;">Mark Received</button>` : ''}
+                    ${canReceive ? `<button type="button" role="menuitem" data-sa="receive" style="${st}font-weight:600;color:#15803d;">Mark Received</button>` : ''}
                 `;
                 document.body.appendChild(menu);
                 const rect = trigger.getBoundingClientRect();

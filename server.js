@@ -6161,7 +6161,7 @@ app.post('/api/transfers/:id/receive', authenticateToken, requireRole(PAGE_ROLES
         if (resTr.rows.length === 0) throw new Error('Transfer not found');
         const transfer = resTr.rows[0];
 
-        if (transfer.status !== 'In Transit') {
+        if (!['in transit', 'pending'].includes(String(transfer.status || '').toLowerCase())) {
             await client.query('ROLLBACK');
             return res.status(409).json({ message: 'Transfer already processed' });
         }
