@@ -1086,6 +1086,9 @@ async function initDb() {
             ALTER TABLE stock_transfers ADD COLUMN IF NOT EXISTS items JSONB;
             -- databases built by init_db_and_users.js lack this column, which made GET /api/transfers return 500
             ALTER TABLE stock_transfers ADD COLUMN IF NOT EXISTS transfer_date TIMESTAMP DEFAULT CURRENT_TIMESTAMP;
+            ALTER TABLE stock_transfers ADD COLUMN IF NOT EXISTS reference_no VARCHAR(80);
+            ALTER TABLE stock_transfers ADD COLUMN IF NOT EXISTS shipping_charges NUMERIC(12,2) DEFAULT 0;
+            ALTER TABLE stock_transfers ADD COLUMN IF NOT EXISTS total_amount NUMERIC(12,2) DEFAULT 0;
 
             CREATE TABLE IF NOT EXISTS stock_transfer_items (
                 id SERIAL PRIMARY KEY,
@@ -6080,14 +6083,63 @@ app.post('/api/transfers', authenticateToken, requirePermission('stock', 'create
         }
 
         // Insert Transfer AFTER validating and deducting stock
-        await client.query(
-            'INSERT INTO stock_transfers (from_location, to_location, items, status, branch_id) VALUES ($1, $2, $3, $4, $5)',
-            [mappedFrom, mappedTo, JSON.stringify(items), 'In Transit', req.user.store_id || (await mainBranchId(pool, req.user.tenant_id || 1))]
+        const {
+            transferDate = null,
+            referenceNo = '',
+            status: reqStatus = 'In Transit',
+            shippingCharges = 0,
+            notes = ''
+        } = req.body;
+        const safeStatus = ['Pending', 'In Transit', 'Completed', 'Received'].includes(String(reqStatus)) ? String(reqStatus) : 'In Transit';
+        const safeShipping = Number(Math.max(0, Number(shippingCharges || 0)).toFixed(2));
+        const normalizedItems = items.map(it => {
+            const qty = Math.max(0, Number(it.qty || 0));
+            const unitPrice = Math.max(0, Number(it.unit_price ?? it.price ?? 0));
+            return {
+                ...it,
+                qty,
+                unit_price: unitPrice,
+                subtotal: Number((qty * unitPrice).toFixed(2))
+            };
+        });
+        const itemsTotal = normalizedItems.reduce((s, it) => s + it.subtotal, 0);
+        const totalAmount = Number((itemsTotal + safeShipping).toFixed(2));
+        const refNo = String(referenceNo || '').trim() || ('ST-' + new Date().toISOString().slice(0, 10).replace(/-/g, '') + '-' + crypto.randomInt(1000, 9999));
+        const parsedDate = transferDate && !Number.isNaN(new Date(transferDate).getTime()) ? new Date(transferDate).toISOString() : null;
+
+        // If created directly as Completed/Received, also credit the destination branch immediately
+        if (safeStatus === 'Completed' || safeStatus === 'Received') {
+            for (const item of normalizedItems) {
+                const pid = item.product_id ? Number(item.product_id) : null;
+                const bc = item.barcode ? String(item.barcode).trim() : null;
+                await client.query(
+                    `UPDATE products
+                     SET stock = COALESCE(stock, 0) + $1,
+                         stock_levels = jsonb_set(COALESCE(stock_levels, '{}'::jsonb), ARRAY[$2::text], to_jsonb(COALESCE((stock_levels->>$2::text)::numeric, 0) + $1))
+                     WHERE tenant_id = $3 AND deleted_at IS NULL
+                       AND (($4::int IS NOT NULL AND id = $4::int) OR ($5::varchar IS NOT NULL AND barcode = $5::varchar))`,
+                    [item.qty, mappedTo, req.user.tenant_id || 1, pid, bc]
+                );
+            }
+        }
+
+        const trIns = await client.query(
+            `INSERT INTO stock_transfers
+                (from_location, to_location, from_branch_id, to_branch_id, items, status, branch_id, tenant_id, created_by, transfer_date, reference_no, shipping_charges, total_amount, notes)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, COALESCE($10::timestamp, CURRENT_TIMESTAMP), $11, $12, $13, $14)
+             RETURNING id, reference_no`,
+            [
+                mappedFrom, mappedTo, fromMatch ? fromMatch.id : null, toMatch ? toMatch.id : null,
+                JSON.stringify(normalizedItems), safeStatus,
+                req.user.store_id || (await mainBranchId(pool, req.user.tenant_id || 1)),
+                req.user.tenant_id || 1, req.user.id || null,
+                parsedDate, refNo, safeShipping, totalAmount, String(notes || '')
+            ]
         );
 
         await client.query('COMMIT');
-        await logActivity(req, 'CREATE_TRANSFER', { from, to, itemCount: items.length });
-        res.json({ success: true });
+        await logActivity(req, 'CREATE_TRANSFER', { id: trIns.rows[0].id, reference_no: refNo, from: mappedFrom, to: mappedTo, status: safeStatus, shipping_charges: safeShipping, total_amount: totalAmount, itemCount: normalizedItems.length });
+        res.json({ success: true, id: trIns.rows[0].id, reference_no: refNo, total_amount: totalAmount });
     } catch (err) {
         await client.query('ROLLBACK');
         console.error(`Transfer error:`, err.message);

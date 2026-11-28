@@ -96,6 +96,11 @@
         { label: 'List Stock Transfers', url: '/stock-transfers?tab=list', roles: ['ceo', 'admin', 'manager', 'store_manager'], group: 'Stock Transfers', icon: 'truck' },
         { label: 'Add Stock Transfer', url: '/stock-transfers?tab=add', roles: ['ceo', 'admin', 'manager', 'store_manager'], group: 'Stock Transfers', icon: 'truck' },
 
+        // Stock Adjustment (immediately under Stock Transfers)
+        { label: 'Bulk Adjustment', url: '/stock-adjustments?tab=bulk', roles: ['ceo', 'admin', 'manager', 'store_manager'], group: 'Stock Adjustment', icon: 'layers' },
+        { label: 'List Stock Adjustments', url: '/stock-adjustments?tab=list', roles: ['ceo', 'admin', 'manager', 'store_manager'], group: 'Stock Adjustment', icon: 'layers' },
+        { label: 'Add Stock Adjustment', url: '/stock-adjustments?tab=add', roles: ['ceo', 'admin', 'manager', 'store_manager'], group: 'Stock Adjustment', icon: 'clipboardCheck' },
+
         { label: 'Pending Approvals', url: '/ceo-portal?tab=approvals-pending', roles: ['ceo', 'admin'], group: 'CEO', icon: 'clock' },
         { label: 'Approval History', url: '/ceo-portal?tab=approvals-history', roles: ['ceo', 'admin'], group: 'CEO', icon: 'fileCheck' },
         { label: 'Branches', url: '/ceo-portal?tab=branches', roles: ['ceo', 'admin'], group: 'CEO', icon: 'mapPin' },
@@ -119,9 +124,6 @@
         // Inventory (Receiving & Movement; Purchases & Sell Returns moved to their own groups)
         { label: 'Goods Receiving', url: '/inventory?tab=receiving', roles: ['admin', 'manager', 'store_manager'], group: 'Inventory', subgroup: 'Purchasing', icon: 'clipboardCheck' },
         { label: 'Distribution', url: '/inventory?tab=distribution', roles: ['admin', 'manager', 'store_manager'], group: 'Inventory', subgroup: 'Movement', icon: 'truck' },
-        { label: 'Stock Adjustments', url: '/stock-adjustments?tab=list', roles: ['admin', 'manager', 'store_manager'], group: 'Inventory', subgroup: 'Movement', icon: 'layers' },
-        { label: 'Add Stock Adjustment', url: '/stock-adjustments?tab=add', roles: ['admin', 'manager', 'store_manager'], group: 'Inventory', subgroup: 'Movement', icon: 'clipboardCheck' },
-        { label: 'Bulk Adjustment', url: '/stock-adjustments?tab=bulk', roles: ['admin', 'manager', 'store_manager'], group: 'Inventory', subgroup: 'Movement', icon: 'layers' },
         { label: 'Deliveries & Counts', url: '/operations', roles: ['admin', 'manager', 'store_manager', 'storekeeper', 'driver'], group: 'Inventory', subgroup: 'Movement', icon: 'clipboardCheck' },
 
         // Credit
@@ -1203,6 +1205,7 @@
                     'Purchases': 'shoppingCart',
                     'Sell': 'shoppingBag',
                     'Stock Transfers': 'truck',
+                    'Stock Adjustment': 'layers',
                     'CEO': 'shield',
                     'Company': 'layers',
                     'Credit': 'creditCard',

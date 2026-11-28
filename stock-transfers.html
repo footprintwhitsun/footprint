@@ -17,6 +17,33 @@
         body.sidebar-collapsed .main-content { margin-left: var(--sidebar-collapsed-width); }
         .page-wrap { flex: 1; padding: 24px; max-width: 1360px; width: 100%; margin: 0 auto; box-sizing: border-box; }
         @media (max-width: 900px) { .main-content { margin-left: 0; } }
+
+        .st-form, .st-form *, .st-form *::before, .st-form *::after { box-sizing: border-box; }
+        .st-form { display: flex; flex-direction: column; gap: 18px; max-width: 1160px; }
+        .st-card { background: var(--sheet, #ffffff); border: 1px solid var(--edge, #e2e8f0); border-radius: 14px; padding: 20px 22px; }
+        .st-title { font-size: 14px; font-weight: 700; color: var(--ink, #0f172a); margin: 0 0 14px 0; padding-bottom: 10px; border-bottom: 1px solid var(--edge, #e2e8f0); display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+        .st-grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+        .st-grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+        .st-field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+        .st-field label { font-size: 12.5px; font-weight: 600; color: var(--ink-2, #334155); }
+        .st-req { color: #dc2626; }
+        .st-input, .st-select, .st-textarea { width: 100%; min-width: 0; height: 38px; padding: 0 12px; border: 1px solid var(--edge-strong, #cbd5e1); border-radius: 8px; background: var(--sheet, #ffffff); color: var(--ink, #0f172a); font-family: inherit; font-size: 13.5px; outline: none; }
+        .st-textarea { height: auto; min-height: 76px; padding: 10px 12px; resize: vertical; }
+        .st-input:focus, .st-select:focus, .st-textarea:focus { border-color: var(--brand, #273990); box-shadow: 0 0 0 3px rgba(39,57,144,0.12); }
+        .st-search-wrap { position: relative; margin-bottom: 14px; }
+        .st-search-results { position: absolute; top: calc(100% + 4px); left: 0; right: 0; max-height: 260px; overflow-y: auto; background: var(--sheet, #ffffff); border: 1px solid var(--edge-strong, #cbd5e1); border-radius: 10px; box-shadow: 0 12px 28px rgba(15,23,42,0.14); z-index: 60; display: none; }
+        .st-search-item { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 14px; border-bottom: 1px solid var(--edge, #f1f5f9); cursor: pointer; font-size: 13px; }
+        .st-search-item:hover { background: var(--frame-hover, #f8fafc); }
+        .st-table { width: 100%; border-collapse: collapse; min-width: 600px; }
+        .st-table th { text-align: left; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em; color: var(--muted, #64748b); padding: 10px; border-bottom: 1px solid var(--edge, #e2e8f0); background: var(--frame, #f8fafc); }
+        .st-table td { padding: 9px 10px; border-bottom: 1px solid var(--edge, #f1f5f9); font-size: 13px; vertical-align: middle; }
+        .st-table .num { text-align: right; font-variant-numeric: tabular-nums; }
+        .st-cell-in { width: 100%; min-width: 76px; height: 32px; padding: 0 8px; border: 1px solid var(--edge-strong, #cbd5e1); border-radius: 6px; background: var(--sheet, #ffffff); color: var(--ink, #0f172a); font-size: 13px; text-align: right; font-variant-numeric: tabular-nums; }
+        .st-strip { display: flex; justify-content: flex-end; gap: 24px; padding: 12px 14px; margin-top: 12px; background: var(--frame, #f8fafc); border: 1px solid var(--edge, #e2e8f0); border-radius: 10px; font-size: 14px; font-variant-numeric: tabular-nums; }
+        .st-total-banner { display: flex; align-items: center; justify-content: space-between; padding: 14px 18px; margin-top: 16px; border-radius: 12px; background: var(--frame, #f8fafc); border: 1px solid var(--edge-strong, #cbd5e1); }
+        .st-total-banner .val { font-size: 20px; font-weight: 800; color: var(--brand, #273990); font-variant-numeric: tabular-nums; }
+        .st-footer { display: flex; justify-content: flex-end; gap: 10px; flex-wrap: wrap; }
+        @media (max-width: 820px) { .st-grid-3, .st-grid-2 { grid-template-columns: 1fr; } }
     </style>
     <link rel="stylesheet" href="/portal-skin.css">
 </head>
@@ -38,101 +65,430 @@
 <script>
 (function () {
     const token = localStorage.getItem('authToken') || localStorage.getItem('token') || sessionStorage.getItem('token');
-    const headers = { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` };
+    const headers = { 'Content-Type': 'application/json' };
+    if (token && token !== 'null' && token !== 'undefined') headers.Authorization = `Bearer ${token}`;
+    const fmt = (n) => 'GH₵ ' + Number(n || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     const urlTab = new URLSearchParams(window.location.search).get('tab');
     let activeView = ['list', 'add'].includes(urlTab) ? urlTab : 'list';
 
-    async function renderList() {
-        const res = await fetch('/api/transfers', { headers, credentials: 'include' });
-        const rows = await res.json().catch(() => []);
-        const panel = document.getElementById('st-panel');
-        panel.innerHTML = `<div class="okw-action-bar"><a href="/stock-transfers?tab=add" class="okw-btn okw-btn-primary">+ Add Stock Transfer</a></div><div id="st-tbl"></div>`;
-        OkwUI.dataTable('#st-tbl', {
-            columns: [
-                { key: 'transfer_date', label: 'Date', render: v => v ? new Date(v).toLocaleString() : '' },
-                { key: 'id', label: 'Transfer #', render: v => `TR-${v}` },
-                { key: 'from_location', label: 'From' },
-                { key: 'to_location', label: 'To' },
-                { key: 'status', label: 'Status', render: v => OkwUI.badge(v || 'Pending', String(v || '').toLowerCase() === 'received' ? 'success' : 'warning') },
-                { key: 'items', label: 'Items', exportValue: r => Array.isArray(r.items) ? r.items.map(i => `${i.name || i.barcode} (${i.qty})`).join(', ') : '', render: v => Array.isArray(v) ? `${v.length} item(s)` : '—' }
-            ],
-            rows: Array.isArray(rows) ? rows : [],
-            exportFilename: 'okwesiwa-stock-transfers.xlsx',
-            printTitle: 'Stock Transfers'
+    function closeTransferMenu() {
+        const m = document.getElementById('stFloatingMenu');
+        if (m) m.remove();
+    }
+    if (!window.__okwStMenuBound) {
+        window.__okwStMenuBound = true;
+        document.addEventListener('click', (e) => {
+            if (!e.target.closest('#stFloatingMenu, .st-action-trigger')) closeTransferMenu();
+        });
+        document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeTransferMenu(); });
+        window.addEventListener('scroll', closeTransferMenu, true);
+    }
+
+    function openTransferView(tr) {
+        const items = Array.isArray(tr._items) ? tr._items : [];
+        const subtotal = items.reduce((s, it) => s + Number(it.qty || 0) * Number(it.unit_price ?? it.price ?? 0), 0);
+        OkwUI.openPrintableRecord({
+            title: 'Stock Transfer',
+            refNumber: tr.reference_no,
+            date: tr.date_str,
+            partyLabel: 'Route',
+            partyName: `${tr.from_location} → ${tr.to_location}`,
+            status: tr.status,
+            items: items.map(it => ({
+                name: it.name || it.barcode || 'Item',
+                product_barcode: it.barcode || '',
+                quantity: Number(it.qty || 0),
+                unit_cost: Number(it.unit_price ?? it.price ?? 0)
+            })),
+            subtotal,
+            shipping: Number(tr.shipping_charges || 0),
+            netTotal: Number(tr.total_amount || (subtotal + Number(tr.shipping_charges || 0))),
+            notes: tr.notes !== '—' ? tr.notes : ''
         });
     }
 
-    async function renderAdd() {
-        const locRes = await fetch('/api/branches', { headers, credentials: 'include' });
-        const locData = await locRes.json().catch(() => ({}));
-        const locs = (Array.isArray(locData) ? locData : (locData.locations || [])).map(l => l.name || l.location_name).filter(Boolean);
-        const branchOptions = locs;
-        if (branchOptions.length < 2) {
-            OkwUI.toast('At least two branches are needed to transfer stock. Add branches under Settings > Locations.', 'warning');
-        }
-        const staged = [];
+    async function renderList() {
+        const res = await fetch('/api/transfers', { headers, credentials: 'include' });
+        const raw = await res.json().catch(() => []);
+        const rows = (Array.isArray(raw) ? raw : []).map(r => {
+            const items = Array.isArray(r.items) ? r.items : (typeof r.items === 'string' ? (() => { try { return JSON.parse(r.items || '[]'); } catch (_) { return []; } })() : []);
+            const itemsSum = items.reduce((s, it) => s + Number(it.qty || 0) * Number(it.unit_price ?? it.price ?? 0), 0);
+            const ship = Number(r.shipping_charges || 0);
+            const total = r.total_amount != null && Number(r.total_amount) > 0 ? Number(r.total_amount) : Number((itemsSum + ship).toFixed(2));
+            return {
+                ...r,
+                _items: items,
+                date_str: r.transfer_date ? new Date(r.transfer_date).toLocaleString() : '—',
+                reference_no: r.reference_no || (`ST-${r.id}`),
+                from_location: r.from_location || '—',
+                to_location: r.to_location || '—',
+                status: r.status || 'In Transit',
+                shipping_charges: ship,
+                total_amount: total,
+                notes: r.notes || '—'
+            };
+        });
 
         const panel = document.getElementById('st-panel');
         panel.innerHTML = `
-            <h2 style="margin:0 0 12px;font-size:18px;">Add Stock Transfer</h2>
-            <div class="okw-filter-bar" style="margin-bottom:14px;">
-                <label>From</label>
-                <select id="tr-from" class="okw-select">${branchOptions.map(b => `<option>${OkwUI.escapeHtml(b)}</option>`).join('')}</select>
-                <label>To</label>
-                <select id="tr-to" class="okw-select">${branchOptions.map((b, i) => `<option${i === 1 ? ' selected' : ''}>${OkwUI.escapeHtml(b)}</option>`).join('')}</select>
-                <input type="text" id="tr-q" class="okw-input" placeholder="Scan barcode or item name...">
-                <input type="number" step="any" id="tr-qty" class="okw-input" placeholder="Qty">
-                <button type="button" class="okw-btn okw-btn-outline" id="tr-add">Add Item</button>
-                <button type="button" class="okw-btn okw-btn-accent" id="tr-submit">Create Transfer</button>
+            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
+                <h1 style="margin:0;font-size:22px;font-weight:700;color:var(--ink,#0f172a);">List Stock Transfers</h1>
+                <a href="/stock-transfers?tab=add" class="okw-btn okw-btn-primary" style="text-decoration:none;">+ Add Stock Transfer</a>
             </div>
-            <div id="tr-tbl"></div>
+            <div id="st-tbl"></div>
         `;
 
-        const drawTable = () => OkwUI.dataTable('#tr-tbl', {
+        OkwUI.dataTable('#st-tbl', {
             columns: [
-                { key: 'name', label: 'Product' },
-                { key: 'barcode', label: 'Barcode' },
-                { key: 'qty', label: 'Transfer Qty', numeric: true }
+                { key: 'date_str', label: 'Date' },
+                { key: 'reference_no', label: 'Reference No' },
+                { key: 'from_location', label: 'Location (From)' },
+                { key: 'to_location', label: 'Location (To)' },
+                {
+                    key: 'status',
+                    label: 'Status',
+                    render: v => {
+                        const lv = String(v || '').toLowerCase();
+                        return OkwUI.badge(v || 'In Transit', (lv === 'received' || lv === 'completed') ? 'success' : (lv === 'pending' ? 'neutral' : 'warning'));
+                    }
+                },
+                { key: 'shipping_charges', label: 'Shipping Charges', numeric: true, render: fmt },
+                { key: 'total_amount', label: 'Total Amount', numeric: true, render: fmt },
+                { key: 'notes', label: 'Additional Notes' },
+                {
+                    key: 'id',
+                    label: 'Action',
+                    render: (id) => `<button type="button" class="st-action-trigger" data-st-menu-id="${id}" style="display:inline-flex;align-items:center;gap:5px;height:28px;padding:0 10px;border-radius:7px;border:1px solid #cbd5e1;background:#ffffff;color:#0f172a;font-size:12px;font-weight:600;cursor:pointer;white-space:nowrap;">Actions ▾</button>`
+                }
             ],
-            rows: staged,
-            exportFilename: 'okwesiwa-transfer-draft.xlsx'
+            rows,
+            emptyText: 'No data available in table',
+            onRowClick: openTransferView,
+            exportFilename: 'okwesiwa-stock-transfers.xlsx',
+            printTitle: 'List Stock Transfers'
         });
-        drawTable();
-        OkwUI.productTypeahead('#tr-q');
 
-        document.getElementById('tr-add').onclick = async () => {
-            const q = document.getElementById('tr-q').value.trim();
-            const qty = Number(document.getElementById('tr-qty').value);
-            if (!q || !Number.isFinite(qty) || qty <= 0) return OkwUI.toast('Enter item and positive quantity', 'warning');
-            const sr = await fetch(`/api/pos/search?q=${encodeURIComponent(q)}&limit=1`, { headers, credentials: 'include' });
-            const sd = await sr.json().catch(() => ({}));
-            const prod = (sd.products || [])[0];
-            if (!prod) return OkwUI.toast('Product not found', 'danger');
-            staged.push({ product_id: prod.id, name: prod.name, barcode: prod.barcode, qty });
-            document.getElementById('tr-q').value = '';
-            document.getElementById('tr-qty').value = '';
-            drawTable();
-        };
+        const host = document.getElementById('st-tbl');
+        if (host) {
+            host.addEventListener('click', (e) => {
+                const trigger = e.target.closest('[data-st-menu-id]');
+                if (!trigger) return;
+                e.stopPropagation();
+                const tr = rows.find(x => String(x.id) === String(trigger.dataset.stMenuId));
+                if (!tr) return;
 
-        document.getElementById('tr-submit').onclick = async () => {
-            if (!staged.length) return OkwUI.toast('Add at least one item', 'warning');
-            const from = document.getElementById('tr-from').value;
-            const to = document.getElementById('tr-to').value;
-            if (from === to) return OkwUI.toast('From and To locations must be different', 'warning');
-            const r = await fetch('/api/transfers', {
-                method: 'POST', headers, credentials: 'include',
-                body: JSON.stringify({ from, to, items: staged })
+                const existing = document.getElementById('stFloatingMenu');
+                const same = existing && existing.dataset.forId === String(tr.id);
+                closeTransferMenu();
+                if (same) return;
+
+                const isDone = ['received', 'completed'].includes(String(tr.status || '').toLowerCase());
+                const menu = document.createElement('div');
+                menu.id = 'stFloatingMenu';
+                menu.dataset.forId = String(tr.id);
+                menu.setAttribute('role', 'menu');
+                menu.style.cssText = 'position:fixed;min-width:170px;background:#ffffff;border:1px solid #cbd5e1;border-radius:10px;box-shadow:0 14px 32px rgba(15,23,42,0.18);z-index:9999;padding:5px;display:flex;flex-direction:column;gap:2px;';
+                const st = 'width:100%;text-align:left;background:transparent;border:none;padding:8px 11px;border-radius:6px;font-size:12.5px;font-weight:500;cursor:pointer;display:block;color:#0f172a;box-sizing:border-box;';
+                menu.innerHTML = `
+                    <button type="button" role="menuitem" data-sa="view" style="${st}">View / Print</button>
+                    ${!isDone ? `<button type="button" role="menuitem" data-sa="receive" style="${st}font-weight:600;color:#15803d;">Mark Received</button>` : ''}
+                `;
+                document.body.appendChild(menu);
+                const rect = trigger.getBoundingClientRect();
+                const mRect = menu.getBoundingClientRect();
+                const top = (window.innerHeight - rect.bottom) < mRect.height + 12 ? Math.max(8, rect.top - mRect.height - 6) : (rect.bottom + 6);
+                const left = Math.min(Math.max(8, rect.right - mRect.width), window.innerWidth - mRect.width - 8);
+                menu.style.top = top + 'px';
+                menu.style.left = left + 'px';
+
+                menu.addEventListener('click', async (ev) => {
+                    const actBtn = ev.target.closest('[data-sa]');
+                    if (!actBtn) return;
+                    ev.stopPropagation();
+                    const act = actBtn.getAttribute('data-sa');
+                    closeTransferMenu();
+                    if (act === 'view') {
+                        openTransferView(tr);
+                    } else if (act === 'receive') {
+                        const ok = await OkwUI.confirm('Receive Stock Transfer', `Confirm receipt of ${tr.reference_no} at ${tr.to_location}?`, { confirmText: 'Confirm Receipt' });
+                        if (!ok) return;
+                        const rr = await fetch(`/api/transfers/${encodeURIComponent(tr.id)}/receive`, { method: 'POST', headers, credentials: 'include' });
+                        const rd = await rr.json().catch(() => ({}));
+                        if (rr.ok) { OkwUI.toast('Transfer marked as Received', 'success'); renderList(); }
+                        else OkwUI.toast(rd.message || 'Failed to receive transfer', 'danger');
+                    }
+                });
             });
-            const d = await r.json().catch(() => ({}));
-            if (r.ok) {
-                OkwUI.toast('Stock transfer created', 'success');
-                activeView = 'list';
-                window.history.replaceState(null, '', '/stock-transfers?tab=list');
-                render();
-            } else {
-                OkwUI.toast(d.message || 'Transfer failed', 'danger');
-            }
+        }
+    }
+
+    async function renderAdd() {
+        const localNow = () => {
+            const d = new Date();
+            const pad = (n) => String(n).padStart(2, '0');
+            return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
         };
+
+        const [locRes, prodRes] = await Promise.all([
+            fetch('/api/branches', { headers, credentials: 'include' }).then(r => r.ok ? r.json() : []).catch(() => []),
+            fetch('/api/products?limit=all', { headers, credentials: 'include' }).then(r => r.ok ? r.json() : []).catch(() => [])
+        ]);
+        const branches = Array.isArray(locRes) ? locRes : (locRes.locations || locRes.branches || []);
+        const branchNames = branches.map(b => b.name || b.location_name).filter(Boolean);
+        const productsList = Array.isArray(prodRes) ? prodRes : (prodRes.products || prodRes.data || []);
+
+        if (branchNames.length < 2) {
+            OkwUI.toast('At least two locations are needed to transfer stock. Add locations under Settings > Locations.', 'warning');
+        }
+
+        let staged = [];
+        const panel = document.getElementById('st-panel');
+        panel.innerHTML = `
+            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:16px;">
+                <h1 style="margin:0;font-size:22px;font-weight:700;color:var(--ink,#0f172a);">Add Stock Transfer</h1>
+                <a href="/stock-transfers?tab=list" class="okw-btn okw-btn-outline" style="text-decoration:none;">List Stock Transfers</a>
+            </div>
+
+            <form id="addTransferForm" class="st-form" novalidate>
+                <section class="st-card">
+                    <h2 class="st-title">1. Transfer Details</h2>
+                    <div class="st-grid-3">
+                        <div class="st-field">
+                            <label for="trDate">Date <span class="st-req">*</span></label>
+                            <input type="datetime-local" id="trDate" class="st-input" value="${localNow()}" required>
+                        </div>
+                        <div class="st-field">
+                            <label for="trRefNo">Reference No</label>
+                            <input type="text" id="trRefNo" class="st-input" placeholder="Keep blank to auto generate">
+                        </div>
+                        <div class="st-field">
+                            <label for="trStatus">Status <span class="st-req">*</span></label>
+                            <select id="trStatus" class="st-select" required>
+                                <option value="Pending">Pending</option>
+                                <option value="In Transit" selected>In Transit</option>
+                                <option value="Completed">Completed</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="st-grid-2" style="margin-top:16px;">
+                        <div class="st-field">
+                            <label for="trFrom">Location (From) <span class="st-req">*</span></label>
+                            <select id="trFrom" class="st-select" required>
+                                ${branchNames.map(b => `<option value="${OkwUI.escapeHtml(b)}">${OkwUI.escapeHtml(b)}</option>`).join('')}
+                            </select>
+                        </div>
+                        <div class="st-field">
+                            <label for="trTo">Location (To) <span class="st-req">*</span></label>
+                            <select id="trTo" class="st-select" required>
+                                ${branchNames.map((b, i) => `<option value="${OkwUI.escapeHtml(b)}"${i === 1 ? ' selected' : ''}>${OkwUI.escapeHtml(b)}</option>`).join('')}
+                            </select>
+                        </div>
+                    </div>
+                </section>
+
+                <section class="st-card">
+                    <h2 class="st-title">
+                        <span>2. Products</span>
+                        <button type="button" id="trDeleteAll" class="okw-btn okw-btn-outline" style="height:30px;padding:0 11px;font-size:12px;color:#b91c1c;border-color:#fecaca;" disabled>Delete All</button>
+                    </h2>
+                    <div class="st-search-wrap">
+                        <input type="search" id="trSearch" class="st-input" placeholder="Search product by name, SKU, or barcode..." autocomplete="off">
+                        <div id="trSearchResults" class="st-search-results"></div>
+                    </div>
+                    <div style="overflow-x:auto;border:1px solid var(--edge,#e2e8f0);border-radius:10px;">
+                        <table class="st-table" data-no-table-tools="1">
+                            <thead>
+                                <tr>
+                                    <th>Product</th>
+                                    <th class="num" style="width:130px;">Quantity</th>
+                                    <th class="num" style="width:150px;">Unit Price</th>
+                                    <th class="num" style="width:150px;">Subtotal</th>
+                                    <th style="width:48px;text-align:center;"></th>
+                                </tr>
+                            </thead>
+                            <tbody id="trItemsBody">
+                                <tr><td colspan="5" style="text-align:center;padding:24px;color:var(--muted,#64748b);">No products added yet. Search above to add items.</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                    <div class="st-strip">
+                        <div>Total: <strong id="trItemsTotal">GH₵ 0.00</strong></div>
+                    </div>
+                </section>
+
+                <section class="st-card">
+                    <h2 class="st-title">3. Shipping &amp; Notes</h2>
+                    <div class="st-grid-2">
+                        <div class="st-field">
+                            <label for="trShipping">Shipping Charges</label>
+                            <input type="number" id="trShipping" class="st-input" step="0.01" min="0" value="0">
+                        </div>
+                        <div class="st-field">
+                            <label for="trNotes">Additional Notes</label>
+                            <textarea id="trNotes" class="st-textarea" placeholder="Transfer instructions, carrier, or remarks..."></textarea>
+                        </div>
+                    </div>
+                    <div class="st-total-banner">
+                        <span style="font-size:14px;font-weight:700;color:var(--ink,#0f172a);">Total Amount</span>
+                        <span class="val" id="trGrandTotal">GH₵ 0.00</span>
+                    </div>
+                </section>
+
+                <div class="st-footer">
+                    <a href="/stock-transfers?tab=list" class="okw-btn okw-btn-outline" style="text-decoration:none;">Cancel</a>
+                    <button type="submit" id="trSubmitBtn" class="okw-btn okw-btn-primary">Save Stock Transfer</button>
+                </div>
+            </form>
+        `;
+
+        function getBranchStock(prod) {
+            const fromLoc = document.getElementById('trFrom').value;
+            if (prod && prod.stock_levels && typeof prod.stock_levels === 'object' && fromLoc) {
+                if (Object.prototype.hasOwnProperty.call(prod.stock_levels, fromLoc)) {
+                    return Number(prod.stock_levels[fromLoc] || 0);
+                }
+            }
+            return Number(prod ? (prod.stock || 0) : 0);
+        }
+
+        function recalc() {
+            const itemsSum = staged.reduce((s, it) => s + Number(it.qty || 0) * Number(it.unit_price || 0), 0);
+            const ship = Math.max(0, Number(document.getElementById('trShipping').value || 0));
+            const grand = itemsSum + ship;
+            document.getElementById('trItemsTotal').textContent = fmt(itemsSum);
+            document.getElementById('trGrandTotal').textContent = fmt(grand);
+        }
+
+        function drawRows() {
+            const tbody = document.getElementById('trItemsBody');
+            const delAll = document.getElementById('trDeleteAll');
+            if (delAll) delAll.disabled = !staged.length;
+            if (!staged.length) {
+                tbody.innerHTML = '<tr><td colspan="5" style="text-align:center;padding:24px;color:var(--muted,#64748b);">No products added yet. Search above to add items.</td></tr>';
+                recalc();
+                return;
+            }
+            tbody.innerHTML = staged.map((it, idx) => {
+                const prod = productsList.find(p => String(p.barcode) === String(it.barcode));
+                const avail = prod ? getBranchStock(prod) : Number(it.stock || 0);
+                const sub = Number(it.qty || 0) * Number(it.unit_price || 0);
+                return `
+                    <tr>
+                        <td>
+                            <strong>${OkwUI.escapeHtml(it.name)}</strong>
+                            <div style="font-size:11px;color:var(--muted,#64748b);font-family:ui-monospace,monospace;">${OkwUI.escapeHtml(it.barcode)}</div>
+                            <div style="font-size:11.5px;color:${avail <= 0 ? '#b91c1c' : '#475569'};">Current stock (${OkwUI.escapeHtml(document.getElementById('trFrom').value || 'From')}): <strong>${avail} ${OkwUI.escapeHtml(it.unit || 'Pc(s)')}</strong></div>
+                        </td>
+                        <td class="num"><input type="number" class="st-cell-in" step="any" min="0.001" value="${it.qty}" data-tr-f="qty" data-tr-i="${idx}"></td>
+                        <td class="num"><input type="number" class="st-cell-in" step="0.01" min="0" value="${Number(it.unit_price).toFixed(2)}" data-tr-f="unit_price" data-tr-i="${idx}"></td>
+                        <td class="num" style="font-weight:700;" data-tr-sub="${idx}">${fmt(sub)}</td>
+                        <td style="text-align:center;"><button type="button" class="okw-btn okw-btn-outline" style="height:28px;padding:0 8px;color:#b91c1c;border-color:#fecaca;" data-tr-del="${idx}">&times;</button></td>
+                    </tr>`;
+            }).join('');
+            recalc();
+        }
+        drawRows();
+
+        const itemsBody = document.getElementById('trItemsBody');
+        itemsBody.addEventListener('input', (e) => {
+            const f = e.target.getAttribute('data-tr-f');
+            const idx = e.target.getAttribute('data-tr-i');
+            if (!f || idx === null) return;
+            const i = Number(idx);
+            staged[i][f] = Math.max(0, Number(e.target.value || 0));
+            const cell = itemsBody.querySelector(`[data-tr-sub="${i}"]`);
+            if (cell) cell.textContent = fmt(staged[i].qty * staged[i].unit_price);
+            recalc();
+        });
+        itemsBody.addEventListener('click', (e) => {
+            const del = e.target.closest('[data-tr-del]');
+            if (!del) return;
+            staged.splice(Number(del.getAttribute('data-tr-del')), 1);
+            drawRows();
+        });
+        document.getElementById('trDeleteAll').onclick = () => { staged = []; drawRows(); };
+        document.getElementById('trFrom').addEventListener('change', drawRows);
+        document.getElementById('trShipping').addEventListener('input', recalc);
+
+        const sIn = document.getElementById('trSearch');
+        const sBox = document.getElementById('trSearchResults');
+        sIn.addEventListener('input', () => {
+            const q = sIn.value.trim().toLowerCase();
+            if (!q) { sBox.style.display = 'none'; return; }
+            const hits = productsList.filter(p => `${p.name || ''} ${p.barcode || ''} ${p.brand || ''}`.toLowerCase().includes(q)).slice(0, 12);
+            sBox.innerHTML = hits.length ? hits.map(p => `
+                <div class="st-search-item" data-pick-bc="${OkwUI.escapeHtml(p.barcode)}">
+                    <div><strong>${OkwUI.escapeHtml(p.name)}</strong><div style="font-size:11.5px;color:#64748b;">${OkwUI.escapeHtml(p.barcode)}</div></div>
+                    <div style="text-align:right;font-size:12.5px;"><div style="font-weight:700;color:#273990;">${fmt(p.cost_price || p.price || 0)}</div><div style="font-size:11px;color:${getBranchStock(p) <= 0 ? '#b91c1c' : '#64748b'};">Stock: ${getBranchStock(p)}</div></div>
+                </div>`).join('') : '<div style="padding:12px;color:#64748b;font-size:13px;">No matching products</div>';
+            sBox.style.display = 'block';
+        });
+        sBox.addEventListener('click', (e) => {
+            const row = e.target.closest('[data-pick-bc]');
+            if (!row) return;
+            const prod = productsList.find(p => String(p.barcode) === String(row.getAttribute('data-pick-bc')));
+            if (prod) {
+                const ex = staged.find(it => it.barcode === prod.barcode);
+                if (ex) ex.qty = Number((ex.qty + 1).toFixed(3));
+                else staged.push({
+                    product_id: prod.id,
+                    barcode: prod.barcode,
+                    name: prod.name,
+                    unit: prod.selling_unit || 'Pc(s)',
+                    stock: getBranchStock(prod),
+                    qty: 1,
+                    unit_price: Number(prod.cost_price || prod.price || 0)
+                });
+                drawRows();
+            }
+            sIn.value = '';
+            sBox.style.display = 'none';
+            sIn.focus();
+        });
+        document.addEventListener('click', (e) => { if (!e.target.closest('.st-search-wrap')) sBox.style.display = 'none'; });
+
+        document.getElementById('addTransferForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const validItems = staged.filter(it => Number(it.qty) > 0);
+            if (!validItems.length) return OkwUI.toast('Add at least one product', 'warning');
+            const from = document.getElementById('trFrom').value;
+            const to = document.getElementById('trTo').value;
+            if (!from || !to) return OkwUI.toast('Select both From and To locations', 'warning');
+            if (from === to) return OkwUI.toast('From and To locations must be different', 'warning');
+
+            const btn = document.getElementById('trSubmitBtn');
+            btn.disabled = true;
+            try {
+                const r = await fetch('/api/transfers', {
+                    method: 'POST',
+                    headers,
+                    credentials: 'include',
+                    body: JSON.stringify({
+                        from,
+                        to,
+                        transferDate: document.getElementById('trDate').value || null,
+                        referenceNo: document.getElementById('trRefNo').value.trim(),
+                        status: document.getElementById('trStatus').value || 'In Transit',
+                        shippingCharges: Number(document.getElementById('trShipping').value || 0),
+                        notes: document.getElementById('trNotes').value.trim(),
+                        items: validItems
+                    })
+                });
+                const d = await r.json().catch(() => ({}));
+                if (r.ok) {
+                    OkwUI.toast('Stock transfer saved', 'success');
+                    activeView = 'list';
+                    window.history.replaceState(null, '', '/stock-transfers?tab=list');
+                    render();
+                } else {
+                    OkwUI.toast(d.message || 'Transfer failed', 'danger');
+                }
+            } catch (_) {
+                OkwUI.toast('Network error saving transfer', 'danger');
+            } finally {
+                btn.disabled = false;
+            }
+        });
     }
 
     function render() {
@@ -144,4 +500,3 @@
 </script>
 </body>
 </html>
-
