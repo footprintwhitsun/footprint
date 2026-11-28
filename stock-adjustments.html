@@ -41,7 +41,8 @@
 <script>
 (function () {
     const token = localStorage.getItem('authToken') || localStorage.getItem('token') || sessionStorage.getItem('token');
-    const headers = { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` };
+    const headers = { 'Content-Type': 'application/json' };
+    if (token && token !== 'null' && token !== 'undefined') headers.Authorization = `Bearer ${token}`;
     const urlTab = new URLSearchParams(window.location.search).get('tab');
     let activeView = ['list', 'add', 'bulk'].includes(urlTab) ? urlTab : 'list';
 
@@ -103,23 +104,30 @@
             </div>
         `;
         OkwUI.productTypeahead('#sa-q');
-        document.getElementById('sa-save').onclick = async () => {
+        const saveBtn = document.getElementById('sa-save');
+        saveBtn.onclick = async () => {
+            if (saveBtn.disabled) return;
             const q = document.getElementById('sa-q').value.trim();
             const type = document.getElementById('sa-type').value;
             let qty = Number(document.getElementById('sa-qty').value);
             const reason = document.getElementById('sa-reason').value.trim();
             if (!q || !Number.isFinite(qty) || qty === 0) return OkwUI.toast('Enter product and non-zero quantity', 'warning');
-            const sr = await fetch(`/api/pos/search?q=${encodeURIComponent(q)}&limit=1`, { headers, credentials: 'include' });
-            const sd = await sr.json().catch(() => ({}));
-            const prod = (sd.products || [])[0];
-            if (!prod) return OkwUI.toast('Product not found', 'danger');
-            if ((type === 'Decrease' || type === 'Damage') && qty > 0) qty = -qty;
-            const r = await fetch('/api/stock-adjustments', {
-                method: 'POST', headers, credentials: 'include',
-                body: JSON.stringify({ product_barcode: prod.barcode, adjustment_type: type, quantity_adjusted: qty, reason })
-            });
-            if (r.ok) { OkwUI.toast('Stock adjustment saved', 'success'); activeView = 'list'; window.history.replaceState(null, '', '/stock-adjustments?tab=list'); render(); }
-            else OkwUI.toast('Failed to save adjustment', 'danger');
+            saveBtn.disabled = true;
+            try {
+                const sr = await fetch(`/api/pos/search?q=${encodeURIComponent(q)}&limit=1`, { headers, credentials: 'include' });
+                const sd = await sr.json().catch(() => ({}));
+                const prod = (sd.products || [])[0];
+                if (!prod) return OkwUI.toast('Product not found', 'danger');
+                if ((type === 'Decrease' || type === 'Damage') && qty > 0) qty = -qty;
+                const r = await fetch('/api/stock-adjustments', {
+                    method: 'POST', headers, credentials: 'include',
+                    body: JSON.stringify({ product_barcode: prod.barcode, adjustment_type: type, quantity_adjusted: qty, reason })
+                });
+                if (r.ok) { OkwUI.toast('Stock adjustment saved', 'success'); activeView = 'list'; window.history.replaceState(null, '', '/stock-adjustments?tab=list'); render(); }
+                else { const d = await r.json().catch(() => ({})); OkwUI.toast(d.message || 'Failed to save adjustment', 'danger'); }
+            } finally {
+                saveBtn.disabled = false;
+            }
         };
     }
 
@@ -138,17 +146,23 @@
             </div>
             <div id="ba-tbl"></div>
         `;
-        const drawTable = () => OkwUI.dataTable('#ba-tbl', {
-            columns: [
-                { key: 'name', label: 'Product' },
-                { key: 'product_barcode', label: 'Barcode' },
-                { key: 'adjustment_type', label: 'Type' },
-                { key: 'quantity_adjusted', label: 'Qty Adjusted', numeric: true, render: fmtQty },
-                { key: 'reason', label: 'Reason' }
-            ],
-            rows: staged,
-            exportFilename: 'okwesiwa-bulk-adjustment-draft.xlsx'
-        });
+        const drawTable = () => {
+            OkwUI.dataTable('#ba-tbl', {
+                columns: [
+                    { key: 'name', label: 'Product' },
+                    { key: 'product_barcode', label: 'Barcode' },
+                    { key: 'adjustment_type', label: 'Type' },
+                    { key: 'quantity_adjusted', label: 'Qty Adjusted', numeric: true, render: fmtQty },
+                    { key: 'reason', label: 'Reason' },
+                    { key: '_idx', label: 'Action', render: (_v, r) => `<button type="button" class="okw-btn okw-btn-outline" data-ba-rm="${r._idx}" style="height:26px;padding:0 9px;font-size:12px;color:#b91c1c;border-color:#fecaca;">Remove</button>` }
+                ],
+                rows: staged.map((s, idx) => ({ ...s, _idx: idx })),
+                exportFilename: 'okwesiwa-bulk-adjustment-draft.xlsx'
+            });
+            document.getElementById('ba-tbl').querySelectorAll('[data-ba-rm]').forEach(btn => {
+                btn.onclick = () => { staged.splice(Number(btn.dataset.baRm), 1); drawTable(); };
+            });
+        };
         drawTable();
         OkwUI.productTypeahead('#ba-q');
 
@@ -169,19 +183,27 @@
             drawTable();
         };
 
-        document.getElementById('ba-submit').onclick = async () => {
+        const bulkBtn = document.getElementById('ba-submit');
+        bulkBtn.onclick = async () => {
+            if (bulkBtn.disabled) return;
             if (!staged.length) return OkwUI.toast('Add at least one item first', 'warning');
-            const r = await fetch('/api/stock-adjustments/bulk', {
-                method: 'POST', headers, credentials: 'include',
-                body: JSON.stringify({ adjustments: staged })
-            });
-            if (r.ok) {
-                OkwUI.toast(`Saved ${staged.length} adjustments`, 'success');
-                activeView = 'list';
-                window.history.replaceState(null, '', '/stock-adjustments?tab=list');
-                render();
-            } else {
-                OkwUI.toast('Bulk adjustment failed', 'danger');
+            bulkBtn.disabled = true;
+            try {
+                const r = await fetch('/api/stock-adjustments/bulk', {
+                    method: 'POST', headers, credentials: 'include',
+                    body: JSON.stringify({ adjustments: staged })
+                });
+                if (r.ok) {
+                    OkwUI.toast(`Saved ${staged.length} adjustments`, 'success');
+                    activeView = 'list';
+                    window.history.replaceState(null, '', '/stock-adjustments?tab=list');
+                    render();
+                } else {
+                    const d = await r.json().catch(() => ({}));
+                    OkwUI.toast(d.message || 'Bulk adjustment failed', 'danger');
+                }
+            } finally {
+                bulkBtn.disabled = false;
             }
         };
     }

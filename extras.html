@@ -54,11 +54,13 @@
 <script>
 (function () {
     const token = localStorage.getItem('authToken') || localStorage.getItem('token') || sessionStorage.getItem('token');
-    const headers = { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` };
+    const headers = { 'Content-Type': 'application/json' };
+    if (token && token !== 'null' && token !== 'undefined') headers.Authorization = `Bearer ${token}`;
+    const apiFetch = (url, opts = {}) => window.fetch(url, { credentials: 'include', ...opts, headers: { ...headers, ...(opts.headers || {}) } });
     const fmt = (n) => 'GH₵ ' + Number(n || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
     async function renderLayaway() {
-        const res = await fetch('/api/layaways', { headers });
+        const res = await apiFetch('/api/layaways', { headers });
         const d = await res.json().catch(() => ({}));
         OkwUI.warnIfPartial(d);
         const pickedItems = [];
@@ -115,7 +117,7 @@
             const resBox = document.getElementById('la-item-results');
             if (!q) { resBox.innerHTML = ''; return; }
             searchTimer = setTimeout(async () => {
-                const r = await fetch(`/api/pos/search?q=${encodeURIComponent(q)}&limit=6`, { headers });
+                const r = await apiFetch(`/api/pos/search?q=${encodeURIComponent(q)}&limit=6`, { headers });
                 const data = await r.json().catch(() => ({}));
                 const prods = data.products || [];
                 resBox.innerHTML = prods.map((p, i) => `
@@ -152,7 +154,7 @@
             rows: d.layaways || []
         });
         document.getElementById('la-add').onclick = async () => {
-            const r = await fetch('/api/layaways', {
+            const r = await apiFetch('/api/layaways', {
                 method: 'POST', headers,
                 body: JSON.stringify({
                     customer_name: document.getElementById('la-cust').value,
@@ -172,7 +174,7 @@
     window.__payLayaway = async (id) => {
         const amount = parseFloat(prompt('Instalment payment amount (GH₵):', '0') || 0);
         if (!amount) return;
-        const r = await fetch(`/api/layaways/${id}/payment`, { method: 'POST', headers, body: JSON.stringify({ amount }) });
+        const r = await apiFetch(`/api/layaways/${id}/payment`, { method: 'POST', headers, body: JSON.stringify({ amount }) });
         const out = await r.json().catch(() => ({}));
         if (r.ok) { OkwUI.toast('Payment recorded', 'success'); renderLayaway(); }
         else { OkwUI.toast(out.message || 'Failed to record payment', 'danger'); }
@@ -180,7 +182,7 @@
 
     window.__cancelLayaway = async (id) => {
         if (!confirm('Cancel this reserved order and return any held items back to stock?')) return;
-        const r = await fetch(`/api/layaways/${id}/cancel`, { method: 'POST', headers });
+        const r = await apiFetch(`/api/layaways/${id}/cancel`, { method: 'POST', headers });
         const out = await r.json().catch(() => ({}));
         if (r.ok) {
             OkwUI.toast(`Reserved order cancelled. Refund due: ${fmt(out.refund_due || 0)}`, 'warning');
@@ -191,7 +193,7 @@
     };
 
     async function renderAttendance() {
-        const res = await fetch('/api/attendance', { headers });
+        const res = await apiFetch('/api/attendance', { headers });
         const d = await res.json().catch(() => ({}));
         OkwUI.warnIfPartial(d);
         document.getElementById('ex-host').innerHTML = `
@@ -212,13 +214,13 @@
             rows: d.attendance || []
         });
         document.getElementById('att-in').onclick = async () => {
-            const r = await fetch('/api/attendance/clock-in', { method: 'POST', headers, body: JSON.stringify({}) });
+            const r = await apiFetch('/api/attendance/clock-in', { method: 'POST', headers, body: JSON.stringify({}) });
             if (r.ok) { OkwUI.toast('Clocked in', 'success'); renderAttendance(); }
         };
     }
 
     window.__clockOut = async (id) => {
-        const r = await fetch(`/api/attendance/${id}/clock-out`, { method: 'POST', headers });
+        const r = await apiFetch(`/api/attendance/${id}/clock-out`, { method: 'POST', headers });
         if (r.ok) { OkwUI.toast('Clocked out', 'success'); renderAttendance(); }
     };
 
@@ -256,7 +258,7 @@
             const to = document.getElementById('acc-to')?.value || '';
             if (t) qs.set('type', t);
             if (f && to) { qs.set('from', f); qs.set('to', to); }
-            const res = await fetch(`/api/accounts?${qs.toString()}`, { headers });
+            const res = await apiFetch(`/api/accounts?${qs.toString()}`, { headers });
             const d = await res.json().catch(() => ({}));
             OkwUI.warnIfPartial(d);
             const rows = d.accounts || [];
@@ -285,7 +287,7 @@
             const name = document.getElementById('acc-new-name').value.trim();
             const account_type = document.getElementById('acc-new-type').value;
             if (!name) return OkwUI.toast('Enter an account name', 'warning');
-            const r = await fetch('/api/accounts', { method: 'POST', headers, body: JSON.stringify({ name, account_type, balance: 0 }) });
+            const r = await apiFetch('/api/accounts', { method: 'POST', headers, body: JSON.stringify({ name, account_type, balance: 0 }) });
             if (r.ok) {
                 document.getElementById('acc-new-name').value = '';
                 OkwUI.toast('Account added', 'success');

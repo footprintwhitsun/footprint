@@ -5978,13 +5978,14 @@ app.get('/api/goods-received', authenticateToken, async (req, res) => {
 // --- DISTRIBUTION ---
 app.get('/api/transfers', authenticateToken, async (req, res) => {
     try {
-        let query = 'SELECT * FROM stock_transfers';
-        let params = [];
+        const tenantId = req.user.tenant_id || 1;
+        let query = 'SELECT * FROM stock_transfers WHERE COALESCE(tenant_id, 1) = $1';
+        let params = [tenantId];
 
         // Filter transfers relevant to the user's branch (either sending or receiving)
         if (req.user.role !== 'super_admin' && req.user.role !== 'admin' && req.user.role !== 'ceo' && req.user.store_location) {
             const userCanonicalLocation = await getBranchNameFromLocation(req.user.store_location, pool);
-            query += ' WHERE from_location = $1 OR to_location = $1';
+            query += ' AND (from_location = $2 OR to_location = $2)';
             params.push(userCanonicalLocation);
         }
 
@@ -5999,13 +6000,14 @@ app.get('/api/transfers', authenticateToken, async (req, res) => {
 
 app.post('/api/transfers', authenticateToken, requirePermission('stock', 'create'), async (req, res) => {
     const { from, to, items } = req.body;
+    const tenantId = req.user.tenant_id || 1;
     const client = await pool.connect();
     try {
         await client.query('BEGIN');
 
 
         // Get branch mapping to find correct stock_levels keys
-        const branchesRes = await client.query('SELECT id, name, location FROM branches WHERE deleted_at IS NULL');
+        const branchesRes = await client.query('SELECT id, name, location FROM branches WHERE deleted_at IS NULL AND COALESCE(tenant_id, 1) = $1', [tenantId]);
         const branches = branchesRes.rows;
 
         // Map the 'from' location to the correct branch name
