@@ -1831,6 +1831,48 @@
      *   3. Right-aligned action & filter toolbar (.okw-hub-bar — shown only when populated)
      *   4. Open content workspace (.okw-hub-panel)
      */
+    function tableSkeletonRows(cols = 6, rows = 6) {
+        const widths = ['68%', '82%', '54%', '74%', '60%', '48%', '70%', '45%'];
+        return Array.from({ length: rows }, (_, r) => {
+            const tds = Array.from({ length: cols }, (__, c) => {
+                const w = widths[(r + c) % widths.length];
+                return `<td><span class="okw-sk-bar" style="width:${w};height:13px;"></span></td>`;
+            }).join('');
+            return `<tr class="okw-sk-tr" aria-hidden="true">${tds}</tr>`;
+        }).join('');
+    }
+
+    function pageSkeleton({ kpis = 4, rows = 6 } = {}) {
+        const kpiHtml = kpis > 0 ? `
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;margin-bottom:16px;" aria-hidden="true">
+                ${Array.from({ length: kpis }, () => `
+                    <div class="okw-sk-card" style="background:var(--sheet,#fff);padding:16px 18px;border-radius:12px;">
+                        <span class="okw-sk-bar" style="width:48%;height:11px;"></span>
+                        <span class="okw-sk-bar" style="width:72%;height:22px;margin-top:4px;"></span>
+                        <span class="okw-sk-bar" style="width:40%;height:10px;"></span>
+                    </div>`).join('')}
+            </div>` : '';
+        const rowHtml = Array.from({ length: rows }, (_, i) => `
+            <div style="display:grid;grid-template-columns:1.2fr 1.6fr 1fr 1fr 0.8fr;gap:14px;padding:12px 14px;border-top:1px solid var(--edge,#e2e8f0);">
+                <span class="okw-sk-bar" style="width:${60 + (i % 3) * 12}%;"></span>
+                <span class="okw-sk-bar" style="width:${72 + (i % 2) * 14}%;"></span>
+                <span class="okw-sk-bar" style="width:${50 + (i % 3) * 10}%;"></span>
+                <span class="okw-sk-bar" style="width:${58 + (i % 2) * 15}%;"></span>
+                <span class="okw-sk-bar" style="width:65%;"></span>
+            </div>`).join('');
+        return `
+            <div class="okw-sk-stack" aria-busy="true" aria-label="Loading">
+                ${kpiHtml}
+                <div class="okw-sk-card" style="background:var(--sheet,#fff);padding:0;border-radius:12px;overflow:hidden;">
+                    <div style="display:flex;justify-content:space-between;align-items:center;padding:14px 16px;gap:12px;">
+                        <span class="okw-sk-bar" style="width:210px;height:32px;border-radius:8px;"></span>
+                        <span class="okw-sk-bar" style="width:120px;height:32px;border-radius:8px;"></span>
+                    </div>
+                    ${rowHtml}
+                </div>
+            </div>`;
+    }
+
     function sectionPage({ mount, title, subtitle = '', sections = [], defaultId } = {}) {
         const root = typeof mount === 'string' ? document.querySelector(mount) : mount;
         if (!root) return null;
@@ -1909,7 +1951,7 @@
             kpis.innerHTML = '';
             syncBarVisibility();
             try {
-                panel.innerHTML = 'Loading...';
+                panel.innerHTML = pageSkeleton({ kpis: 3, rows: 6 });
                 await section.render(panel, { toolbar, kpis, show, current, syncBarVisibility });
                 syncBarVisibility();
             } catch (err) {
@@ -1943,6 +1985,8 @@
         formatAuditSummary,
         openAuditDetailModal,
         warnIfPartial,
+        pageSkeleton,
+        tableSkeletonRows,
         sectionPage
     };
 })(window);

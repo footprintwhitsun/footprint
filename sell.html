@@ -69,7 +69,22 @@
                 <button type="button" class="okw-btn okw-btn-primary" id="sell-quick-add" style="display:none;">+ Add</button>
                 <a href="/pos" id="sell-open-pos-btn" class="okw-btn okw-btn-accent">Open POS Till</a>
             </div>
-            <div id="sell-panel">Loading...</div>
+            <div id="sell-panel">
+                <div class="okw-sk-stack" aria-hidden="true">
+                    <div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;">
+                        <div class="okw-sk-card" style="background:var(--sheet,#fff);padding:16px;"><span class="okw-sk-bar" style="width:48%;height:11px;"></span><span class="okw-sk-bar" style="width:72%;height:22px;"></span></div>
+                        <div class="okw-sk-card" style="background:var(--sheet,#fff);padding:16px;"><span class="okw-sk-bar" style="width:48%;height:11px;"></span><span class="okw-sk-bar" style="width:72%;height:22px;"></span></div>
+                        <div class="okw-sk-card" style="background:var(--sheet,#fff);padding:16px;"><span class="okw-sk-bar" style="width:48%;height:11px;"></span><span class="okw-sk-bar" style="width:72%;height:22px;"></span></div>
+                        <div class="okw-sk-card" style="background:var(--sheet,#fff);padding:16px;"><span class="okw-sk-bar" style="width:48%;height:11px;"></span><span class="okw-sk-bar" style="width:72%;height:22px;"></span></div>
+                    </div>
+                    <div class="okw-sk-card" style="background:var(--sheet,#fff);padding:16px;gap:12px;">
+                        <span class="okw-sk-bar" style="width:100%;height:14px;"></span>
+                        <span class="okw-sk-bar" style="width:94%;height:14px;"></span>
+                        <span class="okw-sk-bar" style="width:97%;height:14px;"></span>
+                        <span class="okw-sk-bar" style="width:90%;height:14px;"></span>
+                    </div>
+                </div>
+            </div>
         </div>
         <footer style="text-align:center;padding:16px 24px;color:var(--color-text-muted);font-size:13px;border-top:1px solid var(--color-border);">© 2026 OKWESIWA CO LTD</footer>
     </main>
@@ -222,6 +237,8 @@
     async function renderSalesTable(filterFn, title, filename) {
         syncQuickAddButton();
         dateHost.style.display = 'inline-block';
+        if (kpiHost) kpiHost.style.display = 'none';
+        document.getElementById('sell-panel').innerHTML = OkwUI.pageSkeleton({ kpis: 4, rows: 6 });
         const res = await fetch('/api/transactions', { headers, credentials: 'include' });
         const list = await res.json().catch(() => []);
         const rows = (Array.isArray(list) ? list : []).filter(t => inDateRange(t.created_at) && filterFn(t)).map(t => {
@@ -901,6 +918,7 @@
         syncQuickAddButton();
         dateHost.style.display = 'none';
         if (kpiHost) kpiHost.style.display = 'none';
+        document.getElementById('sell-panel').innerHTML = OkwUI.pageSkeleton({ kpis: 0, rows: 6 });
         const res = await fetch('/api/pos/holds', { headers, credentials: 'include' });
         const d = await res.json().catch(() => ({}));
         const holds = (d.holds || []).map(h => {
@@ -1036,6 +1054,7 @@
         syncQuickAddButton();
         dateHost.style.display = 'none';
         if (kpiHost) kpiHost.style.display = 'none';
+        document.getElementById('sell-panel').innerHTML = OkwUI.pageSkeleton({ kpis: 0, rows: 6 });
         const res = await fetch('/api/pos/quotations', { headers, credentials: 'include' });
         const d = await res.json().catch(() => ({}));
         const quotes = (d.quotations || []).map(q => {
@@ -1168,6 +1187,7 @@
         syncQuickAddButton();
         dateHost.style.display = 'none';
         if (kpiHost) kpiHost.style.display = 'none';
+        document.getElementById('sell-panel').innerHTML = OkwUI.pageSkeleton({ kpis: 0, rows: 6 });
         const res = await fetch('/api/deliveries', { headers, credentials: 'include' });
         const d = await res.json().catch(() => ({}));
         const deliveries = d.deliveries || [];
@@ -1311,6 +1331,7 @@
         syncQuickAddButton();
         dateHost.style.display = 'none';
         if (kpiHost) kpiHost.style.display = 'none';
+        document.getElementById('sell-panel').innerHTML = OkwUI.pageSkeleton({ kpis: 0, rows: 6 });
         const [histRes, promoRes] = await Promise.all([
             fetch('/api/pos/discounts-history', { headers, credentials: 'include' }).then(r => r.ok ? r.json() : {}).catch(() => ({})),
             fetch('/api/promotions', { headers, credentials: 'include' }).then(r => r.ok ? r.json() : []).catch(() => [])
