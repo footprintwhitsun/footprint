@@ -8434,45 +8434,83 @@ app.post('/api/stock-adjustments', authenticateToken, requireRole(MANAGER_ROLES)
 
 app.post('/api/stock-adjustments/bulk', authenticateToken, requireRole(MANAGER_ROLES), requirePermission('stock', 'create'), async (req, res) => {
     const tenantId = req.user.tenant_id || 1;
-    const { adjustments = [] } = req.body || {};
+    const {
+        adjustments = [],
+        branch_id = null,
+        reference_no = '',
+        adjustment_date = null,
+        adjustment_type = '',
+        total_amount_recovered = 0,
+        reason = ''
+    } = req.body || {};
     if (!Array.isArray(adjustments) || !adjustments.length) {
         return res.status(400).json({ message: 'No adjustments provided' });
     }
+    const effBranchId = (branch_id !== undefined && branch_id !== null && branch_id !== '')
+        ? Number(branch_id)
+        : (req.user.store_id || (await mainBranchId(pool, tenantId)));
+    const refNo = String(reference_no || '').trim() || ('SA-' + new Date().toISOString().slice(0, 10).replace(/-/g, '') + '-' + crypto.randomInt(1000, 9999));
+    const parsedDate = adjustment_date && !Number.isNaN(new Date(adjustment_date).getTime()) ? new Date(adjustment_date).toISOString() : null;
+    const totalRecovered = Math.max(0, Number(total_amount_recovered || 0));
+
     const client = await pool.connect();
     try {
         await client.query('BEGIN');
         let count = 0;
-        for (const adj of adjustments) {
-            const qty = Number(adj.quantity_adjusted || 0);
-            if (!adj.product_barcode || !Number.isFinite(qty) || qty === 0) continue;
+        const validAdjs = adjustments.filter(a => a && a.product_barcode && Number.isFinite(Number(a.quantity_adjusted)) && Number(a.quantity_adjusted) !== 0);
+        if (!validAdjs.length) {
+            await client.query('ROLLBACK');
+            return res.status(400).json({ message: 'At least one non-zero adjustment is required' });
+        }
+        for (let i = 0; i < validAdjs.length; i++) {
+            const adj = validAdjs[i];
+            const qty = Number(adj.quantity_adjusted);
+            const unitPrice = Math.max(0, Number(adj.unit_price ?? adj.price ?? 0));
+            const lineAmt = Number((Math.abs(qty) * unitPrice).toFixed(2));
+            const rowRecovered = i === 0 ? totalRecovered : 0;
+            const rowType = String(adj.adjustment_type || adjustment_type || (qty > 0 ? 'Increase' : 'Decrease'));
+            const rowReason = String(adj.reason || reason || 'Bulk Adjustment');
+            const branchName = await resolveStockKey(client, { tenantId, branchId: effBranchId, barcode: adj.product_barcode, fallbackName: req.user.store_location });
+
             await client.query(
-                `INSERT INTO stock_adjustments (tenant_id, product_barcode, adjustment_type, quantity_adjusted, reason, approver_id, branch_id, approved_at)
-                 VALUES ($1, $2, $3, $4, $5, $6, $7, CURRENT_TIMESTAMP)`,
-                [tenantId, adj.product_barcode, adj.adjustment_type || 'Correction', qty, adj.reason || 'Bulk Adjustment', req.user.id || null, req.user.store_id || (await mainBranchId(pool, req.user.tenant_id || 1))]
+                `INSERT INTO stock_adjustments
+                    (tenant_id, product_barcode, adjustment_type, quantity_adjusted, reason, approver_id, branch_id, approved_at,
+                     reference_no, adjustment_date, unit_price, total_amount, total_amount_recovered)
+                 VALUES ($1, $2, $3, $4, $5, $6, $7, CURRENT_TIMESTAMP, $8, COALESCE($9::timestamp, CURRENT_TIMESTAMP), $10, $11, $12)`,
+                [tenantId, adj.product_barcode, rowType, qty, rowReason, req.user.id || null, effBranchId, refNo, parsedDate, unitPrice, lineAmt, rowRecovered]
             );
             await client.query(
-                `UPDATE products SET stock = COALESCE(stock, 0) + $1 WHERE barcode = $2 AND COALESCE(tenant_id, 1) = $3`,
-                [qty, adj.product_barcode, tenantId]
+                `UPDATE products
+                 SET stock = COALESCE(stock, 0) + $1,
+                     stock_levels = jsonb_set(
+                         COALESCE(stock_levels, '{}'::jsonb),
+                         ARRAY[$3::text],
+                         to_jsonb(COALESCE((stock_levels->>$3::text)::numeric, 0) + $1)
+                     )
+                 WHERE barcode = $2 AND COALESCE(tenant_id, 1) = $4`,
+                [qty, adj.product_barcode, branchName, tenantId]
             );
             count++;
         }
         await client.query('COMMIT');
-        const adjItems = adjustments
-            .filter(a => a && a.product_barcode && Number(a.quantity_adjusted || 0) !== 0)
-            .map(a => ({
-                barcode: a.product_barcode,
-                name: a.product_name || a.product_barcode,
-                qty: Number(a.quantity_adjusted || 0),
-                reason: a.reason || a.adjustment_type || 'Bulk Adjustment'
-            }));
+        const adjItems = validAdjs.map(a => ({
+            barcode: a.product_barcode,
+            name: a.product_name || a.name || a.product_barcode,
+            qty: Number(a.quantity_adjusted || 0),
+            unit_price: Number(a.unit_price || 0),
+            reason: a.reason || reason || a.adjustment_type || 'Bulk Adjustment'
+        }));
         await logActivity(req, 'BULK_STOCK_ADJUSTMENT', {
+            reference_no: refNo,
             count,
+            total_amount_recovered: totalRecovered,
             items: adjItems.filter(a => a.qty > 0),
             items_removed: adjItems.filter(a => a.qty < 0).map(a => ({ ...a, qty: Math.abs(a.qty) }))
         });
-        res.json({ success: true, count });
+        res.json({ success: true, count, reference_no: refNo });
     } catch (err) {
         await client.query('ROLLBACK').catch(() => {});
+        console.error('POST /api/stock-adjustments/bulk error:', err);
         res.status(500).json({ message: 'Bulk stock adjustment failed' });
     } finally {
         client.release();
@@ -8484,18 +8522,24 @@ app.get('/api/stock-adjustments', authenticateToken, async (req, res) => {
     const tenantId = req.user.tenant_id || 1;
     try {
         let query = `
-            SELECT sa.*, p.name as product_name, u.name as approver_name
+            SELECT sa.*,
+                   p.name as product_name,
+                   COALESCE(p.price, 0) as product_price,
+                   COALESCE(b.name, 'Main Shop') as location_name,
+                   COALESCE(u.name, u.username, 'Staff') as approver_name
             FROM stock_adjustments sa
-            JOIN products p ON sa.product_barcode = p.barcode AND COALESCE(p.tenant_id, 1) = $1
+            LEFT JOIN products p ON sa.product_barcode = p.barcode AND COALESCE(p.tenant_id, 1) = $1
+            LEFT JOIN branches b ON sa.branch_id = b.id
             LEFT JOIN users u ON sa.approver_id = u.id
             WHERE COALESCE(sa.tenant_id, 1) = $1
+              AND COALESCE(sa.adjustment_type, '') <> 'Purchase Return'
         `;
         const params = [tenantId];
         if (req.user.role !== 'super_admin' && req.user.role !== 'admin' && req.user.role !== 'ceo' && req.user.store_id) {
             query += ` AND sa.branch_id = $2`;
             params.push(req.user.store_id);
         }
-        query += ` ORDER BY sa.created_at DESC`;
+        query += ` ORDER BY COALESCE(sa.adjustment_date, sa.created_at) DESC, sa.id DESC`;
         const result = await pool.query(query, params);
         res.json(result.rows);
     } catch (err) { res.status(500).json({ message: 'Server error' }); }
