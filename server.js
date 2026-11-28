@@ -4752,6 +4752,11 @@ app.get(['/transactions/all', '/api/transactions'], authenticateToken, async (re
         const isGlobalTrx = ['super_admin', 'ceo', 'admin'].includes(trxRole);
         const storeLocation = isGlobalTrx ? null : req.user.store_location;
         let query = `SELECT t.*,
+             CASE
+                WHEN COALESCE(t.paid_amount, 0) <= 0 AND COALESCE(t.balance_due, 0) <= 0 AND t.status = 'completed' AND COALESCE(t.is_return, false) = false
+                THEN COALESCE(t.total_amount, 0)
+                ELSE COALESCE(t.paid_amount, 0)
+             END as paid_amount,
              CASE WHEN u.id IS NOT NULL THEN COALESCE(u.name, u.username, 'Staff') || ' (@' || COALESCE(u.username, SPLIT_PART(u.email, '@', 1)) || ' · ' || UPPER(COALESCE(u.role, 'staff')) || ')' ELSE NULL END as cashier_name,
              COALESCE(u.name, u.username, 'Staff') as added_by_name,
              u.username as cashier_username, u.role as cashier_role,
