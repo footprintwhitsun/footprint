@@ -460,7 +460,7 @@
     }
 
     /* ====================================================================
-       Tax rules (dedicated page: POS vs Company / Proforma Tax)
+       Active tax rules (dedicated page)
        ==================================================================== */
     function mountTaxRules(panel, ctx) {
         let scopeFilter = 'all';
@@ -472,32 +472,13 @@
                     <option value="company">Company / Proforma Only</option>
                     <option value="both">Both (POS &amp; Proforma)</option>
                 </select>
+                <a href="/settings?tab=addtax" class="okw-btn okw-btn-primary" style="text-decoration:none;">+ Add Tax Rule</a>
                 <a href="/settings?tab=taxreport" class="okw-btn okw-btn-outline" style="text-decoration:none;">Tax Liability Report &rarr;</a>
             </div>`;
         panel.innerHTML = `
-            <div class="form-grid" style="align-items:start;">
-                <div>
-                    <h2 class="okw-chart-title">Add Tax Rule</h2>
-                    <p class="hint" style="margin:0 0 12px;">Choose whether this tax applies to <strong>POS sales</strong>, <strong>Company / Proforma Invoices</strong> (including when transferred to POS Cart), or <strong>Both</strong>.</p>
-                    <div class="form-grid">
-                        <div class="field"><label for="tx-name">Tax name</label><input type="text" id="tx-name" class="okw-input" placeholder="e.g. NHIS levy"></div>
-                        <div class="field"><label for="tx-rate">Rate (%)</label><input type="number" id="tx-rate" class="okw-input" step="0.01" placeholder="2.5"></div>
-                        <div class="field">
-                            <label for="tx-scope">Applies to</label>
-                            <select id="tx-scope" class="okw-select">
-                                <option value="both">Both (POS &amp; Company / Proforma)</option>
-                                <option value="pos">POS Only</option>
-                                <option value="company">Company / Proforma Only</option>
-                            </select>
-                        </div>
-                    </div>
-                    <div class="okw-filter-bar" style="margin-top:12px;"><button type="button" class="okw-btn okw-btn-primary" id="tx-add">Add rule</button></div>
-                </div>
-                <div>
-                    <h2 class="okw-chart-title">Active Tax Rules</h2>
-                    <div id="tx-rules">Loading...</div>
-                </div>
-            </div>`;
+            <h2 class="okw-chart-title">Active Tax Rules</h2>
+            <p class="hint" style="margin:0 0 12px;">All active tax rules across POS sales and Company / Proforma Invoices.</p>
+            <div id="tx-rules">Loading...</div>`;
 
         const scopeBadge = (sc) => {
             const v = String(sc || 'both').toLowerCase();
@@ -532,7 +513,7 @@
                         { key: 'rate', label: 'Rate', numeric: true, render: (val) => esc(val) + '%' },
                         { key: 'del', label: '', render: (id) => `<button type="button" class="okw-btn okw-btn-danger" data-tax-del="${esc(id)}">Remove</button>` }
                     ],
-                    rows, exportFilename: 'okwesiwa-tax-rules.xlsx', printTitle: 'Tax Rules'
+                    rows, exportFilename: 'okwesiwa-tax-rules.xlsx', printTitle: 'Active Tax Rules'
                 });
             } catch (err) {
                 host.innerHTML = '<div class="okw-empty">Tax rules could not be loaded.</div>';
@@ -540,19 +521,6 @@
             }
         }
 
-        panel.querySelector('#tx-add').addEventListener('click', async () => {
-            const name = panel.querySelector('#tx-name').value.trim();
-            const rate = panel.querySelector('#tx-rate').value;
-            const tax_scope = panel.querySelector('#tx-scope').value;
-            if (!name || rate === '') return OkwUI.toast('Enter a tax name and rate', 'warning');
-            try {
-                const r = await api('/api/taxes', { method: 'POST', body: JSON.stringify({ name, rate, tax_scope }) });
-                if (!r.ok) throw new Error(r.data.message || 'Failed to add tax rule');
-                panel.querySelector('#tx-name').value = ''; panel.querySelector('#tx-rate').value = '';
-                OkwUI.toast('Tax rule added', 'success');
-                rules();
-            } catch (err) { OkwUI.toast(err.message, 'danger'); }
-        });
         panel.querySelector('#tx-rules').addEventListener('click', async (e) => {
             const b = e.target.closest('[data-tax-del]');
             if (!b) return;
@@ -568,6 +536,49 @@
             } catch (err) { OkwUI.toast(err.message, 'danger'); }
         });
         rules();
+    }
+
+    /* ====================================================================
+       Add tax rule (dedicated page)
+       ==================================================================== */
+    function mountAddTaxRule(panel, ctx) {
+        ctx.toolbar.innerHTML = `<a href="/settings?tab=taxrates" class="okw-btn okw-btn-outline" style="text-decoration:none;">View Active Tax Rules &rarr;</a>`;
+        panel.innerHTML = `
+            <div style="max-width:680px;">
+                <h2 class="okw-chart-title">Add Tax Rule</h2>
+                <p class="hint" style="margin:0 0 16px;">Choose whether this tax applies to <strong>POS sales</strong>, <strong>Company / Proforma Invoices</strong> (including when transferred to POS Cart), or <strong>Both</strong>.</p>
+                <div class="form-grid">
+                    <div class="field"><label for="tx-name">Tax name</label><input type="text" id="tx-name" class="okw-input" placeholder="e.g. NHIS levy"></div>
+                    <div class="field"><label for="tx-rate">Rate (%)</label><input type="number" id="tx-rate" class="okw-input" step="0.01" placeholder="2.5"></div>
+                    <div class="field" style="grid-column:1 / -1;">
+                        <label for="tx-scope">Applies to</label>
+                        <select id="tx-scope" class="okw-select">
+                            <option value="both">Both (POS &amp; Company / Proforma)</option>
+                            <option value="pos">POS Only</option>
+                            <option value="company">Company / Proforma Only</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="okw-filter-bar" style="margin-top:16px;">
+                    <button type="button" class="okw-btn okw-btn-primary" id="tx-add">Add rule</button>
+                    <a href="/settings?tab=taxrates" class="okw-btn okw-btn-outline" style="text-decoration:none;">Cancel</a>
+                </div>
+            </div>`;
+
+        panel.querySelector('#tx-add').addEventListener('click', async () => {
+            const name = panel.querySelector('#tx-name').value.trim();
+            const rate = panel.querySelector('#tx-rate').value;
+            const tax_scope = panel.querySelector('#tx-scope').value;
+            if (!name || rate === '') return OkwUI.toast('Enter a tax name and rate', 'warning');
+            try {
+                const r = await api('/api/taxes', { method: 'POST', body: JSON.stringify({ name, rate, tax_scope }) });
+                if (!r.ok) throw new Error(r.data.message || 'Failed to add tax rule');
+                panel.querySelector('#tx-name').value = '';
+                panel.querySelector('#tx-rate').value = '';
+                OkwUI.toast('Tax rule added', 'success');
+                if (ctx && typeof ctx.show === 'function') ctx.show('taxrates');
+            } catch (err) { OkwUI.toast(err.message, 'danger'); }
+        });
     }
 
     /* ====================================================================
@@ -1304,7 +1315,8 @@
             businessSection('barcode', 'Barcode'),
             businessSection('printers', 'Receipt printers'),
             { id: 'locations', label: 'Locations', group: 'Locations and tax', roles: MANAGERS, render: mountLocations },
-            { id: 'taxrates', label: 'Tax Rules', group: 'Locations and tax', roles: MANAGERS, render: mountTaxRules },
+            { id: 'taxrates', label: 'Active Tax Rules', group: 'Locations and tax', roles: MANAGERS, render: mountTaxRules },
+            { id: 'addtax', label: 'Add Tax Rule', group: 'Locations and tax', roles: MANAGERS, render: mountAddTaxRule },
             { id: 'taxreport', label: 'Tax Liability Report', group: 'Locations and tax', roles: MANAGERS, render: mountTaxReport },
             { id: 'notifications', label: 'Notification templates', group: 'Messages', roles: MANAGERS, render: mountNotifications },
             { id: 'activity', label: 'Activity log', group: 'Security', roles: MANAGERS, render: mountActivity },
