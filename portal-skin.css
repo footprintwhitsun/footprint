@@ -1462,6 +1462,7 @@ table .tag,
 
 /* ---- 7. Footer + app chrome ------------------------------------------- */
 .app-footer,
+.okw-app-footer,
 footer:not(.okw-sub-footer):not(.pos-live-footer) {
     background: transparent !important;
     border: 0 !important;
@@ -1472,11 +1473,22 @@ footer:not(.okw-sub-footer):not(.pos-live-footer) {
     align-items: center !important;
     justify-content: center !important;
     text-align: center !important;
+    padding: 10px 16px 14px !important;
     margin-left: 0 !important;
 }
 
 body:has(.sidebar) footer:not(.okw-sub-footer):not(.pos-live-footer) {
     margin-left: var(--sidebar-width) !important;
+}
+
+body.sidebar-collapsed:has(.sidebar) footer:not(.okw-sub-footer):not(.pos-live-footer) {
+    margin-left: var(--sidebar-collapsed-width, 72px) !important;
+}
+
+@media (max-width: 992px) {
+    body:has(.sidebar) footer:not(.okw-sub-footer):not(.pos-live-footer) {
+        margin-left: 0 !important;
+    }
 }
 
 footer.pos-live-footer,
@@ -2119,6 +2131,8 @@ body>.container:not(:has(.pos-layout)) .back-btn {
     .overlay,
     .sidebar-overlay,
     .app-footer,
+    .okw-app-footer,
+    body > footer,
     #okw-pos-advanced {
         display: none !important;
     }
