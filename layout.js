@@ -106,6 +106,12 @@
         { label: 'Add Expense', url: '/expenses?tab=add', roles: ['ceo', 'admin', 'manager', 'store_manager'], group: 'Expenses', icon: 'receipt' },
         { label: 'Expense Categories', url: '/expenses?tab=categories', roles: ['ceo', 'admin', 'manager', 'store_manager'], group: 'Expenses', icon: 'folder' },
 
+        // Credit (immediately under Expenses)
+        { label: 'Credit Clients', url: '/credit-customers?tab=clients', roles: ['ceo', 'admin', 'manager', 'store_manager'], group: 'Credit', icon: 'creditCard' },
+        { label: 'Manager Authorization', url: '/credit-customers?tab=auth', roles: ['ceo', 'admin', 'manager', 'store_manager'], group: 'Credit', icon: 'lock' },
+        { label: 'Pending Approvals', url: '/ceo-portal?tab=approvals-pending', roles: ['super_admin', 'ceo', 'admin'], group: 'Credit', icon: 'clock' },
+        { label: 'Approval History', url: '/ceo-portal?tab=approvals-history', roles: ['super_admin', 'ceo', 'admin'], group: 'Credit', icon: 'fileCheck' },
+
         { label: 'Proforma Invoices', url: '/company-portal?tab=proforma', roles: ['company', 'business_client'], group: 'Company', icon: 'receipt' },
         { label: 'Company Transactions', url: '/company-portal?tab=transactions', roles: ['company', 'business_client'], group: 'Company', icon: 'activity' },
         { label: 'Quick Sale', url: '/company-portal?tab=quick-sale', roles: ['company', 'business_client'], group: 'Company', icon: 'shoppingCart' },
@@ -123,12 +129,6 @@
         { label: 'Goods Receiving', url: '/inventory?tab=receiving', roles: ['admin', 'manager', 'store_manager'], group: 'Inventory', subgroup: 'Purchasing', icon: 'clipboardCheck' },
         { label: 'Distribution', url: '/inventory?tab=distribution', roles: ['admin', 'manager', 'store_manager'], group: 'Inventory', subgroup: 'Movement', icon: 'truck' },
         { label: 'Deliveries & Counts', url: '/operations', roles: ['admin', 'manager', 'store_manager', 'storekeeper', 'driver'], group: 'Inventory', subgroup: 'Movement', icon: 'clipboardCheck' },
-
-        // Credit
-        { label: 'Credit Clients', url: '/credit-customers?tab=clients', roles: ['ceo', 'admin', 'manager', 'store_manager'], group: 'Credit', icon: 'creditCard' },
-        { label: 'Manager Authorization', url: '/credit-customers?tab=auth', roles: ['ceo', 'admin', 'manager', 'store_manager'], group: 'Credit', icon: 'lock' },
-        { label: 'Pending Approvals', url: '/ceo-portal?tab=approvals-pending', roles: ['super_admin', 'ceo', 'admin'], group: 'Credit', icon: 'clock' },
-        { label: 'Approval History', url: '/ceo-portal?tab=approvals-history', roles: ['super_admin', 'ceo', 'admin'], group: 'Credit', icon: 'fileCheck' },
 
         // Accounts (General Ledger)
         { label: 'Chart of Accounts', url: '/money?tab=coa', roles: ['ceo', 'admin', 'manager', 'store_manager'], group: 'Accounts', subgroup: 'General Ledger', icon: 'fileCheck' },
