@@ -753,6 +753,103 @@
                         renderBreakdown();
                         return;
                     }
+                    if (reportType === "z_report") {
+                        const qs = new URLSearchParams();
+                        if (dateRange.from) qs.set("from", dateRange.from);
+                        if (dateRange.to) qs.set("to", dateRange.to);
+                        if (selectedBranch && selectedBranch !== "All Branches") qs.set("branch", selectedBranch);
+                        const res = await fetch(`/api/reports/profit-loss?${qs.toString()}`, { headers, credentials: "include" });
+                        const d = res.ok ? await res.json() : {};
+                        OkwUI.warnIfPartial(d);
+                        const s = d.summary || {};
+                        const cedi = (n) => "¢ " + Number(n || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+                        const itemSales = Number(s.total_sales || 0);
+                        const sellDisc = Number(s.total_sell_discount || 0);
+                        const sellRet = Number(s.total_sell_return || 0);
+                        const purch = Number(s.total_purchase || 0);
+                        const purchDisc = Number(s.total_purchase_discount || 0);
+                        const purchRet = Number(s.total_purchase_return || 0);
+                        const deliveryCharge = Number(s.sell_shipping_charge || 0);
+                        const expAmt = Number(s.total_expense || 0);
+                        const totalInHand = itemSales - sellRet - purch + purchRet + deliveryCharge - expAmt;
+
+                        if (ctx.kpis) {
+                            ctx.kpis.innerHTML = `<div class="okw-kpi-row">${[
+                                OkwUI.kpiCard({ label: "Total Item Sales", value: cedi(itemSales), sub: `Incl. discount: ${cedi(sellDisc)}`, tone: "primary" }),
+                                OkwUI.kpiCard({ label: "Purchases & Expenses", value: cedi(purch + expAmt), sub: `Purchases ${cedi(purch)} · Expenses ${cedi(expAmt)}`, tone: "warning" }),
+                                OkwUI.kpiCard({ label: "Total Sales in Hand", value: cedi(totalInHand), sub: `${dateRange.from} to ${dateRange.to}`, tone: totalInHand >= 0 ? "success" : "danger" })
+                            ].join("")}</div>`;
+                        }
+
+                        const zRows = [
+                            { label: "Total Item Sales (Without Tax) (Incl. Discount)", sub: `Incl. discount: ${cedi(sellDisc)}`, amount: itemSales },
+                            { label: "Sell Returns (-)", sub: "", amount: sellRet },
+                            { label: "Purchase (Without Tax) (Incl. Discount) (-)", sub: `Incl. discount: ${cedi(purchDisc)}`, amount: purch },
+                            { label: "Purchase Returns (+)", sub: "", amount: purchRet },
+                            { label: "Delivery Charge (+)", sub: "", amount: deliveryCharge },
+                            { label: "Expenses (-)", sub: "", amount: expAmt }
+                        ];
+
+                        host.innerHTML = `
+                            <div class="okw-card" style="padding:20px;max-width:860px;">
+                                <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px;padding-bottom:12px;border-bottom:1px solid var(--color-border,#e2e8f0);">
+                                    <div>
+                                        <h2 style="margin:0;font-size:18px;font-weight:700;color:var(--color-text);">Z Report</h2>
+                                        <div style="font-size:13px;color:var(--color-text-muted,#64748b);margin-top:3px;">Total sales in hand for the selected date range (${esc(dateRange.from)} to ${esc(dateRange.to)})</div>
+                                    </div>
+                                    <button type="button" id="zrep-print-btn" class="okw-btn okw-btn-primary" style="height:34px;padding:0 14px;font-size:12.5px;">Print Z Report</button>
+                                </div>
+                                <div style="overflow-x:auto;border:1px solid var(--color-border,#e2e8f0);border-radius:10px;">
+                                    <table class="okw-table" style="width:100%;border-collapse:collapse;">
+                                        <thead>
+                                            <tr>
+                                                <th style="text-align:left;">Label</th>
+                                                <th style="text-align:right;width:190px;">Amount</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            ${zRows.map(r => `
+                                                <tr>
+                                                    <td>
+                                                        <div style="font-weight:600;color:var(--color-text);">${esc(r.label)}</div>
+                                                        ${r.sub ? `<div style="font-size:12px;color:var(--color-text-muted,#64748b);margin-top:2px;">${esc(r.sub)}</div>` : ""}
+                                                    </td>
+                                                    <td style="text-align:right;font-variant-numeric:tabular-nums;font-weight:600;">${esc(cedi(r.amount))}</td>
+                                                </tr>`).join("")}
+                                        </tbody>
+                                        <tfoot>
+                                            <tr style="background:#1F3A60;color:#ffffff;font-weight:800;font-size:15px;">
+                                                <td style="padding:12px 14px;">Total Sales in Hand</td>
+                                                <td style="padding:12px 14px;text-align:right;font-variant-numeric:tabular-nums;">${esc(cedi(totalInHand))}</td>
+                                            </tr>
+                                        </tfoot>
+                                    </table>
+                                </div>
+                            </div>`;
+
+                        host.querySelector("#zrep-print-btn").addEventListener("click", () => {
+                            OkwUI.printSections({
+                                title: "Z Report — Total Sales in Hand",
+                                meta: `Period: ${dateRange.from} to ${dateRange.to} • Scope: ${selectedBranch || "All Branches"}`,
+                                orientation: "portrait",
+                                kpis: [
+                                    { label: "Total Item Sales", value: cedi(itemSales) },
+                                    { label: "Expenses & Purchases", value: cedi(purch + expAmt) },
+                                    { label: "Total Sales in Hand", value: cedi(totalInHand) }
+                                ],
+                                sections: [{
+                                    title: "Z Report Summary",
+                                    columns: [{ key: "label", label: "Label" }, { key: "amount", label: "Amount", numeric: true }],
+                                    rows: [
+                                        ...zRows.map(r => ({ label: r.sub ? `${r.label} (${r.sub})` : r.label, amount: cedi(r.amount) })),
+                                        { label: "TOTAL SALES IN HAND", amount: cedi(totalInHand) }
+                                    ]
+                                }]
+                            });
+                        });
+                        return;
+                    }
                     if (reportType === "branches") {
                         const qs = new URLSearchParams();
                         if (dateRange.from) qs.set("from", dateRange.from);
@@ -1357,12 +1454,86 @@
                             rows: d.zReport || [], exportFilename: "okwesiwa-z-report.xlsx", printTitle: "Z Report"
                         });
                     } else if (reportType === "purchase_sale") {
-                        OkwUI.dataTable(host, {
-                            columns: [
-                                { key: "metric", label: "Metric" },
-                                { key: "amount", label: "Amount", numeric: true, render: fmt }
-                            ],
-                            rows: d.purchaseSaleSummary || [], exportFilename: "okwesiwa-purchase-sale.xlsx", printTitle: "Purchase & Sale Report"
+                        const rows = Array.isArray(d.purchaseSaleSummary) ? d.purchaseSaleSummary : [];
+                        const getVal = (name) => Number((rows.find(r => r.metric === name) || {}).amount || 0);
+                        const totalPurchase = getVal("Total Purchase");
+                        const purchInclReturn = getVal("Purchase Including Return");
+                        const totalPurchaseReturn = getVal("Total Purchase Return");
+                        const purchaseDue = getVal("Purchase Due");
+                        const totalSale = getVal("Total Sale");
+                        const totalSellReturn = getVal("Total Sell Return");
+                        const saleDue = getVal("Sale Due");
+                        const netSaleMinusPurchase = (totalSale - totalSellReturn) - (totalPurchase - totalPurchaseReturn);
+                        const netDueAmount = saleDue - purchaseDue;
+                        const cedi = (n) => "¢ " + Number(n || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+                        const renderPairs = (pairs) => pairs.map(([lbl, val]) => `
+                            <div style="display:flex;justify-content:space-between;align-items:center;padding:10px 0;border-bottom:1px solid var(--color-border,#e2e8f0);font-size:13.5px;">
+                                <span style="color:var(--color-text);">${esc(lbl)}</span>
+                                <strong style="font-variant-numeric:tabular-nums;">${esc(cedi(val))}</strong>
+                            </div>`).join("");
+
+                        const purchasePairs = [
+                            ["Total Purchase", totalPurchase],
+                            ["Purchase Including Return", purchInclReturn],
+                            ["Total Purchase Return", totalPurchaseReturn],
+                            ["Purchase Due", purchaseDue]
+                        ];
+                        const salePairs = [
+                            ["Total Sale", totalSale],
+                            ["Sale Including Return", Math.max(0, totalSale - totalSellReturn)],
+                            ["Total Sell Return", totalSellReturn],
+                            ["Sale Due", saleDue]
+                        ];
+
+                        host.innerHTML = `
+                            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
+                                <div style="font-size:13px;color:var(--color-text-muted,#64748b);">
+                                    Period: <strong>${esc(dateRange.from)}</strong> to <strong>${esc(dateRange.to)}</strong> &bull; Branch: <strong>${esc(selectedBranch || "All Branches")}</strong>
+                                </div>
+                                <button type="button" id="ps-print-btn" class="okw-btn okw-btn-primary" style="height:34px;padding:0 14px;font-size:12.5px;">Print Purchase &amp; Sale</button>
+                            </div>
+                            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:18px;margin-bottom:18px;">
+                                <div class="okw-card" style="padding:18px;">
+                                    <h3 style="margin:0 0 10px;font-size:14px;font-weight:800;text-transform:uppercase;letter-spacing:0.04em;color:#b45309;border-bottom:2px solid #fde68a;padding-bottom:8px;">Purchases</h3>
+                                    ${renderPairs(purchasePairs)}
+                                </div>
+                                <div class="okw-card" style="padding:18px;">
+                                    <h3 style="margin:0 0 10px;font-size:14px;font-weight:800;text-transform:uppercase;letter-spacing:0.04em;color:#15803d;border-bottom:2px solid #bbf7d0;padding-bottom:8px;">Sales</h3>
+                                    ${renderPairs(salePairs)}
+                                </div>
+                            </div>
+                            <div class="okw-card" style="padding:20px;border-left:4px solid #1F3A60;">
+                                <h3 style="margin:0 0 12px;font-size:15px;font-weight:800;color:var(--color-text);">Overall ((Sale - Sell Return) - (Purchase - Purchase Return))</h3>
+                                <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px;">
+                                    <div style="padding:12px 14px;background:var(--color-bg-subtle,#f8fafc);border:1px solid var(--color-border,#e2e8f0);border-radius:10px;">
+                                        <div style="font-size:12px;color:var(--color-text-muted,#64748b);margin-bottom:4px;">Sale - Purchase:</div>
+                                        <div style="font-size:20px;font-weight:800;font-variant-numeric:tabular-nums;color:${netSaleMinusPurchase >= 0 ? '#15803d' : '#b91c1c'};">${esc(cedi(netSaleMinusPurchase))}</div>
+                                    </div>
+                                    <div style="padding:12px 14px;background:var(--color-bg-subtle,#f8fafc);border:1px solid var(--color-border,#e2e8f0);border-radius:10px;">
+                                        <div style="font-size:12px;color:var(--color-text-muted,#64748b);margin-bottom:4px;">Due amount:</div>
+                                        <div style="font-size:20px;font-weight:800;font-variant-numeric:tabular-nums;color:${netDueAmount >= 0 ? '#0369a1' : '#b45309'};">${esc(cedi(netDueAmount))}</div>
+                                    </div>
+                                </div>
+                            </div>`;
+
+                        host.querySelector("#ps-print-btn").addEventListener("click", () => {
+                            OkwUI.printSections({
+                                title: "Purchase & Sale Report",
+                                meta: `Period: ${dateRange.from} to ${dateRange.to} • Branch: ${selectedBranch || "All Branches"}`,
+                                orientation: "portrait",
+                                kpis: [
+                                    { label: "Total Purchase", value: cedi(totalPurchase) },
+                                    { label: "Total Sale", value: cedi(totalSale) },
+                                    { label: "Sale - Purchase", value: cedi(netSaleMinusPurchase) },
+                                    { label: "Due Amount", value: cedi(netDueAmount) }
+                                ],
+                                sections: [
+                                    { title: "Purchases", columns: [{ key: "m", label: "Metric" }, { key: "v", label: "Amount", numeric: true }], rows: purchasePairs.map(([m, v]) => ({ m, v: cedi(v) })) },
+                                    { title: "Sales", columns: [{ key: "m", label: "Metric" }, { key: "v", label: "Amount", numeric: true }], rows: salePairs.map(([m, v]) => ({ m, v: cedi(v) })) },
+                                    { title: "Overall Summary", columns: [{ key: "m", label: "Metric" }, { key: "v", label: "Amount", numeric: true }], rows: [{ m: "Sale - Purchase ((Sale - Sell Return) - (Purchase - Purchase Return))", v: cedi(netSaleMinusPurchase) }, { m: "Due amount", v: cedi(netDueAmount) }] }
+                                ]
+                            });
                         });
                     } else if (reportType === "supplier_customer") {
                         OkwUI.dataTable(host, {
