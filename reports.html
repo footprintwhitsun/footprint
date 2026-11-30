@@ -156,6 +156,12 @@
                     <div class="okw-card"><h2 class="okw-chart-title">Payment methods</h2><div class="okw-chart-box"><canvas id="ov-methods"></canvas></div></div>
                     <div class="okw-card"><h2 class="okw-chart-title">Top 5 products by revenue</h2><div class="okw-chart-box"><canvas id="ov-top"></canvas></div></div>
                     <div class="okw-card"><h2 class="okw-chart-title">Revenue, cost and profit</h2><div class="okw-chart-box"><canvas id="ov-pnl"></canvas></div></div>
+                    <div class="okw-card"><h2 class="okw-chart-title">Sales by category</h2><div class="okw-chart-box"><canvas id="ov-cats"></canvas></div></div>
+                    <div class="okw-card"><h2 class="okw-chart-title">Peak trading hours</h2><div class="okw-chart-box"><canvas id="ov-hourly"></canvas></div></div>
+                    <div class="okw-card"><h2 class="okw-chart-title">Sales by cashier</h2><div class="okw-chart-box"><canvas id="ov-cashiers"></canvas></div></div>
+                    <div class="okw-card"><h2 class="okw-chart-title">Daily receipts &amp; avg basket</h2><div class="okw-chart-box"><canvas id="ov-basket"></canvas></div></div>
+                    <div class="okw-card"><h2 class="okw-chart-title">Expense breakdown by category</h2><div class="okw-chart-box"><canvas id="ov-expenses"></canvas></div></div>
+                    <div class="okw-card"><h2 class="okw-chart-title">Payment mix over time</h2><div class="okw-chart-box"><canvas id="ov-method-trend"></canvas></div></div>
                 </div>`;
 
             const primary = cssVar('--color-primary', '#273990');
@@ -166,24 +172,27 @@
             const warning = cssVar('--color-warning', '#B45309');
             const muted = cssVar('--color-text-muted', '#6B7280');
             const grid = cssVar('--color-border', '#E2E8F0');
+            const palette = [primary, accent, info, success, warning, '#7C3AED', '#0D9488', '#64748B'];
             Chart.defaults.color = muted;
             Chart.defaults.font.family = cssVar('--font-sans', 'Inter, sans-serif');
             const baseOpts = { responsive: true, maintainAspectRatio: false };
             const scales = { x: { grid: { display: false } }, y: { beginAtZero: true, grid: { color: grid } } };
-            const make = (id, cfg) => { const c = new Chart(body.querySelector('#' + id), cfg); overviewCharts.push(c); };
+            const make = (id, cfg) => { const el = body.querySelector('#' + id); if (!el) return; const c = new Chart(el, cfg); overviewCharts.push(c); };
 
+            // 1. Sales & Profit by Day (Area/Line)
             make('ov-trend', {
                 type: 'line',
                 data: {
                     labels: daily.map(r => String(r.day).slice(0, 10)),
                     datasets: [
-                        { label: 'Sales', data: daily.map(r => Number(r.sales || 0)), borderColor: primary, backgroundColor: primary, tension: 0.3, pointRadius: 2 },
-                        { label: 'Profit', data: daily.map(r => Number(r.profit || 0)), borderColor: success, backgroundColor: success, tension: 0.3, pointRadius: 2 }
+                        { label: 'Sales', data: daily.map(r => Number(r.sales || 0)), borderColor: primary, backgroundColor: 'rgba(39, 57, 144, 0.10)', fill: true, tension: 0.35, pointRadius: 2.5 },
+                        { label: 'Profit', data: daily.map(r => Number(r.profit || 0)), borderColor: success, backgroundColor: 'rgba(21, 128, 61, 0.08)', fill: true, tension: 0.35, pointRadius: 2.5 }
                     ]
                 },
                 options: { ...baseOpts, scales }
             });
 
+            // 2. Payment Methods (Doughnut)
             const m = d.salesByPaymentMethod || [];
             const sum = (k) => m.reduce((s, r) => s + Number(r[k] || 0), 0);
             const methodRows = [['Cash', sum('cash'), primary], ['Mobile money', sum('momo'), accent], ['Card', sum('card'), info], ['Bank / cheque', sum('bank'), success], ['Credit', sum('credit'), warning]].filter(r => r[1] > 0);
@@ -193,6 +202,7 @@
                 options: { ...baseOpts, cutout: '62%', plugins: { legend: { position: 'bottom' } } }
             });
 
+            // 3. Top 5 Products by Revenue (Horizontal Bar)
             const top = (d.fastMovers || []).slice().sort((a, b) => Number(b.revenue || 0) - Number(a.revenue || 0)).slice(0, 5);
             make('ov-top', {
                 type: 'bar',
@@ -200,6 +210,7 @@
                 options: { ...baseOpts, indexAxis: 'y', plugins: { legend: { display: false } }, scales: { x: { beginAtZero: true, grid: { color: grid } }, y: { grid: { display: false } } } }
             });
 
+            // 4. Revenue, Cost & Profit (Bar)
             make('ov-pnl', {
                 type: 'bar',
                 data: {
@@ -210,6 +221,109 @@
                     }]
                 },
                 options: { ...baseOpts, plugins: { legend: { display: false } }, scales }
+            });
+
+            // 5. Sales by Category (Doughnut)
+            const catsAll = (d.salesByCategory || []).filter(c => Number(c.revenue || 0) > 0);
+            const topCats = catsAll.slice(0, 6);
+            const otherCatRev = catsAll.slice(6).reduce((s, c) => s + Number(c.revenue || 0), 0);
+            if (otherCatRev > 0) topCats.push({ category: 'Other', revenue: Number(otherCatRev.toFixed(2)) });
+            make('ov-cats', {
+                type: 'doughnut',
+                data: {
+                    labels: topCats.length ? topCats.map(c => c.category || 'General') : ['No Category Data'],
+                    datasets: [{ data: topCats.length ? topCats.map(c => Number(c.revenue || 0)) : [1], backgroundColor: topCats.length ? palette.slice(0, topCats.length) : ['#e2e8f0'], borderWidth: 0 }]
+                },
+                options: { ...baseOpts, cutout: '58%', plugins: { legend: { position: 'bottom' } } }
+            });
+
+            // 6. Peak Trading Hours (Combo Bar + Line: Revenue vs Receipts)
+            const hourly = (d.hourlySales || []).slice().sort((a, b) => String(a.hour || '').localeCompare(String(b.hour || '')));
+            make('ov-hourly', {
+                type: 'bar',
+                data: {
+                    labels: hourly.length ? hourly.map(h => h.hour) : ['No Data'],
+                    datasets: [
+                        { label: 'Sales (GH₵)', data: hourly.length ? hourly.map(h => Number(h.sales || 0)) : [0], backgroundColor: info, borderRadius: 4, yAxisID: 'y' },
+                        { label: 'Receipts', data: hourly.length ? hourly.map(h => Number(h.receipts || 0)) : [0], type: 'line', borderColor: accent, backgroundColor: accent, tension: 0.3, pointRadius: 3, yAxisID: 'y1' }
+                    ]
+                },
+                options: {
+                    ...baseOpts,
+                    scales: {
+                        x: { grid: { display: false } },
+                        y: { beginAtZero: true, position: 'left', grid: { color: grid } },
+                        y1: { beginAtZero: true, position: 'right', grid: { drawOnChartArea: false } }
+                    }
+                }
+            });
+
+            // 7. Sales by Cashier (Horizontal Bar)
+            const cashiers = (d.salesByTeller || []).slice().sort((a, b) => Number(b.sales || 0) - Number(a.sales || 0)).slice(0, 6);
+            make('ov-cashiers', {
+                type: 'bar',
+                data: {
+                    labels: cashiers.length ? cashiers.map(c => String(c.teller || 'Staff').replace(/\s*\(@[^)]*\)\s*/g, '').trim()) : ['No Data'],
+                    datasets: [{ label: 'Sales (GH₵)', data: cashiers.length ? cashiers.map(c => Number(c.sales || 0)) : [0], backgroundColor: primary, borderRadius: 4 }]
+                },
+                options: { ...baseOpts, indexAxis: 'y', plugins: { legend: { display: false } }, scales: { x: { beginAtZero: true, grid: { color: grid } }, y: { grid: { display: false } } } }
+            });
+
+            // 8. Daily Receipts & Avg Basket Size (Combo Bar + Line)
+            make('ov-basket', {
+                type: 'bar',
+                data: {
+                    labels: daily.map(r => String(r.day).slice(0, 10)),
+                    datasets: [
+                        { label: 'Receipts', data: daily.map(r => Number(r.receipts || 0)), backgroundColor: 'rgba(3, 105, 161, 0.75)', borderRadius: 4, yAxisID: 'y' },
+                        { label: 'Avg Basket (GH₵)', data: daily.map(r => Number(r.avg_sale || 0)), type: 'line', borderColor: warning, backgroundColor: warning, tension: 0.3, pointRadius: 3, yAxisID: 'y1' }
+                    ]
+                },
+                options: {
+                    ...baseOpts,
+                    scales: {
+                        x: { grid: { display: false } },
+                        y: { beginAtZero: true, position: 'left', grid: { color: grid } },
+                        y1: { beginAtZero: true, position: 'right', grid: { drawOnChartArea: false } }
+                    }
+                }
+            });
+
+            // 9. Expense Breakdown by Category (Doughnut)
+            const expMap = new Map();
+            (d.expenseReport || []).forEach(e => {
+                const k = e.category || 'General';
+                expMap.set(k, (expMap.get(k) || 0) + Number(e.amount || 0));
+            });
+            const expRows = Array.from(expMap.entries()).sort((a, b) => b[1] - a[1]).slice(0, 7);
+            make('ov-expenses', {
+                type: 'doughnut',
+                data: {
+                    labels: expRows.length ? expRows.map(e => e[0]) : ['No Expenses Recorded'],
+                    datasets: [{ data: expRows.length ? expRows.map(e => Number(e[1].toFixed(2))) : [1], backgroundColor: expRows.length ? [danger, warning, accent, '#7C3AED', info, primary, '#64748B'] : ['#e2e8f0'], borderWidth: 0 }]
+                },
+                options: { ...baseOpts, cutout: '58%', plugins: { legend: { position: 'bottom' } } }
+            });
+
+            // 10. Payment Mix Over Time (Stacked Bar)
+            const pmSorted = m.slice().sort((a, b) => String(a.day || '').localeCompare(String(b.day || '')));
+            make('ov-method-trend', {
+                type: 'bar',
+                data: {
+                    labels: pmSorted.length ? pmSorted.map(r => String(r.day).slice(0, 10)) : ['No Data'],
+                    datasets: [
+                        { label: 'Cash', data: pmSorted.map(r => Number(r.cash || 0)), backgroundColor: primary },
+                        { label: 'MoMo', data: pmSorted.map(r => Number(r.momo || 0)), backgroundColor: accent },
+                        { label: 'Card', data: pmSorted.map(r => Number(r.card || 0)), backgroundColor: info },
+                        { label: 'Bank', data: pmSorted.map(r => Number(r.bank || 0)), backgroundColor: success },
+                        { label: 'Credit', data: pmSorted.map(r => Number(r.credit || 0)), backgroundColor: warning }
+                    ]
+                },
+                options: {
+                    ...baseOpts,
+                    plugins: { legend: { position: 'bottom' } },
+                    scales: { x: { stacked: true, grid: { display: false } }, y: { stacked: true, beginAtZero: true, grid: { color: grid } } }
+                }
             });
         }
         let ytdRows = [];
