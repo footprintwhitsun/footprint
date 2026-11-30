@@ -128,11 +128,11 @@
         { label: 'Distribution', url: '/inventory?tab=distribution', roles: ['admin', 'manager', 'store_manager'], group: 'Inventory', subgroup: 'Movement', icon: 'truck' },
         { label: 'Deliveries & Counts', url: '/operations', roles: ['admin', 'manager', 'store_manager', 'storekeeper', 'driver'], group: 'Inventory', subgroup: 'Movement', icon: 'clipboardCheck' },
 
-        // Accounts (General Ledger)
-        { label: 'Chart of Accounts', url: '/money?tab=coa', roles: ['ceo', 'admin', 'manager', 'store_manager'], group: 'Accounts', subgroup: 'General Ledger', icon: 'fileCheck' },
-        { label: 'Journal Entries', url: '/money?tab=journal', roles: ['ceo', 'admin', 'manager', 'store_manager'], group: 'Accounts', subgroup: 'General Ledger', icon: 'receipt' },
-        { label: 'Trial Balance & Balance Sheet', url: '/money?tab=trial-balance', roles: ['ceo', 'admin', 'manager', 'store_manager'], group: 'Accounts', subgroup: 'General Ledger', icon: 'barChart' },
-        { label: 'Bank Reconciliation', url: '/money?tab=reconcile', roles: ['ceo', 'admin', 'manager', 'store_manager'], group: 'Accounts', subgroup: 'General Ledger', icon: 'clipboardCheck' },
+        // Accounts (General Ledger — hidden from sidebar until needed; /money routes remain intact)
+        // { label: 'Chart of Accounts', url: '/money?tab=coa', roles: ['ceo', 'admin', 'manager', 'store_manager'], group: 'Accounts', subgroup: 'General Ledger', icon: 'fileCheck' },
+        // { label: 'Journal Entries', url: '/money?tab=journal', roles: ['ceo', 'admin', 'manager', 'store_manager'], group: 'Accounts', subgroup: 'General Ledger', icon: 'receipt' },
+        // { label: 'Trial Balance & Balance Sheet', url: '/money?tab=trial-balance', roles: ['ceo', 'admin', 'manager', 'store_manager'], group: 'Accounts', subgroup: 'General Ledger', icon: 'barChart' },
+        // { label: 'Bank Reconciliation', url: '/money?tab=reconcile', roles: ['ceo', 'admin', 'manager', 'store_manager'], group: 'Accounts', subgroup: 'General Ledger', icon: 'clipboardCheck' },
 
         // Reports
         { label: 'Reports Overview', url: '/reports?tab=overview', roles: ['ceo', 'admin', 'manager', 'store_manager'], group: 'Reports', subgroup: 'Overview', icon: 'pieChart' },
