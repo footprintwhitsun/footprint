@@ -537,6 +537,278 @@ router.get('/api/reports/today-profit', authenticateToken, async (req, res) => {
     }
 });
 
+// Full Profit / Loss Statement + 9 Profit Breakdown Tabs (products, categories, brands, locations, invoice, date, customer, day, staff)
+router.get('/api/reports/profit-loss', authenticateToken, async (req, res) => {
+    if (!MANAGER_ROLES.includes((req.user.role || '').toLowerCase())) {
+        return res.status(403).json({ message: 'Manager or CEO access required' });
+    }
+    try {
+        const { DEFAULT_BRANCH_NAME } = require('../services/branches');
+        const tenantId = req.user.tenant_id || 1;
+        const today = new Date().toISOString().slice(0, 10);
+        const from = (req.query.from && /^\d{4}-\d{2}-\d{2}$/.test(req.query.from)) ? req.query.from : (today.slice(0, 8) + '01');
+        const to = (req.query.to && /^\d{4}-\d{2}-\d{2}$/.test(req.query.to)) ? req.query.to : today;
+        const branch = req.query.branch && req.query.branch !== 'All Branches' ? String(req.query.branch).trim() : '';
+        const fromTs = `${from} 00:00:00`;
+        const toTs = `${to} 23:59:59.999`;
+
+        const runBounded = async (tasks, limit = 4) => {
+            const out = new Array(tasks.length);
+            let idx = 0;
+            const workers = Array.from({ length: Math.min(limit, tasks.length) }, async () => {
+                while (idx < tasks.length) {
+                    const cur = idx++;
+                    out[cur] = await tasks[cur]();
+                }
+            });
+            await Promise.all(workers);
+            return out;
+        };
+
+        const txnParams = branch ? [tenantId, fromTs, toTs, branch] : [tenantId, fromTs, toTs];
+        const expParams = branch ? [tenantId, fromTs, toTs, branch] : [tenantId, fromTs, toTs];
+
+        const [products, txns, pos, expenses, adjustments, transfers, payrollRuns] = await runBounded([
+            () => safeQuery(`SELECT barcode, name, COALESCE(brand,'Unbranded') AS brand, COALESCE(category,'General') AS category,
+                                    COALESCE(price,0) AS price, COALESCE(cost_price,0) AS cost_price,
+                                    COALESCE(stock,0) AS stock, COALESCE(stock_levels,'{}'::jsonb) AS stock_levels
+                             FROM products WHERE COALESCE(tenant_id, 1) = $1 AND deleted_at IS NULL`, [tenantId]),
+            () => safeQuery(`SELECT t.id, t.receipt_number, t.created_at, t.store_location, t.customer_name,
+                                    t.total_amount, t.discount_amount, t.tax_breakdown, t.is_return, t.items, t.delivery_info,
+                                    COALESCE(u.name, u.username, 'Staff') AS staff_name
+                             FROM transactions t
+                             LEFT JOIN users u ON u.id = t.user_id
+                             WHERE COALESCE(t.tenant_id, 1) = $1 AND t.created_at >= $2 AND t.created_at <= $3
+                               AND LOWER(COALESCE(t.status,'')) = 'completed'
+                               ${branch ? `AND LOWER(COALESCE(t.store_location, '')) = LOWER($4)` : ''}
+                             ORDER BY t.created_at DESC`, txnParams),
+            () => safeQuery(`SELECT po.total_amount, po.status,
+                                    COALESCE(po.discount_amount, 0) AS discount_amount,
+                                    COALESCE(po.shipping_charges, 0) AS shipping_charges,
+                                    COALESCE(po.additional_expenses, 0) AS additional_expenses,
+                                    COALESCE(b.name, '') AS branch_name
+                             FROM purchase_orders po
+                             LEFT JOIN branches b ON b.id = po.branch_id
+                             WHERE COALESCE(po.tenant_id, 1) = $1 AND po.created_at >= $2 AND po.created_at <= $3`, [tenantId, fromTs, toTs]),
+            () => safeQuery(`SELECT amount, store_location
+                             FROM expenses
+                             WHERE COALESCE(tenant_id, 1) = $1
+                               AND COALESCE(expense_date::timestamptz, created_at) >= $2
+                               AND COALESCE(expense_date::timestamptz, created_at) <= $3
+                               ${branch ? `AND LOWER(COALESCE(store_location, '')) = LOWER($4)` : ''}`, expParams),
+            () => safeQuery(`SELECT product_barcode, quantity_adjusted,
+                                    COALESCE(total_amount, 0) AS total_amount,
+                                    COALESCE(total_amount_recovered, 0) AS total_amount_recovered,
+                                    COALESCE(store_location, '') AS store_location
+                             FROM stock_adjustments
+                             WHERE COALESCE(tenant_id, 1) = $1 AND created_at >= $2 AND created_at <= $3`, [tenantId, fromTs, toTs]),
+            () => safeQuery(`SELECT COALESCE(shipping_charges, 0) AS shipping_charges
+                             FROM stock_transfers
+                             WHERE COALESCE(tenant_id, 1) = $1 AND created_at >= $2 AND created_at <= $3`, [tenantId, fromTs, toTs]),
+            () => safeQuery(`SELECT COALESCE(total_gross, 0) AS total_gross, COALESCE(total_ssnit_emp, 0) AS total_ssnit_emp
+                             FROM payroll_runs
+                             WHERE COALESCE(tenant_id, 1) = $1 AND pay_date >= $2::date AND pay_date <= $3::date`, [tenantId, from, to])
+        ], 4);
+
+        const prodMap = new Map(products.map(p => [p.barcode, p]));
+        let closingStockPurchase = 0;
+        let closingStockSale = 0;
+        for (const p of products) {
+            let stk = Number(p.stock || 0);
+            if (branch && p.stock_levels && typeof p.stock_levels === 'object') {
+                const matchKey = Object.keys(p.stock_levels).find(k => k.toLowerCase() === branch.toLowerCase());
+                stk = matchKey ? Number(p.stock_levels[matchKey] || 0) : 0;
+            }
+            stk = Math.max(0, stk);
+            closingStockPurchase += stk * Number(p.cost_price || 0);
+            closingStockSale += stk * Number(p.price || 0);
+        }
+
+        const extractTax = (tb) => {
+            if (!tb) return 0;
+            try {
+                const obj = typeof tb === 'string' ? JSON.parse(tb) : tb;
+                if (typeof obj === 'number') return obj;
+                if (obj && typeof obj === 'object') {
+                    if (obj.total != null) return Number(obj.total) || 0;
+                    if (obj.totalTax != null) return Number(obj.totalTax) || 0;
+                    return Object.values(obj).reduce((s, v) => s + (Number(v) || 0), 0);
+                }
+            } catch (_) {}
+            return 0;
+        };
+
+        const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+        const byProduct = new Map();
+        const byCategory = new Map();
+        const byBrand = new Map();
+        const byLocation = new Map();
+        const byInvoice = new Map();
+        const byDate = new Map();
+        const byCustomer = new Map();
+        const byDay = new Map(DAY_NAMES.map(d => [d, 0]));
+        const byStaff = new Map();
+        const addMap = (m, k, v) => m.set(k, (m.get(k) || 0) + v);
+
+        let totalSales = 0;
+        let totalSellReturn = 0;
+        let totalSellDiscount = 0;
+        let totalSellShipping = 0;
+        let soldCost = 0;
+
+        for (const tx of txns) {
+            const taxVal = extractTax(tx.tax_breakdown);
+            const discVal = Number(tx.discount_amount || 0);
+            const netAmt = Math.max(0, Number(tx.total_amount || 0) - taxVal);
+            if (tx.delivery_info) {
+                try {
+                    const di = typeof tx.delivery_info === 'string' ? JSON.parse(tx.delivery_info) : tx.delivery_info;
+                    if (di && di.shipping_charges) totalSellShipping += Number(di.shipping_charges || 0);
+                } catch (_) {}
+            }
+
+            if (tx.is_return) {
+                totalSellReturn += netAmt;
+                continue;
+            }
+
+            totalSales += netAmt;
+            totalSellDiscount += discVal;
+
+            const items = Array.isArray(tx.items) ? tx.items : (typeof tx.items === 'string' ? (() => { try { return JSON.parse(tx.items || '[]'); } catch (_) { return []; } })() : []);
+            let txCost = 0;
+            let txLineProfit = 0;
+            for (const it of items) {
+                const p = prodMap.get(it.barcode) || {};
+                const qty = Number(it.qty || 0);
+                const lineRev = Number(it.price || 0) * qty - Number(it.discount || 0);
+                const lineCost = Number(p.cost_price || 0) * qty * Number(it.unit_factor || 1);
+                const lineProfit = lineRev - lineCost;
+                txCost += lineCost;
+                txLineProfit += lineProfit;
+
+                const prodName = it.name || p.name || it.barcode || 'Item';
+                addMap(byProduct, prodName, lineProfit);
+                addMap(byCategory, p.category || 'General', lineProfit);
+                addMap(byBrand, p.brand || 'Unbranded', lineProfit);
+            }
+            soldCost += txCost;
+
+            const invProfit = netAmt - txCost;
+            const dt = new Date(tx.created_at);
+            const dateStr = dt.toISOString().slice(0, 10);
+            const dayName = DAY_NAMES[dt.getDay()] || 'Monday';
+            addMap(byLocation, tx.store_location || DEFAULT_BRANCH_NAME, invProfit);
+            addMap(byInvoice, tx.receipt_number || `#${tx.id}`, invProfit);
+            addMap(byDate, dateStr, invProfit);
+            addMap(byCustomer, tx.customer_name || 'Walk-in Customer', invProfit);
+            addMap(byDay, dayName, invProfit);
+            addMap(byStaff, tx.staff_name || 'Staff', invProfit);
+        }
+
+        let totalPurchase = 0;
+        let totalPurchaseReturn = 0;
+        let totalPurchaseDiscount = 0;
+        let purchaseShippingCharge = 0;
+        let purchaseAdditionalExpenses = 0;
+        for (const po of pos) {
+            if (branch && po.branch_name && po.branch_name.toLowerCase() !== branch.toLowerCase()) continue;
+            const st = String(po.status || '').toLowerCase();
+            if (st === 'returned' || st === 'return') {
+                totalPurchaseReturn += Number(po.total_amount || 0);
+            } else if (st !== 'cancelled') {
+                totalPurchase += Number(po.total_amount || 0);
+                totalPurchaseDiscount += Number(po.discount_amount || 0);
+                purchaseShippingCharge += Number(po.shipping_charges || 0);
+                purchaseAdditionalExpenses += Number(po.additional_expenses || 0);
+            }
+        }
+
+        const totalExpense = expenses.reduce((s, e) => s + Number(e.amount || 0), 0);
+        let totalStockAdjustment = 0;
+        let totalStockRecovered = 0;
+        for (const a of adjustments) {
+            if (branch && a.store_location && a.store_location.toLowerCase() !== branch.toLowerCase()) continue;
+            const p = prodMap.get(a.product_barcode) || {};
+            const val = Number(a.quantity_adjusted || 0) * Number(p.cost_price || 0);
+            if (val < 0) totalStockAdjustment += Math.abs(val);
+            else totalStockRecovered += val;
+            if (Number(a.total_amount_recovered || 0) > 0) {
+                totalStockRecovered += Number(a.total_amount_recovered || 0);
+            }
+        }
+
+        const transferShippingCharge = transfers.reduce((s, t) => s + Number(t.shipping_charges || 0), 0);
+        const totalPayroll = payrollRuns.reduce((s, r) => s + Number(r.total_gross || 0), 0);
+        const totalCustomerReward = 0;
+        const totalProductionCost = 0;
+        const sellAdditionalExpenses = 0;
+        const totalSellRoundOff = 0;
+        const totalSellReturnDiscount = 0;
+
+        const openingStockPurchase = Math.max(0, closingStockPurchase + soldCost - totalPurchase + totalStockAdjustment - totalStockRecovered);
+        const openingStockSale = Math.max(0, closingStockSale + totalSales);
+
+        const cogs = openingStockPurchase + totalPurchase - closingStockPurchase;
+        const grossProfit = totalSales - cogs;
+        const netProfit = grossProfit
+            + (totalSellShipping + sellAdditionalExpenses + totalStockRecovered + totalPurchaseDiscount + totalSellRoundOff + totalSellReturnDiscount)
+            - (totalStockAdjustment + totalExpense + purchaseShippingCharge + transferShippingCharge + purchaseAdditionalExpenses + totalSellDiscount + totalCustomerReward + totalPayroll + totalProductionCost);
+
+        const toSortedList = (m, keepOrder = false) => {
+            const arr = Array.from(m.entries()).map(([label, profit]) => ({ label, profit: Number(profit.toFixed(2)) }));
+            return keepOrder ? arr : arr.sort((a, b) => b.profit - a.profit);
+        };
+
+        res.json({
+            warnings: warnings(),
+            period: { from, to, branch: branch || 'All Branches' },
+            summary: {
+                opening_stock_purchase: Number(openingStockPurchase.toFixed(2)),
+                opening_stock_sale: Number(openingStockSale.toFixed(2)),
+                total_purchase: Number(totalPurchase.toFixed(2)),
+                total_stock_adjustment: Number(totalStockAdjustment.toFixed(2)),
+                total_expense: Number(totalExpense.toFixed(2)),
+                purchase_shipping_charge: Number(purchaseShippingCharge.toFixed(2)),
+                purchase_additional_expenses: Number(purchaseAdditionalExpenses.toFixed(2)),
+                transfer_shipping_charge: Number(transferShippingCharge.toFixed(2)),
+                total_sell_discount: Number(totalSellDiscount.toFixed(2)),
+                total_customer_reward: totalCustomerReward,
+                total_sell_return: Number(totalSellReturn.toFixed(2)),
+                total_payroll: Number(totalPayroll.toFixed(2)),
+                total_production_cost: totalProductionCost,
+                closing_stock_purchase: Number(closingStockPurchase.toFixed(2)),
+                closing_stock_sale: Number(closingStockSale.toFixed(2)),
+                total_sales: Number(totalSales.toFixed(2)),
+                sell_shipping_charge: Number(totalSellShipping.toFixed(2)),
+                sell_additional_expenses: sellAdditionalExpenses,
+                total_stock_recovered: Number(totalStockRecovered.toFixed(2)),
+                total_purchase_return: Number(totalPurchaseReturn.toFixed(2)),
+                total_purchase_discount: Number(totalPurchaseDiscount.toFixed(2)),
+                total_sell_round_off: totalSellRoundOff,
+                total_sell_return_discount: totalSellReturnDiscount,
+                cogs: Number(cogs.toFixed(2)),
+                gross_profit: Number(grossProfit.toFixed(2)),
+                net_profit: Number(netProfit.toFixed(2))
+            },
+            breakdowns: {
+                products: toSortedList(byProduct),
+                categories: toSortedList(byCategory),
+                brands: toSortedList(byBrand),
+                locations: toSortedList(byLocation),
+                invoice: toSortedList(byInvoice),
+                date: toSortedList(byDate).sort((a, b) => b.label.localeCompare(a.label)),
+                customer: toSortedList(byCustomer),
+                day: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'].map(d => ({ label: d, profit: Number((byDay.get(d) || 0).toFixed(2)) })),
+                staff: toSortedList(byStaff)
+            }
+        });
+    } catch (err) {
+        console.error('GET /api/reports/profit-loss error:', err);
+        res.status(500).json({ message: 'Failed to generate Profit / Loss report' });
+    }
+});
+
 router.get('/api/notifications/feed', authenticateToken, async (req, res) => {
     const normRole = (req.user.role || '').toLowerCase().replace(/[\s-]+/g, '_');
     if (!MANAGER_ROLES.includes(normRole)) {

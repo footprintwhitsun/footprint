@@ -511,6 +511,248 @@
                 host.innerHTML = "<div style=\"padding:20px;color:var(--color-text-muted);\">Loading report...</div>";
 
                 try {
+                    if (reportType === "pnl") {
+                        const qs = new URLSearchParams();
+                        if (dateRange.from) qs.set("from", dateRange.from);
+                        if (dateRange.to) qs.set("to", dateRange.to);
+                        if (selectedBranch && selectedBranch !== "All Branches") qs.set("branch", selectedBranch);
+                        const res = await fetch(`/api/reports/profit-loss?${qs.toString()}`, { headers, credentials: "include" });
+                        const d = res.ok ? await res.json() : {};
+                        OkwUI.warnIfPartial(d);
+                        const s = d.summary || {};
+                        const bd = d.breakdowns || {};
+                        const cedi = (n) => "¢ " + Number(n || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+                        if (ctx.kpis) {
+                            ctx.kpis.innerHTML = `<div class="okw-kpi-row">${[
+                                OkwUI.kpiCard({ label: "COGS", value: cedi(s.cogs), sub: "Opening + Purchases − Closing", tone: "warning" }),
+                                OkwUI.kpiCard({ label: "Gross Profit", value: cedi(s.gross_profit), sub: "Total Sales − COGS", tone: "info" }),
+                                OkwUI.kpiCard({ label: "Net Profit", value: cedi(s.net_profit), sub: Number(s.net_profit || 0) < 0 ? "Net Loss" : "After all deductions", tone: Number(s.net_profit || 0) < 0 ? "danger" : "success" })
+                            ].join("")}</div>`;
+                        }
+
+                        const costRows = [
+                            ["Opening Stock (By purchase price):", s.opening_stock_purchase],
+                            ["Opening Stock (By sale price):", s.opening_stock_sale],
+                            ["Total purchase: (Exc. tax, Discount)", s.total_purchase],
+                            ["Total Stock Adjustment:", s.total_stock_adjustment],
+                            ["Total Expense:", s.total_expense],
+                            ["Total purchase shipping charge:", s.purchase_shipping_charge],
+                            ["Purchase additional expenses:", s.purchase_additional_expenses],
+                            ["Total transfer shipping charge:", s.transfer_shipping_charge],
+                            ["Total Sell discount:", s.total_sell_discount],
+                            ["Total customer reward:", s.total_customer_reward],
+                            ["Total Sell Return:", s.total_sell_return],
+                            ["Total Payroll:", s.total_payroll],
+                            ["Total Production Cost:", s.total_production_cost]
+                        ];
+                        const revRows = [
+                            ["Closing stock (By purchase price):", s.closing_stock_purchase],
+                            ["Closing stock (By sale price):", s.closing_stock_sale],
+                            ["Total Sales: (Exc. tax, Discount)", s.total_sales],
+                            ["Total sell shipping charge:", s.sell_shipping_charge],
+                            ["Sell additional expenses:", s.sell_additional_expenses],
+                            ["Total Stock Recovered:", s.total_stock_recovered],
+                            ["Total Purchase Return:", s.total_purchase_return],
+                            ["Total Purchase discount:", s.total_purchase_discount],
+                            ["Total sell round off:", s.total_sell_round_off],
+                            ["Total Sell Return Discount:", s.total_sell_return_discount]
+                        ];
+                        const renderStmtList = (rows) => rows.map(([lbl, val]) => `
+                            <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px solid var(--color-border,#e2e8f0);font-size:13px;gap:12px;">
+                                <span style="color:var(--color-text);">${esc(lbl)}</span>
+                                <strong style="font-variant-numeric:tabular-nums;white-space:nowrap;">${esc(cedi(val))}</strong>
+                            </div>`).join("");
+
+                        const TAB_DEFS = [
+                            { key: "products", label: "Profit by products", col: "Product" },
+                            { key: "categories", label: "Profit by categories", col: "Category" },
+                            { key: "brands", label: "Profit by brands", col: "Brand" },
+                            { key: "locations", label: "Profit by locations", col: "Location" },
+                            { key: "invoice", label: "Profit by invoice", col: "Invoice No." },
+                            { key: "date", label: "Profit by date", col: "Date" },
+                            { key: "customer", label: "Profit by customer", col: "Customer" },
+                            { key: "day", label: "Profit by day", col: "Day" },
+                            { key: "staff", label: "Profit by service staff", col: "Service Staff" }
+                        ];
+
+                        host.innerHTML = `
+                            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
+                                <div style="font-size:13px;color:var(--color-text-muted,#64748b);">
+                                    Scope: <strong>${esc(selectedBranch || "All Branches")}</strong> &bull; Period: <strong>${esc(dateRange.from)}</strong> to <strong>${esc(dateRange.to)}</strong>
+                                </div>
+                                <button type="button" id="pnl-print-btn" class="okw-btn okw-btn-primary" style="height:34px;padding:0 14px;font-size:12.5px;">Print Profit / Loss Report</button>
+                            </div>
+
+                            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:18px;margin-bottom:18px;">
+                                <div class="okw-card" style="padding:18px;">
+                                    <h3 style="margin:0 0 10px;font-size:13px;font-weight:800;letter-spacing:0.05em;text-transform:uppercase;color:#b91c1c;border-bottom:2px solid #fecaca;padding-bottom:8px;">COSTS &amp; DEDUCTIONS</h3>
+                                    ${renderStmtList(costRows)}
+                                </div>
+                                <div class="okw-card" style="padding:18px;">
+                                    <h3 style="margin:0 0 10px;font-size:13px;font-weight:800;letter-spacing:0.05em;text-transform:uppercase;color:#15803d;border-bottom:2px solid #bbf7d0;padding-bottom:8px;">REVENUE &amp; INCOME</h3>
+                                    ${renderStmtList(revRows)}
+                                </div>
+                            </div>
+
+                            <div class="okw-card" style="padding:18px;margin-bottom:18px;display:flex;flex-direction:column;gap:14px;">
+                                <div>
+                                    <div style="font-size:16px;font-weight:800;color:var(--color-text);">COGS: <span style="color:#b45309;font-variant-numeric:tabular-nums;">${esc(cedi(s.cogs))}</span></div>
+                                    <div style="font-size:12px;color:var(--color-text-muted,#64748b);margin-top:2px;">Cost of Goods Sold = Starting inventory(opening stock) + purchases &minus; ending inventory(closing stock)</div>
+                                </div>
+                                <div style="border-top:1px solid var(--color-border,#e2e8f0);padding-top:12px;">
+                                    <div style="font-size:16px;font-weight:800;color:var(--color-text);">Gross Profit: <span style="color:#0369a1;font-variant-numeric:tabular-nums;">${esc(cedi(s.gross_profit))}</span></div>
+                                    <div style="font-size:12px;color:var(--color-text-muted,#64748b);margin-top:2px;">(Total sell price &minus; Total purchase price)</div>
+                                </div>
+                                <div style="border-top:1px solid var(--color-border,#e2e8f0);padding-top:12px;">
+                                    <div style="font-size:17px;font-weight:800;color:var(--color-text);">Net Profit: <span style="color:${Number(s.net_profit || 0) >= 0 ? '#15803d' : '#b91c1c'};font-variant-numeric:tabular-nums;">${esc(cedi(s.net_profit))}</span></div>
+                                    <div style="font-size:11.5px;color:var(--color-text-muted,#64748b);margin-top:3px;line-height:1.5;">
+                                        Gross Profit + (Total sell shipping charge + Sell additional expenses + Total Stock Recovered + Total Purchase discount + Total sell round off + Total Sell Return Discount) &minus; (Total Stock Adjustment + Total Expense + Total purchase shipping charge + Total transfer shipping charge + Purchase additional expenses + Total Sell discount + Total customer reward + Total Payroll + Total Production Cost)
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="okw-card" style="padding:18px;">
+                                <div id="pnl-tabs" style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:14px;padding-bottom:10px;border-bottom:1px solid var(--color-border,#e2e8f0);">
+                                    ${TAB_DEFS.map((t, i) => `<button type="button" class="okw-btn ${i === 0 ? 'okw-btn-primary' : 'okw-btn-outline'} pnl-tab-btn" data-pnl-tab="${t.key}" style="height:32px;padding:0 12px;font-size:12.5px;">${esc(t.label)}</button>`).join("")}
+                                </div>
+                                <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px;">
+                                    <div style="display:flex;align-items:center;gap:6px;font-size:13px;color:var(--color-text-muted,#64748b);">
+                                        <span>Show</span>
+                                        <select id="pnl-page-size" class="okw-select" style="width:auto;min-width:78px;">
+                                            <option value="25" selected>25</option>
+                                            <option value="50">50</option>
+                                            <option value="100">100</option>
+                                            <option value="200">200</option>
+                                            <option value="500">500</option>
+                                            <option value="1000">1,000</option>
+                                            <option value="all">All</option>
+                                        </select>
+                                        <span>entries</span>
+                                    </div>
+                                    <input type="search" id="pnl-search" class="okw-input" placeholder="Search..." style="min-width:200px;">
+                                </div>
+                                <div id="pnl-breakdown-table"></div>
+                                <div style="margin-top:12px;font-size:12px;color:var(--color-text-muted,#64748b);font-style:italic;">
+                                    Note: Profit by products/categories/brands only considers inline discount. Invoice discount is not considered.
+                                </div>
+                            </div>
+                        `;
+
+                        let activeTabKey = "products";
+                        let pageSize = 25;
+                        let page = 1;
+                        let searchQ = "";
+
+                        const renderBreakdown = () => {
+                            const def = TAB_DEFS.find(t => t.key === activeTabKey) || TAB_DEFS[0];
+                            const raw = Array.isArray(bd[activeTabKey]) ? bd[activeTabKey] : [];
+                            const filtered = searchQ
+                                ? raw.filter(r => String(r.label || "").toLowerCase().includes(searchQ))
+                                : raw;
+                            const totalCount = filtered.length;
+                            const effSize = pageSize === "all" ? Math.max(1, totalCount) : Number(pageSize || 25);
+                            const totalPages = Math.max(1, Math.ceil(totalCount / effSize));
+                            if (page > totalPages) page = totalPages;
+                            const start = totalCount === 0 ? 0 : (page - 1) * effSize;
+                            const pageRows = totalCount === 0 ? [] : filtered.slice(start, start + effSize);
+                            const sumProfit = filtered.reduce((acc, r) => acc + Number(r.profit || 0), 0);
+                            const showFrom = totalCount === 0 ? 0 : start + 1;
+                            const showTo = totalCount === 0 ? 0 : Math.min(start + pageRows.length, totalCount);
+
+                            const tblHost = host.querySelector("#pnl-breakdown-table");
+                            tblHost.innerHTML = `
+                                <div style="overflow-x:auto;border:1px solid var(--color-border,#e2e8f0);border-radius:8px;">
+                                    <table class="okw-table" style="width:100%;border-collapse:collapse;">
+                                        <thead>
+                                            <tr>
+                                                <th style="text-align:left;">${esc(def.col)}</th>
+                                                <th style="text-align:right;">Gross Profit</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            ${pageRows.length === 0
+                                                ? `<tr><td colspan="2" style="text-align:center;padding:24px;color:var(--color-text-muted,#64748b);">No data available in table</td></tr>`
+                                                : pageRows.map(r => `
+                                                    <tr>
+                                                        <td>${esc(r.label)}</td>
+                                                        <td style="text-align:right;font-variant-numeric:tabular-nums;font-weight:600;color:${Number(r.profit || 0) >= 0 ? '#15803d' : '#b91c1c'};">${esc(cedi(r.profit))}</td>
+                                                    </tr>`).join("")}
+                                        </tbody>
+                                        <tfoot>
+                                            <tr style="background:var(--color-bg-subtle,#f1f5f9);font-weight:700;">
+                                                <td>Total:</td>
+                                                <td style="text-align:right;font-variant-numeric:tabular-nums;">${esc(cedi(sumProfit))}</td>
+                                            </tr>
+                                        </tfoot>
+                                    </table>
+                                </div>
+                                <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-top:10px;font-size:13px;color:var(--color-text-muted,#64748b);">
+                                    <div>Showing ${showFrom} to ${showTo} of ${totalCount} entries</div>
+                                    <div style="display:inline-flex;gap:6px;">
+                                        <button type="button" class="okw-btn okw-btn-outline" id="pnl-prev"${page <= 1 ? ' disabled' : ''} style="height:30px;padding:0 12px;font-size:12px;">Previous</button>
+                                        <button type="button" class="okw-btn okw-btn-outline" id="pnl-next"${page >= totalPages || totalCount === 0 ? ' disabled' : ''} style="height:30px;padding:0 12px;font-size:12px;">Next</button>
+                                    </div>
+                                </div>`;
+
+                            tblHost.querySelector("#pnl-prev").addEventListener("click", () => { if (page > 1) { page--; renderBreakdown(); } });
+                            tblHost.querySelector("#pnl-next").addEventListener("click", () => { if (page < totalPages) { page++; renderBreakdown(); } });
+                        };
+
+                        host.querySelectorAll(".pnl-tab-btn").forEach(btn => {
+                            btn.addEventListener("click", () => {
+                                activeTabKey = btn.getAttribute("data-pnl-tab");
+                                page = 1;
+                                host.querySelectorAll(".pnl-tab-btn").forEach(b => {
+                                    b.className = b === btn ? "okw-btn okw-btn-primary pnl-tab-btn" : "okw-btn okw-btn-outline pnl-tab-btn";
+                                });
+                                renderBreakdown();
+                            });
+                        });
+                        host.querySelector("#pnl-page-size").addEventListener("change", (e) => {
+                            pageSize = e.target.value === "all" ? "all" : Number(e.target.value);
+                            page = 1;
+                            renderBreakdown();
+                        });
+                        host.querySelector("#pnl-search").addEventListener("input", (e) => {
+                            searchQ = e.target.value.trim().toLowerCase();
+                            page = 1;
+                            renderBreakdown();
+                        });
+                        host.querySelector("#pnl-print-btn").addEventListener("click", () => {
+                            const def = TAB_DEFS.find(t => t.key === activeTabKey) || TAB_DEFS[0];
+                            OkwUI.printSections({
+                                title: "Profit / Loss Report",
+                                meta: `Period: ${dateRange.from} to ${dateRange.to} • Scope: ${selectedBranch || "All Branches"}`,
+                                orientation: "portrait",
+                                kpis: [
+                                    { label: "COGS", value: cedi(s.cogs) },
+                                    { label: "Gross Profit", value: cedi(s.gross_profit) },
+                                    { label: "Net Profit", value: cedi(s.net_profit) }
+                                ],
+                                sections: [
+                                    {
+                                        title: "Costs & Deductions",
+                                        columns: [{ key: "item", label: "Item" }, { key: "amount", label: "Amount", numeric: true }],
+                                        rows: costRows.map(([item, v]) => ({ item, amount: cedi(v) }))
+                                    },
+                                    {
+                                        title: "Revenue & Income",
+                                        columns: [{ key: "item", label: "Item" }, { key: "amount", label: "Amount", numeric: true }],
+                                        rows: revRows.map(([item, v]) => ({ item, amount: cedi(v) }))
+                                    },
+                                    {
+                                        title: def.label,
+                                        columns: [{ key: "label", label: def.col }, { key: "profit", label: "Gross Profit", numeric: true, exportValue: r => cedi(r.profit) }],
+                                        rows: (bd[activeTabKey] || []).slice(0, 100)
+                                    }
+                                ]
+                            });
+                        });
+
+                        renderBreakdown();
+                        return;
+                    }
                     if (reportType === "branches") {
                         const qs = new URLSearchParams();
                         if (dateRange.from) qs.set("from", dateRange.from);
