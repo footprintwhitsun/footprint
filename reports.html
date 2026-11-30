@@ -769,17 +769,19 @@
                         const itemSales = Number(s.total_sales || 0);
                         const sellDisc = Number(s.total_sell_discount || 0);
                         const sellRet = Number(s.total_sell_return || 0);
-                        const purch = Number(s.total_purchase || 0);
+                        const purchTotal = Number(s.total_purchase || 0);
+                        const purchPaid = Number(s.total_purchase_paid || 0);
+                        const purchUnpaid = Number(s.total_purchase_unpaid ?? Math.max(0, purchTotal - purchPaid));
                         const purchDisc = Number(s.total_purchase_discount || 0);
                         const purchRet = Number(s.total_purchase_return || 0);
                         const deliveryCharge = Number(s.sell_shipping_charge || 0);
                         const expAmt = Number(s.total_expense || 0);
-                        const totalInHand = itemSales - sellRet - purch + purchRet + deliveryCharge - expAmt;
+                        const totalInHand = itemSales - sellRet - purchPaid + purchRet + deliveryCharge - expAmt;
 
                         if (ctx.kpis) {
                             ctx.kpis.innerHTML = `<div class="okw-kpi-row">${[
                                 OkwUI.kpiCard({ label: "Total Item Sales", value: cedi(itemSales), sub: `Incl. discount: ${cedi(sellDisc)}`, tone: "primary" }),
-                                OkwUI.kpiCard({ label: "Expenses & Purchases", value: cedi(purch + expAmt), sub: `Purchases ${cedi(purch)} · Expenses ${cedi(expAmt)}`, tone: "warning" }),
+                                OkwUI.kpiCard({ label: "Expenses & Paid Purchases", value: cedi(purchPaid + expAmt), sub: `Paid Purchases ${cedi(purchPaid)} · Expenses ${cedi(expAmt)}`, tone: "warning" }),
                                 OkwUI.kpiCard({ label: "Total Sales in Hand", value: cedi(totalInHand), sub: `${dateRange.from} to ${dateRange.to}`, tone: totalInHand >= 0 ? "success" : "danger" })
                             ].join("")}</div>`;
                             ctx.kpis.style.display = "";
@@ -789,7 +791,7 @@
                         const zRows = [
                             { label: "Total Item Sales (Without Tax) (Incl. Discount)", sub: `Incl. discount: ${cedi(sellDisc)}`, amount: itemSales },
                             { label: "Sell Returns (-)", sub: "", amount: sellRet },
-                            { label: "Purchase (Without Tax) (Incl. Discount) (-)", sub: `Incl. discount: ${cedi(purchDisc)}`, amount: purch },
+                            { label: "Purchase Paid (Without Tax) (Incl. Discount) (-)", sub: `Incl. discount: ${cedi(purchDisc)} · Total POs: ${cedi(purchTotal)} · Unpaid: ${cedi(purchUnpaid)}`, amount: purchPaid },
                             { label: "Purchase Returns (+)", sub: "", amount: purchRet },
                             { label: "Delivery Charge (+)", sub: "", amount: deliveryCharge },
                             { label: "Expenses (-)", sub: "", amount: expAmt }
@@ -838,7 +840,7 @@
                                 orientation: "portrait",
                                 kpis: [
                                     { label: "Total Item Sales", value: cedi(itemSales) },
-                                    { label: "Expenses & Purchases", value: cedi(purch + expAmt) },
+                                    { label: "Expenses & Paid Purchases", value: cedi(purchPaid + expAmt) },
                                     { label: "Total Sales in Hand", value: cedi(totalInHand) }
                                 ],
                                 sections: [{

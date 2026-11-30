@@ -583,6 +583,7 @@ router.get('/api/reports/profit-loss', authenticateToken, async (req, res) => {
                                ${branch ? `AND LOWER(COALESCE(t.store_location, '')) = LOWER($4)` : ''}
                              ORDER BY t.created_at DESC`, txnParams),
             () => safeQuery(`SELECT po.total_amount, po.status,
+                                    COALESCE(po.paid_amount, 0) AS paid_amount,
                                     COALESCE(po.discount_amount, 0) AS discount_amount,
                                     COALESCE(po.shipping_cost, 0) AS shipping_charges,
                                     0::numeric AS additional_expenses,
@@ -708,6 +709,7 @@ router.get('/api/reports/profit-loss', authenticateToken, async (req, res) => {
         }
 
         let totalPurchase = 0;
+        let totalPurchasePaid = 0;
         let totalPurchaseReturn = 0;
         let totalPurchaseDiscount = 0;
         let purchaseShippingCharge = 0;
@@ -719,6 +721,7 @@ router.get('/api/reports/profit-loss', authenticateToken, async (req, res) => {
                 totalPurchaseReturn += Number(po.total_amount || 0);
             } else if (st !== 'cancelled') {
                 totalPurchase += Number(po.total_amount || 0);
+                totalPurchasePaid += Number(po.paid_amount || 0);
                 totalPurchaseDiscount += Number(po.discount_amount || 0);
                 purchaseShippingCharge += Number(po.shipping_charges || 0);
                 purchaseAdditionalExpenses += Number(po.additional_expenses || 0);
@@ -768,6 +771,8 @@ router.get('/api/reports/profit-loss', authenticateToken, async (req, res) => {
                 opening_stock_purchase: Number(openingStockPurchase.toFixed(2)),
                 opening_stock_sale: Number(openingStockSale.toFixed(2)),
                 total_purchase: Number(totalPurchase.toFixed(2)),
+                total_purchase_paid: Number(totalPurchasePaid.toFixed(2)),
+                total_purchase_unpaid: Number(Math.max(0, totalPurchase - totalPurchasePaid).toFixed(2)),
                 total_stock_adjustment: Number(totalStockAdjustment.toFixed(2)),
                 total_expense: Number(totalExpense.toFixed(2)),
                 purchase_shipping_charge: Number(purchaseShippingCharge.toFixed(2)),
