@@ -387,6 +387,104 @@
         setTimeout(() => { iframe.contentWindow.print(); }, 100);
     }
 
+    function printSections({ title = 'Report', meta = '', kpis = [], sections = [], orientation = 'landscape' } = {}) {
+        const profile = getCompanyProfile();
+        const detailsStackedHtml = formatCompanyDetailsStackedHtml(profile);
+        const pageOrient = orientation === 'portrait' ? 'portrait' : 'landscape';
+        const kpiHtml = kpis.length
+            ? `<div class="kpi-strip">${kpis.map(k => `
+                <div class="kpi-box">
+                    <div class="kpi-label">${escapeHtml(k.label)}</div>
+                    <div class="kpi-val">${escapeHtml(k.value)}</div>
+                    ${k.sub ? `<div class="kpi-sub">${escapeHtml(k.sub)}</div>` : ''}
+                </div>`).join('')}</div>`
+            : '';
+
+        const sectionsHtml = sections.map(sec => {
+            const cols = Array.isArray(sec.columns) ? sec.columns : [];
+            const rows = Array.isArray(sec.rows) ? sec.rows : [];
+            const head = cols.map(c => `<th style="text-align:${c.numeric ? 'right' : 'left'};">${escapeHtml(c.label)}</th>`).join('');
+            const body = rows.length
+                ? rows.map(r => `<tr>${cols.map(c => {
+                    const raw = typeof c.exportValue === 'function' ? c.exportValue(r) : r[c.key];
+                    return `<td style="text-align:${c.numeric ? 'right' : 'left'};">${escapeHtml(raw === null || raw === undefined ? '' : raw)}</td>`;
+                }).join('')}</tr>`).join('')
+                : `<tr><td colspan="${Math.max(1, cols.length)}" style="text-align:center;padding:16px;color:#64748b;">No records available.</td></tr>`;
+            return `
+                <div class="sec-block">
+                    <div class="sec-title">${escapeHtml(sec.title || '')}${sec.note ? ` <span class="sec-note">${escapeHtml(sec.note)}</span>` : ''}</div>
+                    <table><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>
+                </div>`;
+        }).join('');
+
+        const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${escapeHtml(profile.name)} — ${escapeHtml(title)}</title><style>
+            @page { size: ${pageOrient}; margin: 12mm; }
+            * { box-sizing: border-box; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+            body { font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: #0f172a; margin: 0; padding: 0; font-size: 11.5px; background: #ffffff; }
+            .doc-banner { display: flex; justify-content: space-between; align-items: flex-start; gap: 20px; border-bottom: 3px solid #1F3A60; padding-bottom: 12px; margin-bottom: 14px; position: relative; }
+            .doc-banner::after { content: ""; position: absolute; left: 0; bottom: -3px; width: 120px; height: 3px; background: #F9A51A; }
+            .brand-wrap { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; text-align: left; }
+            .brand-logo { height: 46px; max-width: 150px; object-fit: contain; margin-bottom: 4px; }
+            .brand-name { font-size: 16px; font-weight: 800; color: #1F3A60; margin: 0; letter-spacing: 0.02em; text-transform: uppercase; line-height: 1.25; }
+            .brand-details { font-size: 11px; color: #334155; margin: 2px 0 0; line-height: 1.45; }
+            .report-meta { text-align: right; padding-top: 4px; }
+            .report-title { font-size: 17px; font-weight: 800; color: #1F3A60; margin: 0 0 6px; text-transform: uppercase; letter-spacing: 0.03em; }
+            .meta-pill { display: inline-block; background: #EFF4FB; color: #1F3A60; border: 1px solid #BFDBFE; border-radius: 4px; padding: 3px 9px; font-size: 10.5px; font-weight: 600; }
+            .kpi-strip { display: grid; grid-template-columns: repeat(auto-fit, minmax(135px, 1fr)); gap: 8px; margin-bottom: 16px; }
+            .kpi-box { border: 1px solid #CBD5E1; border-top: 3px solid #1F3A60; border-radius: 6px; padding: 8px 10px; background: #F8FAFC !important; }
+            .kpi-label { font-size: 9.5px; font-weight: 700; text-transform: uppercase; color: #475569; letter-spacing: 0.03em; }
+            .kpi-val { font-size: 14px; font-weight: 800; color: #1F3A60; margin-top: 3px; }
+            .kpi-sub { font-size: 9.5px; color: #64748b; margin-top: 2px; }
+            .sec-block { margin-bottom: 18px; page-break-inside: auto; }
+            .sec-title { font-size: 12.5px; font-weight: 800; color: #1F3A60; text-transform: uppercase; letter-spacing: 0.03em; margin: 0 0 6px; padding-left: 8px; border-left: 3px solid #F9A51A; }
+            .sec-note { font-size: 10px; font-weight: 500; color: #64748b; text-transform: none; margin-left: 6px; }
+            table { width: 100%; border-collapse: collapse; font-size: 10.5px; border: 1px solid #CBD5E1; }
+            thead { display: table-header-group; }
+            tr { page-break-inside: avoid; }
+            thead th { background: #1F3A60 !important; color: #FFFFFF !important; font-weight: 700; text-transform: uppercase; font-size: 9.5px; letter-spacing: 0.04em; padding: 6px 7px; border: 1px solid #1F3A60; }
+            tbody td { padding: 5px 7px; border: 1px solid #E2E8F0; color: #0f172a; background: #FFFFFF; }
+            tbody tr:nth-child(even) td { background: #F4F7FC !important; }
+            .doc-footer { margin-top: 20px; padding-top: 10px; border-top: 1px solid #CBD5E1; display: flex; justify-content: space-between; font-size: 10px; color: #64748b; }
+        </style></head><body>
+            <div class="doc-banner">
+                <div class="brand-wrap">
+                    <img class="brand-logo" src="${escapeHtml(profile.logoUrl)}" alt="${escapeHtml(profile.name)}">
+                    <p class="brand-name">${escapeHtml(profile.name)}</p>
+                    ${detailsStackedHtml ? `<div class="brand-details">${detailsStackedHtml}</div>` : ''}
+                </div>
+                <div class="report-meta">
+                    <p class="report-title">${escapeHtml(title)}</p>
+                    <span class="meta-pill">${escapeHtml(meta || new Date().toLocaleString())}</span>
+                </div>
+            </div>
+            ${kpiHtml}
+            ${sectionsHtml}
+            <div class="doc-footer">
+                <span>${escapeHtml(profile.name)} — Official Audit Report</span>
+                <span>Printed: ${escapeHtml(new Date().toLocaleString())}</span>
+            </div>
+        </body></html>`;
+
+        let iframe = document.getElementById('okw-print-frame');
+        if (iframe) iframe.remove();
+        iframe = document.createElement('iframe');
+        iframe.id = 'okw-print-frame';
+        iframe.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden;';
+        document.body.appendChild(iframe);
+        const doc = iframe.contentWindow.document;
+        doc.open();
+        doc.write(html);
+        doc.close();
+        const logoImg = doc.querySelector('.brand-logo');
+        if (logoImg) {
+            const hideLogo = () => { logoImg.style.display = 'none'; };
+            logoImg.addEventListener('error', hideLogo);
+            if (logoImg.complete && logoImg.naturalWidth === 0) hideLogo();
+        }
+        iframe.contentWindow.focus();
+        setTimeout(() => { iframe.contentWindow.print(); }, 100);
+    }
+
     // One "Export" menu instead of a row of six buttons. The buttons keep their data attributes
     // and handlers; they are only moved into a menu.
     function compactExportMenu(root, sel) {
@@ -1977,6 +2075,7 @@
         exportRowsToExcel,
         exportRowsToCsv,
         printRowsList,
+        printSections,
         attachTableTools,
         enhanceAllTables,
         productTypeahead,

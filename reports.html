@@ -552,7 +552,91 @@
                         tabs.txns.addEventListener("click", renderTxns);
                         tabs.audit.addEventListener("click", renderAudit);
 
-                        host.querySelector("#br-print-audit").addEventListener("click", () => window.print());
+                        host.querySelector("#br-print-audit").addEventListener("click", () => {
+                            const fmtPlain = (n) => "GH₵ " + Number(n || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+                            OkwUI.printSections({
+                                title: "Branch Revenue & Audit Report",
+                                meta: `Period: ${s.period_from || dateRange.from} to ${s.period_to || dateRange.to} • Scope: ${s.branch_filter || "All Branches"}`,
+                                orientation: "landscape",
+                                kpis: [
+                                    { label: "Net Revenue", value: fmtPlain(s.net_revenue || 0), sub: `Gross: ${fmtPlain(s.gross_revenue || 0)}` },
+                                    { label: "Transactions", value: Number(s.total_txns || 0).toLocaleString(), sub: `Avg Ticket: ${fmtPlain(s.avg_ticket || 0)}` },
+                                    { label: "Tax / VAT", value: fmtPlain(s.total_tax || 0), sub: `Discounts: ${fmtPlain(s.total_discount || 0)}` },
+                                    { label: "Expenses", value: fmtPlain(s.total_expenses || 0), sub: `Returns: ${fmtPlain(s.return_amount || 0)} • Voids: ${s.void_count || 0}` },
+                                    { label: "Net Contribution", value: fmtPlain(s.net_contribution || 0), sub: `Due: ${fmtPlain(s.balance_due || 0)}` },
+                                    { label: "Top Branch", value: s.top_branch || "—", sub: fmtPlain(s.top_branch_revenue || 0) }
+                                ],
+                                sections: [
+                                    {
+                                        title: "1. Branch Revenue & Performance Summary",
+                                        note: `${branchRows.length} Branch(es)`,
+                                        columns: [
+                                            { key: "rank", label: "Rank", exportValue: r => `#${r.rank || 0}` },
+                                            { key: "branch", label: "Branch" },
+                                            { key: "manager", label: "Manager" },
+                                            { key: "txn_count", label: "Txns", numeric: true },
+                                            { key: "gross_revenue", label: "Gross Rev", numeric: true, exportValue: r => fmtPlain(r.gross_revenue) },
+                                            { key: "return_amount", label: "Returns", numeric: true, exportValue: r => `${fmtPlain(r.return_amount)} (${r.return_count || 0})` },
+                                            { key: "void_count", label: "Voids", numeric: true },
+                                            { key: "net_revenue", label: "Net Rev", numeric: true, exportValue: r => fmtPlain(r.net_revenue) },
+                                            { key: "tax_total", label: "Tax/VAT", numeric: true, exportValue: r => fmtPlain(r.tax_total) },
+                                            { key: "expense_total", label: "Expenses", numeric: true, exportValue: r => fmtPlain(r.expense_total) },
+                                            { key: "net_contribution", label: "Net Contrib", numeric: true, exportValue: r => fmtPlain(r.net_contribution) },
+                                            { key: "avg_ticket", label: "Avg Ticket", numeric: true, exportValue: r => fmtPlain(r.avg_ticket) },
+                                            { key: "share_pct", label: "Share %", numeric: true, exportValue: r => `${Number(r.share_pct || 0).toFixed(1)}%` }
+                                        ],
+                                        rows: branchRows
+                                    },
+                                    {
+                                        title: "2. Payment Mix & Reconciliation",
+                                        columns: [
+                                            { key: "branch", label: "Branch" },
+                                            { key: "cash_total", label: "Cash", numeric: true, exportValue: r => fmtPlain(r.cash_total) },
+                                            { key: "momo_total", label: "MoMo", numeric: true, exportValue: r => fmtPlain(r.momo_total) },
+                                            { key: "card_total", label: "Card", numeric: true, exportValue: r => fmtPlain(r.card_total) },
+                                            { key: "bank_total", label: "Bank", numeric: true, exportValue: r => fmtPlain(r.bank_total) },
+                                            { key: "credit_total", label: "Credit", numeric: true, exportValue: r => fmtPlain(r.credit_total) },
+                                            { key: "paid_total", label: "Collected", numeric: true, exportValue: r => fmtPlain(r.paid_total) },
+                                            { key: "balance_due", label: "Balance Due", numeric: true, exportValue: r => fmtPlain(r.balance_due) },
+                                            { key: "discount_total", label: "Discounts", numeric: true, exportValue: r => fmtPlain(r.discount_total) },
+                                            { key: "active_cashiers", label: "Cashiers", numeric: true }
+                                        ],
+                                        rows: branchRows
+                                    },
+                                    {
+                                        title: "3. Transaction Audit Ledger",
+                                        note: txnRows.length > 200 ? `Showing latest 200 of ${txnRows.length} transactions` : `${txnRows.length} transaction(s)`,
+                                        columns: [
+                                            { key: "created_at", label: "Date / Time", exportValue: r => r.created_at ? new Date(r.created_at).toLocaleString() : "—" },
+                                            { key: "receipt_number", label: "Receipt #" },
+                                            { key: "branch", label: "Branch" },
+                                            { key: "cashier_name", label: "Cashier" },
+                                            { key: "customer_name", label: "Customer" },
+                                            { key: "payment_method", label: "Method" },
+                                            { key: "tax_amount", label: "Tax", numeric: true, exportValue: r => fmtPlain(r.tax_amount) },
+                                            { key: "total_amount", label: "Total", numeric: true, exportValue: r => fmtPlain(r.total_amount) },
+                                            { key: "paid_amount", label: "Paid", numeric: true, exportValue: r => fmtPlain(r.paid_amount) },
+                                            { key: "balance_due", label: "Due", numeric: true, exportValue: r => fmtPlain(r.balance_due) },
+                                            { key: "status", label: "Status" }
+                                        ],
+                                        rows: txnRows.slice(0, 200)
+                                    },
+                                    {
+                                        title: "4. System Activity Audit Trail",
+                                        note: auditRows.length > 100 ? `Showing latest 100 of ${auditRows.length} entries` : `${auditRows.length} entry(s)`,
+                                        columns: [
+                                            { key: "created_at", label: "Timestamp", exportValue: r => r.created_at ? new Date(r.created_at).toLocaleString() : "—" },
+                                            { key: "username", label: "User" },
+                                            { key: "role", label: "Role" },
+                                            { key: "action", label: "Action" },
+                                            { key: "details", label: "Details", exportValue: r => typeof r.details === "object" && r.details ? JSON.stringify(r.details) : (r.details || "—") },
+                                            { key: "ip_address", label: "IP" }
+                                        ],
+                                        rows: auditRows.slice(0, 100)
+                                    }
+                                ]
+                            });
+                        });
                         host.querySelector("#br-export-workbook").addEventListener("click", async () => {
                             if (typeof window.__libsReady === "function") await window.__libsReady();
                             if (!window.XLSX) return OkwUI.toast("Excel library unavailable", "danger");
