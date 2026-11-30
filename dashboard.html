@@ -426,25 +426,30 @@
             </div>
         </div>
 
-        <!-- 7. BRANCH PERFORMANCE & HIGH-VALUE SALES -->
+        <!-- 7. BRANCH PERFORMANCE RANKINGS & HIGH-VALUE SALES -->
         <div class="tables-grid-2">
             <div class="panel-card">
-                <div class="panel-head">
-                    <h3>Branch Performance</h3>
-                    <a href="/ceo-portal?tab=ops-performance" class="super-btn" style="height:28px;font-size:11.5px;">Full Report</a>
+                <div class="panel-head" style="flex-wrap:wrap;gap:8px;">
+                    <h3>Branch Performance Rankings</h3>
+                    <span id="branchTopPerformerBadge" class="okw-badge okw-badge-info" style="font-size:11.5px;display:none;"></span>
+                </div>
+                <div style="height:200px;position:relative;margin-bottom:14px;">
+                    <canvas id="branchMatrixChart"></canvas>
                 </div>
                 <div class="tbl-wrap">
-                    <table data-print-title="Branch Performance">
+                    <table data-print-title="Branch Performance Rankings">
                         <thead>
                             <tr>
+                                <th>Rank</th>
                                 <th>Branch</th>
-                                <th class="numeric">Txns</th>
                                 <th class="numeric">Revenue</th>
+                                <th class="numeric">Txns</th>
                                 <th class="numeric">Avg Ticket</th>
+                                <th class="numeric">Contribution</th>
                             </tr>
                         </thead>
                         <tbody id="branchPerfBody">
-                            <tr><td colspan="4" style="text-align:center;color:#888;">Loading...</td></tr>
+                            <tr><td colspan="6" style="text-align:center;color:#888;">Loading...</td></tr>
                         </tbody>
                     </table>
                 </div>
@@ -889,25 +894,39 @@
             if (content) content.style.display = 'block';
 
             // 6. Charts (rendered after container is visible so Chart.js measures exact canvas width)
-            renderAllCharts({ stats, repData: repData || {}, ceoFin: ceoFin || {}, ceoTrend: Array.isArray(ceoTrend) ? ceoTrend : [], peakHours: Array.isArray(peakHours) ? peakHours : [] });
+            renderAllCharts({ stats, repData: repData || {}, ceoFin: ceoFin || {}, ceoTrend: Array.isArray(ceoTrend) ? ceoTrend : [], peakHours: Array.isArray(peakHours) ? peakHours : [], branchList });
         }
 
         function renderBranchTable(list) {
             const tbody = document.getElementById('branchPerfBody');
+            const badge = document.getElementById('branchTopPerformerBadge');
             if (!tbody) return;
-            if (!list.length) {
-                tbody.innerHTML = '<tr><td colspan="4" style="text-align:center;color:#888;padding:18px;">No branch data for this period.</td></tr>';
+            const sorted = [...list].sort((a, b) => (parseFloat(b.revenue) || 0) - (parseFloat(a.revenue) || 0));
+            if (!sorted.length) {
+                if (badge) badge.style.display = 'none';
+                tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;color:#888;padding:18px;">No branch data for this period.</td></tr>';
                 return;
             }
-            tbody.innerHTML = list.map(b => {
+            const totalRev = sorted.reduce((s, b) => s + (parseFloat(b.revenue) || 0), 0);
+            if (badge) {
+                const top = sorted[0];
+                badge.textContent = `Top Performer: ${top.branch || top.name || 'Main'} (${fmtC(parseFloat(top.revenue) || 0)})`;
+                badge.style.display = 'inline-flex';
+            }
+            tbody.innerHTML = sorted.map((b, idx) => {
                 const txns = parseInt(b.txn_count) || 0;
                 const rev = parseFloat(b.revenue) || 0;
                 const avg = txns > 0 ? rev / txns : 0;
+                const pct = totalRev > 0 ? ((rev / totalRev) * 100).toFixed(1) : '0.0';
+                const rankBg = idx === 0 ? '#F9A51A' : (idx === 1 ? '#94A3B8' : (idx === 2 ? '#B4531A' : '#E2E8F0'));
+                const rankFg = idx <= 2 ? '#fff' : '#334155';
                 return `<tr>
+                    <td><span style="display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:999px;background:${rankBg};color:${rankFg};font-weight:700;font-size:11.5px;">#${idx + 1}</span></td>
                     <td><strong>${esc(b.branch || b.name || 'Main')}</strong></td>
-                    <td class="numeric">${txns.toLocaleString()}</td>
                     <td class="numeric"><strong>${fmtC(rev)}</strong></td>
+                    <td class="numeric">${txns.toLocaleString()}</td>
                     <td class="numeric">${fmtC(avg)}</td>
+                    <td class="numeric">${pct}%</td>
                 </tr>`;
             }).join('');
         }
@@ -985,13 +1004,43 @@
             }).join('');
         }
 
-        function renderAllCharts({ stats, repData, ceoFin, ceoTrend, peakHours }) {
+        function renderAllCharts({ stats, repData, ceoFin, ceoTrend, peakHours, branchList = [] }) {
             if (typeof Chart === 'undefined') {
-                setTimeout(() => renderAllCharts({ stats, repData, ceoFin, ceoTrend, peakHours }), 150);
+                setTimeout(() => renderAllCharts({ stats, repData, ceoFin, ceoTrend, peakHours, branchList }), 150);
                 return;
             }
             const palette = ['#273990', '#4B5BB0', '#F9A51A', '#7C8BD0', '#10B981', '#94A3B8'];
             const methodColors = { Cash: '#273990', MoMo: '#F9A51A', Card: '#4B5BB0', Bank: '#10B981', Credit: '#B4531A' };
+
+            // 0. Branch Performance Matrix (Revenue vs. Transactions)
+            const bmCtx = document.getElementById('branchMatrixChart');
+            if (bmCtx) {
+                destroyChart('branchMatrix');
+                const sortedBranches = [...branchList].sort((a, b) => (parseFloat(b.revenue) || 0) - (parseFloat(a.revenue) || 0));
+                const bLabels = sortedBranches.length ? sortedBranches.map(b => b.branch || b.name || 'Main') : ['No Data'];
+                const bRevs = sortedBranches.length ? sortedBranches.map(b => Number(parseFloat(b.revenue || 0).toFixed(2))) : [0];
+                const bTxns = sortedBranches.length ? sortedBranches.map(b => parseInt(b.txn_count) || 0) : [0];
+                chartInstances.branchMatrix = new Chart(bmCtx, {
+                    type: 'bar',
+                    data: {
+                        labels: bLabels,
+                        datasets: [
+                            { label: 'Revenue (GH₵)', data: bRevs, backgroundColor: '#273990', borderRadius: 6, yAxisID: 'y' },
+                            { label: 'Transactions', data: bTxns, type: 'line', borderColor: '#F9A51A', backgroundColor: '#F9A51A', tension: 0.3, pointRadius: 4, yAxisID: 'y1' }
+                        ]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        plugins: { legend: { position: 'top', labels: { boxWidth: 11, font: { size: 11 } } } },
+                        scales: {
+                            x: { grid: { display: false } },
+                            y: { type: 'linear', position: 'left', beginAtZero: true, title: { display: true, text: 'Revenue (GH₵)', font: { size: 11 } } },
+                            y1: { type: 'linear', position: 'right', beginAtZero: true, grid: { drawOnChartArea: false }, title: { display: true, text: 'Txns', font: { size: 11 } } }
+                        }
+                    }
+                });
+            }
 
             // 1. Revenue Trend Line Chart
             const trendCtx = document.getElementById('superTrendChart');
