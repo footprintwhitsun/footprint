@@ -794,9 +794,8 @@
                         host.innerHTML = `
                             <div class="okw-card" style="padding:20px;max-width:860px;">
                                 <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px;padding-bottom:12px;border-bottom:1px solid var(--color-border,#e2e8f0);">
-                                    <div>
-                                        <h2 style="margin:0;font-size:18px;font-weight:700;color:var(--color-text);">Z Report</h2>
-                                        <div style="font-size:13px;color:var(--color-text-muted,#64748b);margin-top:3px;">Total sales in hand for the selected date range (${esc(dateRange.from)} to ${esc(dateRange.to)})</div>
+                                    <div style="font-size:13.5px;color:var(--color-text-muted,#64748b);">
+                                        Total sales in hand for the selected date range (<strong>${esc(dateRange.from)}</strong> to <strong>${esc(dateRange.to)}</strong>)
                                     </div>
                                     <button type="button" id="zrep-print-btn" class="okw-btn okw-btn-primary" style="height:34px;padding:0 14px;font-size:12.5px;">Print Z Report</button>
                                 </div>

@@ -431,7 +431,7 @@ router.get('/api/reports/today-profit', authenticateToken, async (req, res) => {
             safeQuery(`SELECT product_barcode, quantity_adjusted
                        FROM stock_adjustments
                        WHERE COALESCE(tenant_id, 1) = $1 AND created_at >= $2 AND created_at <= $3`, [tenantId, fromTs, toTs]),
-            safeQuery(`SELECT 0::numeric AS shipping_charge FROM stock_transfers WHERE COALESCE(tenant_id, 1) = $1 AND created_at >= $2 AND created_at <= $3`, [tenantId, fromTs, toTs])
+            safeQuery(`SELECT COALESCE(shipping_charges, 0) AS shipping_charge FROM stock_transfers WHERE COALESCE(tenant_id, 1) = $1 AND transfer_date >= $2 AND transfer_date <= $3`, [tenantId, fromTs, toTs])
         ]);
 
         const prodMap = new Map(products.map(p => [p.barcode, p]));
@@ -584,8 +584,8 @@ router.get('/api/reports/profit-loss', authenticateToken, async (req, res) => {
                              ORDER BY t.created_at DESC`, txnParams),
             () => safeQuery(`SELECT po.total_amount, po.status,
                                     COALESCE(po.discount_amount, 0) AS discount_amount,
-                                    COALESCE(po.shipping_charges, 0) AS shipping_charges,
-                                    COALESCE(po.additional_expenses, 0) AS additional_expenses,
+                                    COALESCE(po.shipping_cost, 0) AS shipping_charges,
+                                    0::numeric AS additional_expenses,
                                     COALESCE(b.name, '') AS branch_name
                              FROM purchase_orders po
                              LEFT JOIN branches b ON b.id = po.branch_id
@@ -596,15 +596,16 @@ router.get('/api/reports/profit-loss', authenticateToken, async (req, res) => {
                                AND COALESCE(expense_date::timestamptz, created_at) >= $2
                                AND COALESCE(expense_date::timestamptz, created_at) <= $3
                                ${branch ? `AND LOWER(COALESCE(store_location, '')) = LOWER($4)` : ''}`, expParams),
-            () => safeQuery(`SELECT product_barcode, quantity_adjusted,
-                                    COALESCE(total_amount, 0) AS total_amount,
-                                    COALESCE(total_amount_recovered, 0) AS total_amount_recovered,
-                                    COALESCE(store_location, '') AS store_location
-                             FROM stock_adjustments
-                             WHERE COALESCE(tenant_id, 1) = $1 AND created_at >= $2 AND created_at <= $3`, [tenantId, fromTs, toTs]),
+            () => safeQuery(`SELECT sa.product_barcode, sa.quantity_adjusted,
+                                    COALESCE(sa.total_amount, 0) AS total_amount,
+                                    COALESCE(sa.total_amount_recovered, 0) AS total_amount_recovered,
+                                    COALESCE(b.name, '') AS store_location
+                             FROM stock_adjustments sa
+                             LEFT JOIN branches b ON b.id = sa.branch_id
+                             WHERE COALESCE(sa.tenant_id, 1) = $1 AND sa.created_at >= $2 AND sa.created_at <= $3`, [tenantId, fromTs, toTs]),
             () => safeQuery(`SELECT COALESCE(shipping_charges, 0) AS shipping_charges
                              FROM stock_transfers
-                             WHERE COALESCE(tenant_id, 1) = $1 AND created_at >= $2 AND created_at <= $3`, [tenantId, fromTs, toTs]),
+                             WHERE COALESCE(tenant_id, 1) = $1 AND transfer_date >= $2 AND transfer_date <= $3`, [tenantId, fromTs, toTs]),
             () => safeQuery(`SELECT COALESCE(total_gross, 0) AS total_gross, COALESCE(total_ssnit_emp, 0) AS total_ssnit_emp
                              FROM payroll_runs
                              WHERE COALESCE(tenant_id, 1) = $1 AND pay_date >= $2::date AND pay_date <= $3::date`, [tenantId, from, to])

@@ -476,7 +476,6 @@
                 <a href="/settings?tab=taxreport" class="okw-btn okw-btn-outline" style="text-decoration:none;">Tax Liability Report &rarr;</a>
             </div>`;
         panel.innerHTML = `
-            <h2 class="okw-chart-title">Active Tax Rules</h2>
             <p class="hint" style="margin:0 0 12px;">All active tax rules across POS sales and Company / Proforma Invoices.</p>
             <div id="tx-rules">Loading...</div>`;
 
@@ -545,7 +544,6 @@
         ctx.toolbar.innerHTML = `<a href="/settings?tab=taxrates" class="okw-btn okw-btn-outline" style="text-decoration:none;">View Active Tax Rules &rarr;</a>`;
         panel.innerHTML = `
             <div style="max-width:680px;">
-                <h2 class="okw-chart-title">Add Tax Rule</h2>
                 <p class="hint" style="margin:0 0 16px;">Choose whether this tax applies to <strong>POS sales</strong>, <strong>Company / Proforma Invoices</strong> (including when transferred to POS Cart), or <strong>Both</strong>.</p>
                 <div class="form-grid">
                     <div class="field"><label for="tx-name">Tax name</label><input type="text" id="tx-name" class="okw-input" placeholder="e.g. NHIS levy"></div>
@@ -601,7 +599,6 @@
                 </div>`
         }) + `<a href="/settings?tab=taxrates" class="okw-btn okw-btn-outline" style="text-decoration:none;">Manage Tax Rules</a>`;
         panel.innerHTML = `
-            <h2 class="okw-chart-title">Tax Liability Report</h2>
             <p class="hint" id="tx-note" style="margin:0 0 12px;"></p>
             <div class="okw-kpi-row" id="tx-kpis"></div>
             <div id="tx-report">Loading report...</div>`;
