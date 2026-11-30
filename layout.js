@@ -106,10 +106,7 @@
         { label: 'Add Expense', url: '/expenses?tab=add', roles: ['ceo', 'admin', 'manager', 'store_manager'], group: 'Expenses', icon: 'receipt' },
         { label: 'Expense Categories', url: '/expenses?tab=categories', roles: ['ceo', 'admin', 'manager', 'store_manager'], group: 'Expenses', icon: 'folder' },
 
-        { label: 'Pending Approvals', url: '/ceo-portal?tab=approvals-pending', roles: ['super_admin', 'ceo', 'admin'], group: 'CEO', icon: 'clock' },
-        { label: 'Approval History', url: '/ceo-portal?tab=approvals-history', roles: ['super_admin', 'ceo', 'admin'], group: 'CEO', icon: 'fileCheck' },
         { label: 'Branches', url: '/ceo-portal?tab=branches', roles: ['super_admin', 'ceo', 'admin'], group: 'CEO', icon: 'mapPin' },
-        { label: 'Supply Chain Bottlenecks', url: '/ceo-portal?tab=ops-bottlenecks', roles: ['super_admin', 'ceo', 'admin'], group: 'CEO', icon: 'activity' },
 
         { label: 'Proforma Invoices', url: '/company-portal?tab=proforma', roles: ['company', 'business_client'], group: 'Company', icon: 'receipt' },
         { label: 'Company Transactions', url: '/company-portal?tab=transactions', roles: ['company', 'business_client'], group: 'Company', icon: 'activity' },
@@ -132,6 +129,8 @@
         // Credit
         { label: 'Credit Clients', url: '/credit-customers?tab=clients', roles: ['ceo', 'admin', 'manager', 'store_manager'], group: 'Credit', icon: 'creditCard' },
         { label: 'Manager Authorization', url: '/credit-customers?tab=auth', roles: ['ceo', 'admin', 'manager', 'store_manager'], group: 'Credit', icon: 'lock' },
+        { label: 'Pending Approvals', url: '/ceo-portal?tab=approvals-pending', roles: ['super_admin', 'ceo', 'admin'], group: 'Credit', icon: 'clock' },
+        { label: 'Approval History', url: '/ceo-portal?tab=approvals-history', roles: ['super_admin', 'ceo', 'admin'], group: 'Credit', icon: 'fileCheck' },
 
         // Accounts (General Ledger)
         { label: 'Chart of Accounts', url: '/money?tab=coa', roles: ['ceo', 'admin', 'manager', 'store_manager'], group: 'Accounts', subgroup: 'General Ledger', icon: 'fileCheck' },
