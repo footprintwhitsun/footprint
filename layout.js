@@ -185,6 +185,7 @@
 
         // Staff & Payroll (Team)
         { label: 'Payroll & Salaries', url: '/team?tab=payroll', roles: ['ceo', 'admin', 'manager', 'store_manager'], group: 'Staff', icon: 'dollarSign' },
+        { label: 'Payroll Runs & Payslips', url: '/team?tab=runs', roles: ['ceo', 'admin', 'manager', 'store_manager'], group: 'Staff', icon: 'receipt' },
 
         // Store Settings (Business Settings, Locations & Tax, Messages, Security)
         { label: 'Store Profile', url: '/settings?tab=store', roles: ['ceo', 'admin', 'manager', 'store_manager'], group: 'Settings', subgroup: 'Business Settings', icon: 'home' },

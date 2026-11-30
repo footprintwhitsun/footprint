@@ -4971,16 +4971,18 @@ document.getElementById('btnCloseSupStmt').addEventListener('click', function(){
                 document.getElementById('recvPOSupplier').textContent = po.supplier_name || 'Unknown';
                 
                 const tbody = document.getElementById('recvItemsBody');
-                tbody.innerHTML = po.items.map(item => `
+                tbody.innerHTML = po.items.map(item => {
+                    const wholeQty = Math.round(Number(item.quantity || 0));
+                    return `
                     <tr data-barcode="${OkwUI.escapeHtml(item.product_barcode)}">
                         <td style="padding:10px; border-bottom:1px solid #eee;">
                             ${OkwUI.escapeHtml(item.name)}<br><small style="color:#666;">${OkwUI.escapeHtml(item.product_barcode)}</small>
                         </td>
-                        <td style="padding:10px; text-align:center; border-bottom:1px solid #eee;">
-                            ${OkwUI.escapeHtml(item.quantity)}
+                        <td style="padding:10px; text-align:center; border-bottom:1px solid #eee; font-weight:600;">
+                            ${wholeQty}
                         </td>
                         <td style="padding:10px; border-bottom:1px solid #eee;">
-                            <input type="number" class="recv-qty" value="${OkwUI.escapeHtml(item.quantity)}" min="0" step="any" style="width:100%; padding:8px; border:1px solid #ddd; border-radius:4px; text-align:center;">
+                            <input type="number" class="recv-qty" value="${wholeQty}" min="0" step="1" style="width:100%; padding:8px; border:1px solid #ddd; border-radius:4px; text-align:center;">
                         </td>
                         <td style="padding:10px; border-bottom:1px solid #eee;">
                             <input type="text" class="recv-batch" placeholder="Auto-generate if empty" style="width:100%; padding:8px; border:1px solid #ddd; border-radius:4px;">
@@ -4989,7 +4991,8 @@ document.getElementById('btnCloseSupStmt').addEventListener('click', function(){
                             <input type="date" class="recv-expiry" style="width:100%; padding:8px; border:1px solid #ddd; border-radius:4px;">
                         </td>
                     </tr>
-                `).join('');
+                `;
+                }).join('');
 
                 document.getElementById('receiveGoodsModal').classList.add('active');
             } catch (e) {

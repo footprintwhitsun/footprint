@@ -5929,13 +5929,13 @@ app.post('/api/purchase-orders/:id/receive', authenticateToken, requireRole(MANA
                     quantity = product_batches.quantity + $3,
                     quantity_available = product_batches.quantity_available + $3,
                     quantity_received = product_batches.quantity_received + $3
-            `, [item.product_barcode, finalBatchNum, totalUnits, finalExpiry, branchId]);
+            `, [item.product_barcode, finalBatchNum, totalUnits, finalExpiry, branchId, tenantId]);
 
             // Log to inventory_audit_log
             await client.query(`
-                INSERT INTO inventory_audit_log (action_type, product_barcode, quantity_before, quantity_after, reference_id, reference_type, user_id, branch_id)
-                SELECT 'Stock In', $1::varchar, stock - $2, stock, $3, 'Purchase Order', $4, $5 FROM products WHERE barcode = $1
-            `, [item.product_barcode, totalUnits, id, req.user.id, branchId]);
+                INSERT INTO inventory_audit_log (action_type, product_barcode, quantity_before, quantity_after, reference_id, reference_type, user_id, branch_id, tenant_id)
+                SELECT 'Stock In', $1::varchar, stock - $2, stock, $3, 'Purchase Order', $4, $5, $6 FROM products WHERE barcode = $1 AND COALESCE(tenant_id, 1) = $6
+            `, [item.product_barcode, totalUnits, id, req.user.id, branchId, tenantId]);
         }
 
         // Update PO status

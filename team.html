@@ -28,7 +28,12 @@
 <script>
 (function () {
     const token = () => localStorage.getItem('authToken') || localStorage.getItem('token') || sessionStorage.getItem('token');
-    const authHeaders = () => ({ 'Content-Type': 'application/json', Authorization: 'Bearer ' + token() });
+    const authHeaders = () => {
+        const t = token();
+        const h = { 'Content-Type': 'application/json' };
+        if (t && t !== 'null' && t !== 'undefined') h.Authorization = 'Bearer ' + t;
+        return h;
+    };
     const esc = OkwUI.escapeHtml;
     const fmt = (n) => (typeof formatCurrency === 'function' ? formatCurrency(n) : 'GH₵ ' + Number(n || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
 
@@ -39,29 +44,165 @@
         return data;
     }
 
-    function mountPayroll(panel) {
+    function printBrandedPayslips(run, items) {
+        const profile = (OkwUI.getCompanyProfile && OkwUI.getCompanyProfile()) || { name: 'OKWESIWA CO LTD', logoUrl: '/okwesiwa-logo.svg' };
+        const detailsLines = [profile.address, profile.phone, profile.email, profile.tin ? `TIN: ${profile.tin}` : ''].filter(Boolean);
+        const detailsHtml = detailsLines.map(l => `<div>${esc(l)}</div>`).join('');
+        const payDateStr = String(run.pay_date || '').slice(0, 10);
+
+        const slipsHtml = (items || []).map(it => {
+            const staffId = it.employee_id || (it.username ? '@' + it.username : `EMP-${it.user_id || ''}`);
+            const acctInfo = [
+                it.bank_name ? `Bank: ${it.bank_name}` : '',
+                it.account_number ? `Acct: ${it.account_number}` : '',
+                it.momo_number ? `MoMo: ${it.momo_number}` : ''
+            ].filter(Boolean).join(' · ') || '—';
+            const totalDeductions = Number(it.ssnit_employee || 0) + Number(it.paye_tax || 0) + Number(it.other_deductions || 0);
+
+            return `
+                <section class="slip-page">
+                    <div class="doc-banner">
+                        <div class="brand-wrap">
+                            <img class="brand-logo" src="${esc(profile.logoUrl || '/okwesiwa-logo.svg')}" alt="${esc(profile.name)}">
+                            <p class="brand-name">${esc(profile.name || 'OKWESIWA CO LTD')}</p>
+                            ${detailsHtml ? `<div class="brand-details">${detailsHtml}</div>` : ''}
+                        </div>
+                        <div class="report-meta">
+                            <p class="report-title">Official Employee Payslip</p>
+                            <span class="meta-pill">Run ${esc(run.run_number || '')} &bull; Period: ${esc(run.pay_period || '')}</span>
+                            <div class="meta-sub">Pay Date: ${esc(payDateStr)}</div>
+                        </div>
+                    </div>
+
+                    <div class="sec-title">Employee Details</div>
+                    <div class="worker-grid">
+                        <div class="w-cell"><span>Full Name</span><strong>${esc(it.staff_name || 'Staff')}</strong></div>
+                        <div class="w-cell"><span>Employee ID / Username</span><strong>${esc(staffId)}</strong></div>
+                        <div class="w-cell"><span>Role / Position</span><strong>${esc(it.staff_role || '—')}</strong></div>
+                        <div class="w-cell"><span>Branch / Location</span><strong>${esc(it.store_location || 'Main Shop')}</strong></div>
+                        <div class="w-cell"><span>Phone</span><strong>${esc(it.phone || '—')}</strong></div>
+                        <div class="w-cell"><span>Email</span><strong>${esc(it.email || '—')}</strong></div>
+                        <div class="w-cell"><span>SSNIT Number</span><strong>${esc(it.ssnit_number || '—')}</strong></div>
+                        <div class="w-cell"><span>TIN / Tax ID</span><strong>${esc(it.tin_number || '—')}</strong></div>
+                        <div class="w-cell"><span>Payment Method</span><strong>${esc(it.payment_method || 'Cash / Transfer')}</strong></div>
+                        <div class="w-cell"><span>Account / MoMo Details</span><strong>${esc(acctInfo)}</strong></div>
+                    </div>
+
+                    <div class="sec-title" style="margin-top:16px;">Earnings &amp; Statutory Deductions</div>
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Description</th>
+                                <th style="text-align:right;">Amount</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr><td>Basic Salary</td><td class="num">${esc(fmt(it.base_salary))}</td></tr>
+                            <tr><td>Allowances</td><td class="num">${esc(fmt(it.allowances))}</td></tr>
+                            <tr class="sub-row"><td><strong>Gross Pay</strong></td><td class="num"><strong>${esc(fmt(it.gross_pay))}</strong></td></tr>
+                            <tr><td>Employee SSNIT Contribution (5.5%)</td><td class="num neg">-${esc(fmt(it.ssnit_employee))}</td></tr>
+                            <tr><td>PAYE Income Tax (GRA)</td><td class="num neg">-${esc(fmt(it.paye_tax))}</td></tr>
+                            ${Number(it.other_deductions || 0) > 0 ? `<tr><td>Other Deductions</td><td class="num neg">-${esc(fmt(it.other_deductions))}</td></tr>` : ''}
+                            <tr class="sub-row"><td><strong>Total Deductions</strong></td><td class="num neg"><strong>-${esc(fmt(totalDeductions))}</strong></td></tr>
+                            <tr class="net-row"><td><strong>NET PAY</strong></td><td class="num"><strong>${esc(fmt(it.net_pay))}</strong></td></tr>
+                        </tbody>
+                    </table>
+
+                    <div class="employer-note">
+                        Employer SSNIT Contribution (13% — paid by company): <strong>${esc(fmt(it.ssnit_employer || 0))}</strong>
+                    </div>
+
+                    <div class="sig-row">
+                        <div class="sig-box"><div class="sig-line"></div><span>Employee Signature &amp; Date</span></div>
+                        <div class="sig-box"><div class="sig-line"></div><span>Authorized By (HR / Management)</span></div>
+                    </div>
+
+                    <div class="doc-footer">
+                        <span>${esc(profile.name || 'OKWESIWA CO LTD')} — Confidential Payroll Document</span>
+                        <span>Printed: ${esc(new Date().toLocaleString())}</span>
+                    </div>
+                </section>`;
+        }).join('');
+
+        const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${esc(profile.name)} — Payslips (${esc(run.pay_period)})</title><style>
+            @page { size: portrait; margin: 12mm; }
+            * { box-sizing: border-box; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+            body { font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: #0f172a; margin: 0; padding: 0; font-size: 12px; background: #ffffff; }
+            .slip-page { page-break-after: always; padding-bottom: 12px; }
+            .slip-page:last-child { page-break-after: auto; }
+            .doc-banner { display: flex; justify-content: space-between; align-items: flex-start; gap: 20px; border-bottom: 3px solid #1F3A60; padding-bottom: 12px; margin-bottom: 16px; position: relative; }
+            .doc-banner::after { content: ""; position: absolute; left: 0; bottom: -3px; width: 120px; height: 3px; background: #F9A51A; }
+            .brand-wrap { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; }
+            .brand-logo { height: 46px; max-width: 150px; object-fit: contain; margin-bottom: 4px; }
+            .brand-name { font-size: 16px; font-weight: 800; color: #1F3A60; margin: 0; letter-spacing: 0.02em; text-transform: uppercase; }
+            .brand-details { font-size: 10.5px; color: #334155; line-height: 1.45; }
+            .report-meta { text-align: right; padding-top: 4px; }
+            .report-title { font-size: 17px; font-weight: 800; color: #1F3A60; margin: 0 0 6px; text-transform: uppercase; letter-spacing: 0.03em; }
+            .meta-pill { display: inline-block; background: #EFF4FB; color: #1F3A60; border: 1px solid #BFDBFE; border-radius: 4px; padding: 3px 9px; font-size: 10.5px; font-weight: 600; }
+            .meta-sub { font-size: 11px; color: #475569; margin-top: 4px; }
+            .sec-title { font-size: 11.5px; font-weight: 800; color: #1F3A60; text-transform: uppercase; letter-spacing: 0.04em; margin: 0 0 8px; padding-left: 8px; border-left: 3px solid #F9A51A; }
+            .worker-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 14px; padding: 12px; background: #F8FAFC !important; border: 1px solid #CBD5E1; border-radius: 8px; }
+            .w-cell span { display: block; font-size: 9.5px; font-weight: 700; text-transform: uppercase; color: #64748b; letter-spacing: 0.03em; }
+            .w-cell strong { display: block; font-size: 12px; color: #0f172a; margin-top: 2px; word-break: break-word; }
+            table { width: 100%; border-collapse: collapse; font-size: 12px; border: 1px solid #CBD5E1; }
+            thead th { background: #1F3A60 !important; color: #FFFFFF !important; font-weight: 700; text-transform: uppercase; font-size: 10.5px; letter-spacing: 0.04em; padding: 8px 10px; border: 1px solid #1F3A60; text-align: left; }
+            tbody td { padding: 8px 10px; border: 1px solid #E2E8F0; background: #FFFFFF; }
+            tbody tr:nth-child(even) td { background: #F4F7FC !important; }
+            tbody tr.sub-row td { background: #EFF4FB !important; }
+            tbody tr.net-row td { background: #1F3A60 !important; color: #FFFFFF !important; font-size: 14px; font-weight: 800; border-color: #1F3A60; }
+            .num { text-align: right; font-variant-numeric: tabular-nums; }
+            .neg { color: #b91c1c; }
+            .employer-note { margin-top: 10px; padding: 8px 10px; background: #FFFBEB !important; border: 1px solid #FDE68A; border-radius: 6px; font-size: 11px; color: #78350f; }
+            .sig-row { display: grid; grid-template-columns: 1fr 1fr; gap: 40px; margin-top: 34px; }
+            .sig-box { text-align: center; font-size: 10.5px; color: #475569; }
+            .sig-line { border-bottom: 1px solid #94a3b8; height: 28px; margin-bottom: 6px; }
+            .doc-footer { margin-top: 24px; padding-top: 10px; border-top: 1px solid #CBD5E1; display: flex; justify-content: space-between; font-size: 10px; color: #64748b; }
+        </style></head><body>${slipsHtml}</body></html>`;
+
+        let iframe = document.getElementById('okw-print-frame');
+        if (iframe) iframe.remove();
+        iframe = document.createElement('iframe');
+        iframe.id = 'okw-print-frame';
+        iframe.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden;';
+        document.body.appendChild(iframe);
+        const doc = iframe.contentWindow.document;
+        doc.open();
+        doc.write(html);
+        doc.close();
+        doc.querySelectorAll('.brand-logo').forEach(img => {
+            const hide = () => { img.style.display = 'none'; };
+            img.addEventListener('error', hide);
+            if (img.complete && img.naturalWidth === 0) hide();
+        });
+        iframe.contentWindow.focus();
+        setTimeout(() => { iframe.contentWindow.print(); }, 120);
+    }
+
+    function mountPayroll(panel, ctx) {
         const curMonth = new Date().toISOString().slice(0, 7);
         const today = new Date().toISOString().slice(0, 10);
+        if (ctx && ctx.toolbar) {
+            ctx.toolbar.innerHTML = `<a href="/team?tab=runs" class="okw-btn okw-btn-outline" style="text-decoration:none;">View Payroll Runs &amp; Payslips &rarr;</a>`;
+        }
         panel.innerHTML = `
             <div class="okw-card okw-mb-16">
-                <div class="okw-flex-between">
+                <div class="okw-flex-between" style="flex-wrap:wrap;gap:12px;">
                     <div>
                         <h2 class="okw-h2-tight">Run Monthly Payroll</h2>
                         <div class="okw-sub-note">Computes Gross Pay, Employee SSNIT (5.5%), GRA PAYE bands, Employer SSNIT (13%), Net Pay, and posts to General Ledger.</div>
                     </div>
-                    <div class="okw-flex-row">
+                    <div class="okw-flex-row" style="flex-wrap:wrap;gap:8px;">
                         <input id="pay-period" type="month" class="okw-input" value="${curMonth}">
                         <input id="pay-date" type="date" class="okw-input" value="${today}">
                         <button id="pay-run-btn" class="okw-btn okw-btn-primary" type="button">Post Payroll Run</button>
                     </div>
                 </div>
             </div>
-            <div class="okw-card okw-mb-16" id="pay-profiles"><div class="okw-empty">Loading staff salary profiles...</div></div>
-            <div class="okw-card" id="pay-runs"><div class="okw-empty">Loading payroll history...</div></div>`;
+            <div class="okw-card" id="pay-profiles"><div class="okw-empty">Loading staff salary profiles...</div></div>`;
 
         async function load() {
             try {
-                const [{ profiles }, { runs }] = await Promise.all([api('/api/payroll/profiles'), api('/api/payroll/runs')]);
+                const { profiles } = await api('/api/payroll/profiles');
                 const pHost = panel.querySelector('#pay-profiles');
                 pHost.innerHTML = `
                     <h3 class="okw-h3-sm">Staff Salary &amp; Statutory Setup</h3>
@@ -107,45 +248,13 @@
                         } catch (e) { OkwUI.toast(e.message, 'danger'); }
                     };
                 });
-
-                const rHost = panel.querySelector('#pay-runs');
-                if (!runs.length) { rHost.innerHTML = '<div class="okw-empty">No payroll runs posted yet.</div>'; return; }
-                rHost.innerHTML = `
-                    <h3 class="okw-h3-sm">Payroll Runs &amp; Payslips</h3>
-                    <div class="okw-scroll-x">
-                        <table class="okw-table okw-w-full">
-                            <thead><tr><th>Run #</th><th>Period</th><th>Pay Date</th><th class="okw-num">Gross</th><th class="okw-num">SSNIT (Emp)</th><th class="okw-num">PAYE</th><th class="okw-num">Net Pay</th><th>Payslips</th></tr></thead>
-                            <tbody>
-                                ${runs.map(r => `
-                                    <tr>
-                                        <td><strong>${esc(r.run_number)}</strong></td>
-                                        <td>${esc(r.pay_period)}</td>
-                                        <td>${esc(String(r.pay_date).slice(0, 10))}</td>
-                                        <td class="okw-num">${fmt(r.total_gross)}</td>
-                                        <td class="okw-num">${fmt(r.total_ssnit_emp)}</td>
-                                        <td class="okw-num">${fmt(r.total_paye)}</td>
-                                        <td class="okw-num"><strong>${fmt(r.total_net)}</strong></td>
-                                        <td><button type="button" class="okw-btn okw-btn-outline pr-view" data-id="${r.id}">View / Print</button></td>
-                                    </tr>`).join('')}
-                            </tbody>
-                        </table>
-                    </div>`;
-
-                rHost.querySelectorAll('.pr-view').forEach(btn => {
-                    btn.onclick = async () => {
-                        const { run, items } = await api('/api/payroll/runs/' + btn.dataset.id);
-                        const w = window.open('', '_blank', 'width=860,height=720');
-                        if (!w) { OkwUI.toast('Allow popups to print payslips', 'warning'); return; }
-                        w.document.write(`<!doctype html><html><head><title>Payslips ${esc(run.pay_period)}</title><style>body{font-family:Inter,system-ui,sans-serif;padding:24px;color:#0f172a} .slip{border:1px solid #cbd5e1;border-radius:10px;padding:18px;margin-bottom:20px;page-break-inside:avoid} table{width:100%;border-collapse:collapse;margin-top:8px} td,th{padding:6px 8px;border-bottom:1px solid #e2e8f0;text-align:left;font-size:13px} .num{text-align:right}</style></head><body><button id="print-slips-btn" type="button" style="margin-bottom:16px;padding:8px 16px;">Print Payslips</button>${items.map(it => `<div class="slip"><h3 style="margin:0 0 4px;">OKWESIWA CO LTD — Payslip (${esc(run.pay_period)})</h3><div style="font-size:13px;color:#475569;">Employee: <strong>${esc(it.staff_name)}</strong> (${esc(it.staff_role)}) · Pay Date: ${esc(String(run.pay_date).slice(0, 10))} · Method: ${esc(it.payment_method)}</div><table><tr><th>Earnings / Deductions</th><th class="num">Amount</th></tr><tr><td>Basic Salary</td><td class="num">${fmt(it.base_salary)}</td></tr><tr><td>Allowances</td><td class="num">${fmt(it.allowances)}</td></tr><tr><td><strong>Gross Pay</strong></td><td class="num"><strong>${fmt(it.gross_pay)}</strong></td></tr><tr><td>Employee SSNIT (5.5%)</td><td class="num">-${fmt(it.ssnit_employee)}</td></tr><tr><td>PAYE Income Tax</td><td class="num">-${fmt(it.paye_tax)}</td></tr><tr><td><strong>Net Pay</strong></td><td class="num"><strong>${fmt(it.net_pay)}</strong></td></tr></table></div>`).join('')}</body></html>`);
-                        w.document.close();
-                        const pb = w.document.getElementById('print-slips-btn');
-                        if (pb) pb.addEventListener('click', () => w.print());
-                    };
-                });
             } catch (e) { panel.querySelector('#pay-profiles').innerHTML = `<div class="okw-empty">${esc(e.message)}</div>`; }
         }
 
         panel.querySelector('#pay-run-btn').onclick = async () => {
+            const btn = panel.querySelector('#pay-run-btn');
+            if (btn.disabled) return;
+            btn.disabled = true;
             try {
                 await api('/api/payroll/runs', {
                     method: 'POST',
@@ -156,19 +265,90 @@
                     })
                 });
                 OkwUI.toast('Payroll run posted & recorded in General Ledger', 'success');
-                load();
-            } catch (e) { OkwUI.toast(e.message, 'danger'); }
+                if (ctx && typeof ctx.show === 'function') ctx.show('runs');
+            } catch (e) {
+                OkwUI.toast(e.message, 'danger');
+            } finally {
+                btn.disabled = false;
+            }
         };
         load();
     }
 
+    function mountPayrollRuns(panel, ctx) {
+        if (ctx && ctx.toolbar) {
+            ctx.toolbar.innerHTML = `<a href="/team?tab=payroll" class="okw-btn okw-btn-primary" style="text-decoration:none;">+ Run New Payroll</a>`;
+        }
+        panel.innerHTML = `<div class="okw-card" id="pay-runs"><div class="okw-empty">Loading payroll runs...</div></div>`;
+
+        async function loadRuns() {
+            try {
+                const { runs } = await api('/api/payroll/runs');
+                const list = Array.isArray(runs) ? runs : [];
+                const totalNet = list.reduce((s, r) => s + Number(r.total_net || 0), 0);
+                const totalGross = list.reduce((s, r) => s + Number(r.total_gross || 0), 0);
+                const totalTax = list.reduce((s, r) => s + Number(r.total_paye || 0) + Number(r.total_ssnit_emp || 0), 0);
+
+                if (ctx && ctx.kpis) {
+                    ctx.kpis.innerHTML = `<div class="okw-kpi-row">${[
+                        OkwUI.kpiCard({ label: 'Posted Runs', value: String(list.length), tone: 'primary' }),
+                        OkwUI.kpiCard({ label: 'Total Gross Paid', value: fmt(totalGross), tone: 'info' }),
+                        OkwUI.kpiCard({ label: 'Total SSNIT & PAYE', value: fmt(totalTax), tone: 'warning' }),
+                        OkwUI.kpiCard({ label: 'Total Net Paid', value: fmt(totalNet), tone: 'success' })
+                    ].join('')}</div>`;
+                }
+
+                const rHost = panel.querySelector('#pay-runs');
+                if (!list.length) {
+                    rHost.innerHTML = '<div class="okw-empty">No payroll runs posted yet. Go to <strong>Payroll &amp; Salaries</strong> to post your first run.</div>';
+                    return;
+                }
+                rHost.innerHTML = `
+                    <h3 class="okw-h3-sm">Payroll Runs &amp; Payslips</h3>
+                    <div class="okw-scroll-x">
+                        <table class="okw-table okw-w-full">
+                            <thead><tr><th>Run #</th><th>Period</th><th>Pay Date</th><th class="okw-num">Gross</th><th class="okw-num">SSNIT (Emp)</th><th class="okw-num">PAYE</th><th class="okw-num">Net Pay</th><th>Payslips</th></tr></thead>
+                            <tbody>
+                                ${list.map(r => `
+                                    <tr>
+                                        <td><strong>${esc(r.run_number)}</strong></td>
+                                        <td>${esc(r.pay_period)}</td>
+                                        <td>${esc(String(r.pay_date).slice(0, 10))}</td>
+                                        <td class="okw-num">${fmt(r.total_gross)}</td>
+                                        <td class="okw-num">${fmt(r.total_ssnit_emp)}</td>
+                                        <td class="okw-num">${fmt(r.total_paye)}</td>
+                                        <td class="okw-num"><strong>${fmt(r.total_net)}</strong></td>
+                                        <td><button type="button" class="okw-btn okw-btn-outline pr-view" data-id="${r.id}">View / Print Payslips</button></td>
+                                    </tr>`).join('')}
+                            </tbody>
+                        </table>
+                    </div>`;
+
+                rHost.querySelectorAll('.pr-view').forEach(btn => {
+                    btn.onclick = async () => {
+                        try {
+                            const { run, items } = await api('/api/payroll/runs/' + btn.dataset.id);
+                            printBrandedPayslips(run, items);
+                        } catch (e) {
+                            OkwUI.toast(e.message || 'Failed to load payslips', 'danger');
+                        }
+                    };
+                });
+            } catch (e) {
+                panel.querySelector('#pay-runs').innerHTML = `<div class="okw-empty">${esc(e.message)}</div>`;
+            }
+        }
+        loadRuns();
+    }
+
     OkwUI.sectionPage({
         mount: '#hub',
-        title: 'Payroll & Salaries',
-        subtitle: 'Staff salary profiles, statutory deductions, payroll runs, and payslips.',
+        title: 'Staff & Payroll',
+        subtitle: 'Manage staff salary profiles, post monthly payroll runs, and print branded employee payslips.',
         defaultId: 'payroll',
         sections: [
-            { id: 'payroll', label: 'Payroll & Salaries', render: mountPayroll }
+            { id: 'payroll', label: 'Payroll & Salaries', render: mountPayroll },
+            { id: 'runs', label: 'Payroll Runs & Payslips', render: mountPayrollRuns }
         ]
     });
 })();

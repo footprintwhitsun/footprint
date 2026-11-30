@@ -220,7 +220,14 @@ router.get('/api/payroll/runs/:id', authenticateToken, async (req, res) => {
         const runRes = await pool.query('SELECT * FROM payroll_runs WHERE id = $1 AND COALESCE(tenant_id, 1) = $2', [req.params.id, tenantId]);
         if (!runRes.rows.length) return res.status(404).json({ message: 'Payroll run not found' });
         const itemsRes = await pool.query(
-            `SELECT * FROM payroll_items WHERE run_id = $1 AND COALESCE(tenant_id, 1) = $2 ORDER BY staff_name ASC`,
+            `SELECT pi.*,
+                    u.username, u.employee_id, u.email, u.phone, COALESCE(u.store_location, '') AS store_location,
+                    pp.bank_name, pp.account_number, pp.momo_number, pp.ssnit_number, pp.tin_number
+             FROM payroll_items pi
+             LEFT JOIN users u ON u.id = pi.user_id
+             LEFT JOIN payroll_profiles pp ON pp.user_id = pi.user_id AND COALESCE(pp.tenant_id, 1) = $2
+             WHERE pi.run_id = $1 AND COALESCE(pi.tenant_id, 1) = $2
+             ORDER BY pi.staff_name ASC`,
             [req.params.id, tenantId]
         );
         res.json({ run: runRes.rows[0], items: itemsRes.rows });
