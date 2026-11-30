@@ -1902,11 +1902,6 @@
         <!-- Tab: Administration Hub (Menu) -->
         <div id="tab-admin-hub" class="tab-content">
             <div class="menu-grid">
-                <div class="menu-card" data-onclick="switchTab('settings')">
-                    <i class="fas fa-shield-alt"></i>
-                    <h3>Security Settings</h3>
-                    <p>Manage MFA, session timeouts, and other security preferences.</p>
-                </div>
                 <div class="menu-card" data-onclick="switchTab('audit')">
                     <i class="fas fa-history"></i>
                     <h3>Audit Trail</h3>
@@ -2457,33 +2452,6 @@
             </div>
         </div>
 
-        <!-- Tab 10: Settings & Access Control -->
-        <div id="tab-settings" class="tab-content">
-
-            <div class="card-header">
-                <div class="card-title">Change Password</div>
-            </div>
-            <div
-                style="background:white; padding:30px; border-radius:12px; box-shadow:0 4px 15px rgba(0,0,0,0.05); max-width: 600px;">
-                <form data-onsubmit="updateCeoPassword(event)">
-                    <div class="form-group">
-                        <label class="form-label">Current Password</label>
-                        <input type="password" id="ceoCurrentPass" class="form-input" autocomplete="current-password" required>
-                    </div>
-                    <div class="form-group">
-                        <label class="form-label">New Password</label>
-                        <input type="password" id="ceoNewPass" class="form-input" autocomplete="new-password" required>
-                    </div>
-                    <div class="form-group">
-                        <label class="form-label">Confirm New Password</label>
-                        <input type="password" id="ceoConfirmPass" class="form-input" autocomplete="new-password" required>
-                    </div>
-                    <button type="submit" class="btn-control btn-primary"
-                        style="width:100%; justify-content: center;">Update Password</button>
-                </form>
-            </div>
-        </div>
-
         <!-- Tab 11: Audit Trail -->
         <div id="tab-audit" class="tab-content">
             <div class="search-container">
@@ -3010,9 +2978,9 @@
             // Hide all tabs
             document.querySelectorAll('.tab-content').forEach(el => el.classList.remove('active'));
             // Show selected tab
-            // Remap legacy tile-hub tabs directly to their target section and hide all tile hubs
+            // Remap legacy/removed tabs directly to their target section and hide all tile hubs
             if (tabId === 'operations-hub' || tabId === 'approvals') tabId = 'approvals-pending';
-            if (tabId === 'admin-hub') tabId = 'settings';
+            if (tabId === 'admin-hub' || tabId === 'settings') tabId = 'overview';
             ['tab-operations-hub', 'tab-admin-hub', 'tab-approvals'].forEach(id => {
                 const hub = document.getElementById(id);
                 if (hub) hub.style.display = 'none';
@@ -3028,7 +2996,7 @@
             // Determine active nav item based on groups
             let navId = 'nav-overview';
             const opsTabs = ['operations-hub', 'approvals', 'approvals-pending', 'approvals-history', 'branches', 'operations', 'ops-bottlenecks', 'ops-suppliers', 'ops-pos', 'ops-performance', 'ops-users', 'tax-management'];
-            const adminTabs = ['admin-hub', 'settings', 'audit'];
+            const adminTabs = ['admin-hub', 'audit'];
 
             if (opsTabs.includes(tabId)) navId = 'nav-operations-hub';
             else if (adminTabs.includes(tabId)) navId = 'nav-admin-hub';
@@ -3052,7 +3020,6 @@
                 'ops-performance': 'Branch Performance Rankings',
                 'ops-users': 'User Management',
                 'tax-management': 'Tax Management & Reporting',
-                'settings': 'Security Settings',
                 'users': 'User Management & Access Control',
                 'audit': 'System Audit Trail'
             };
@@ -3065,8 +3032,7 @@
                 'approvals-history': 'Credit decisions already made.',
                 'branches': 'Revenue, VAT and status for each branch.',
                 'ops-bottlenecks': 'Items that are out of stock or running low, by branch.',
-                'ops-performance': 'How each branch ranks on revenue and sales.',
-                'settings': 'Your account and security.'
+                'ops-performance': 'How each branch ranks on revenue and sales.'
             };
             const subEl = document.getElementById('pageSub');
             if (subEl) subEl.textContent = subtitles[tabId] || '';

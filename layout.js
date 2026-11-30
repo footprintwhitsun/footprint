@@ -111,7 +111,6 @@
         { label: 'Branches', url: '/ceo-portal?tab=branches', roles: ['ceo', 'admin'], group: 'CEO', icon: 'mapPin' },
         { label: 'Supply Chain Bottlenecks', url: '/ceo-portal?tab=ops-bottlenecks', roles: ['ceo', 'admin'], group: 'CEO', icon: 'activity' },
         { label: 'Branch Performance', url: '/ceo-portal?tab=ops-performance', roles: ['ceo', 'admin'], group: 'CEO', icon: 'barChart' },
-        { label: 'Security Settings', url: '/ceo-portal?tab=settings', roles: ['ceo', 'admin'], group: 'CEO', icon: 'lock' },
 
         { label: 'Proforma Invoices', url: '/company-portal?tab=proforma', roles: ['company', 'business_client'], group: 'Company', icon: 'receipt' },
         { label: 'Company Transactions', url: '/company-portal?tab=transactions', roles: ['company', 'business_client'], group: 'Company', icon: 'activity' },
