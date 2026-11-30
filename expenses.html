@@ -170,6 +170,14 @@
         page: 1
     };
 
+    // Sub-Categories pagination & filter state
+    const subCatState = {
+        parentId: '',
+        search: '',
+        pageSize: 25,
+        page: 1
+    };
+
     const root = document.getElementById('exp-root');
     const floatMenu = document.getElementById('expFloatingActionMenu');
     const modalBackdrop = document.getElementById('expModalBackdrop');
@@ -1032,10 +1040,14 @@
     }
 
     function drawCategories() {
+        const mainCategories = categories.filter(c => !c.parent_id);
+        const subCategories = categories.filter(c => Boolean(c.parent_id));
+
+        // --- Main Categories Table ---
         const q = catState.search.trim().toLowerCase();
         const filtered = q
-            ? categories.filter(c => (`${c.name} ${c.code || ''} ${c.parent_name || ''}`).toLowerCase().includes(q))
-            : categories;
+            ? mainCategories.filter(c => (`${c.name} ${c.code || ''}`).toLowerCase().includes(q))
+            : mainCategories;
         const totalCount = filtered.length;
         const pageSize = catState.pageSize === 'all' ? Math.max(1, totalCount) : Number(catState.pageSize || 25);
         const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
@@ -1047,9 +1059,43 @@
 
         const bodyHtml = pageRows.length === 0
             ? `<tr><td colspan="3" class="exp-empty">No data available in table</td></tr>`
-            : pageRows.map(c => `
+            : pageRows.map(c => {
+                const subCount = subCategories.filter(s => Number(s.parent_id) === Number(c.id)).length;
+                return `
                 <tr>
-                    <td>${c.parent_id ? `<span style="color:var(--color-text-muted);margin-right:6px;">↳</span>` : ''}${esc(c.name)}${c.parent_name ? ` <small style="color:var(--color-text-muted);">(${esc(c.parent_name)})</small>` : ''}</td>
+                    <td>${esc(c.name)}${subCount > 0 ? ` <span class="okw-badge okw-badge-info" style="margin-left:6px;">${subCount} sub</span>` : ''}</td>
+                    <td>${esc(c.code || '')}</td>
+                    <td>
+                        <div style="display:inline-flex;gap:6px;">
+                            <button type="button" class="okw-btn okw-btn-secondary ec-edit-btn" data-cid="${c.id}" style="padding:5px 10px;font-size:12px;">Edit</button>
+                            <button type="button" class="okw-btn okw-btn-danger ec-del-btn" data-cid="${c.id}" style="padding:5px 10px;font-size:12px;">Delete</button>
+                        </div>
+                    </td>
+                </tr>`;
+            }).join('');
+
+        // --- Sub-Categories Table ---
+        const sq = subCatState.search.trim().toLowerCase();
+        const subFiltered = subCategories.filter(c => {
+            if (subCatState.parentId && String(c.parent_id) !== String(subCatState.parentId)) return false;
+            if (!sq) return true;
+            return (`${c.name} ${c.code || ''} ${c.parent_name || ''}`).toLowerCase().includes(sq);
+        });
+        const subTotalCount = subFiltered.length;
+        const subPageSize = subCatState.pageSize === 'all' ? Math.max(1, subTotalCount) : Number(subCatState.pageSize || 25);
+        const subTotalPages = Math.max(1, Math.ceil(subTotalCount / subPageSize));
+        if (subCatState.page > subTotalPages) subCatState.page = subTotalPages;
+        const subStartIdx = subTotalCount === 0 ? 0 : (subCatState.page - 1) * subPageSize;
+        const subPageRows = subTotalCount === 0 ? [] : subFiltered.slice(subStartIdx, subStartIdx + subPageSize);
+        const subShowingFrom = subTotalCount === 0 ? 0 : subStartIdx + 1;
+        const subShowingTo = subTotalCount === 0 ? 0 : Math.min(subStartIdx + subPageRows.length, subTotalCount);
+
+        const subBodyHtml = subPageRows.length === 0
+            ? `<tr><td colspan="4" class="exp-empty">No data available in table</td></tr>`
+            : subPageRows.map(c => `
+                <tr>
+                    <td>${esc(c.name)}</td>
+                    <td><span class="okw-badge okw-badge-info">${esc(c.parent_name || '—')}</span></td>
                     <td>${esc(c.code || '')}</td>
                     <td>
                         <div style="display:inline-flex;gap:6px;">
@@ -1080,7 +1126,7 @@
                         <span>entries</span>
                     </div>
                     <div class="exp-toolbar-group">
-                        <input type="search" id="ec-search" class="okw-input" placeholder="Search..." value="${esc(catState.search)}" style="min-width:200px;">
+                        <input type="search" id="ec-search" class="okw-input" placeholder="Search categories..." value="${esc(catState.search)}" style="min-width:200px;">
                     </div>
                 </div>
 
@@ -1105,9 +1151,61 @@
                     </div>
                 </div>
             </div>
+
+            <div class="exp-card">
+                <div class="exp-card-head">
+                    <h2>Expense Sub-Categories</h2>
+                    <button type="button" class="okw-btn okw-btn-primary" id="esc-open-add">+ Add Sub-Category</button>
+                </div>
+
+                <div class="exp-toolbar">
+                    <div class="exp-toolbar-group">
+                        <span>Show</span>
+                        <select id="esc-page-size" class="okw-select" style="width:auto;min-width:80px;">
+                            ${[25, 50, 100, 200, 500, 1000, 'all'].map(sz => `<option value="${sz}"${String(subCatState.pageSize) === String(sz) ? ' selected' : ''}>${sz === 'all' ? 'All' : Number(sz).toLocaleString()}</option>`).join('')}
+                        </select>
+                        <span>entries</span>
+                    </div>
+                    <div class="exp-toolbar-group">
+                        <select id="esc-parent-filter" class="okw-select" style="width:auto;min-width:180px;">
+                            <option value="">All Parent Categories</option>
+                            ${mainCategories.map(p => `<option value="${p.id}"${String(subCatState.parentId) === String(p.id) ? ' selected' : ''}>${esc(p.name)}</option>`).join('')}
+                        </select>
+                        <input type="search" id="esc-search" class="okw-input" placeholder="Search sub-categories..." value="${esc(subCatState.search)}" style="min-width:200px;">
+                    </div>
+                </div>
+
+                <div class="exp-table-wrap">
+                    <table class="exp-table compact">
+                        <thead>
+                            <tr>
+                                <th>Sub-category name</th>
+                                <th>Parent Category</th>
+                                <th>Category code</th>
+                                <th style="width:160px;">Action</th>
+                            </tr>
+                        </thead>
+                        <tbody>${subBodyHtml}</tbody>
+                    </table>
+                </div>
+
+                <div class="exp-pager">
+                    <div>Showing ${subShowingFrom} to ${subShowingTo} of ${subTotalCount} entries</div>
+                    <div class="exp-pager-btns">
+                        <button type="button" class="exp-page-btn" id="esc-prev"${subCatState.page <= 1 ? ' disabled' : ''}>Previous</button>
+                        <button type="button" class="exp-page-btn" id="esc-next"${subCatState.page >= subTotalPages || subTotalCount === 0 ? ' disabled' : ''}>Next</button>
+                    </div>
+                </div>
+            </div>
         `;
 
-        document.getElementById('ec-open-add').addEventListener('click', () => openCategoryModal(null));
+        document.getElementById('ec-open-add').addEventListener('click', () => openCategoryModal(null, false));
+        document.getElementById('esc-open-add').addEventListener('click', () => {
+            if (mainCategories.length === 0) {
+                return OkwUI.toast('Please add a parent Expense Category first', 'warning');
+            }
+            openCategoryModal(null, true);
+        });
         document.getElementById('ec-page-size').addEventListener('change', (e) => {
             catState.pageSize = e.target.value === 'all' ? 'all' : Number(e.target.value);
             catState.page = 1;
@@ -1125,40 +1223,65 @@
             if (catState.page < totalPages) { catState.page++; drawCategories(); }
         });
 
+        document.getElementById('esc-page-size').addEventListener('change', (e) => {
+            subCatState.pageSize = e.target.value === 'all' ? 'all' : Number(e.target.value);
+            subCatState.page = 1;
+            drawCategories();
+        });
+        document.getElementById('esc-parent-filter').addEventListener('change', (e) => {
+            subCatState.parentId = e.target.value;
+            subCatState.page = 1;
+            drawCategories();
+        });
+        document.getElementById('esc-search').addEventListener('input', (e) => {
+            subCatState.search = e.target.value;
+            subCatState.page = 1;
+            drawCategories();
+        });
+        document.getElementById('esc-prev').addEventListener('click', () => {
+            if (subCatState.page > 1) { subCatState.page--; drawCategories(); }
+        });
+        document.getElementById('esc-next').addEventListener('click', () => {
+            if (subCatState.page < subTotalPages) { subCatState.page++; drawCategories(); }
+        });
+
         root.querySelectorAll('.ec-edit-btn').forEach(btn => {
             btn.addEventListener('click', () => {
                 const cat = categories.find(c => Number(c.id) === Number(btn.getAttribute('data-cid')));
-                if (cat) openCategoryModal(cat);
+                if (cat) openCategoryModal(cat, Boolean(cat.parent_id));
             });
         });
         root.querySelectorAll('.ec-del-btn').forEach(btn => {
             btn.addEventListener('click', async () => {
                 const cat = categories.find(c => Number(c.id) === Number(btn.getAttribute('data-cid')));
                 if (!cat) return;
-                if (!window.confirm(`Delete expense category "${cat.name}"?`)) return;
+                if (!window.confirm(`Delete "${cat.name}"?`)) return;
                 const res = await fetch(`/api/expense-categories/${cat.id}`, { method: 'DELETE', headers: authHeaders(), credentials: 'include' });
                 const d = await res.json().catch(() => ({}));
                 if (!res.ok) return OkwUI.toast(d.message || 'Failed to delete category', 'danger');
-                OkwUI.toast('Category deleted', 'success');
+                OkwUI.toast(cat.parent_id ? 'Sub-category deleted' : 'Category deleted', 'success');
                 await loadCategories();
                 drawCategories();
             });
         });
     }
 
-    function openCategoryModal(existing) {
+    function openCategoryModal(existing, defaultSub = false) {
         const isEdit = Boolean(existing);
         const parents = categories.filter(c => !c.parent_id && (!existing || Number(c.id) !== Number(existing.id)));
-        const hasParent = Boolean(existing && existing.parent_id);
+        const hasParent = isEdit ? Boolean(existing.parent_id) : Boolean(defaultSub);
+        const title = isEdit
+            ? (hasParent ? 'Edit Expense Sub-Category' : 'Edit Expense Category')
+            : (hasParent ? 'Add Expense Sub-Category' : 'Add Expense Category');
         openModal(`
             <div class="exp-modal-head">
-                <h3>${isEdit ? 'Edit Expense Category' : 'Add Expense Category'}</h3>
+                <h3>${esc(title)}</h3>
                 <button type="button" class="okw-btn okw-btn-secondary" data-close-modal style="padding:4px 10px;">✕</button>
             </div>
             <div style="display:flex;flex-direction:column;gap:14px;">
                 <div class="field">
-                    <label for="cm-name">Category name:<span class="req">*</span></label>
-                    <input type="text" id="cm-name" class="okw-input" value="${esc(existing ? existing.name : '')}" placeholder="Category name">
+                    <label for="cm-name">${hasParent ? 'Sub-category name' : 'Category name'}:<span class="req">*</span></label>
+                    <input type="text" id="cm-name" class="okw-input" value="${esc(existing ? existing.name : '')}" placeholder="${hasParent ? 'Sub-category name' : 'Category name'}">
                 </div>
                 <div class="field">
                     <label for="cm-code">Category code:</label>
@@ -1169,9 +1292,9 @@
                     <span>Add as sub-category</span>
                 </label>
                 <div class="field" id="cm-parent-wrap" style="${hasParent ? '' : 'display:none;'}">
-                    <label for="cm-parent">Select parent category:</label>
+                    <label for="cm-parent">Select parent category:<span class="req">*</span></label>
                     <select id="cm-parent" class="okw-select">
-                        <option value="">None</option>
+                        <option value="">Please Select</option>
                         ${parents.map(p => `<option value="${p.id}"${existing && Number(existing.parent_id) === Number(p.id) ? ' selected' : ''}>${esc(p.name)}</option>`).join('')}
                     </select>
                 </div>
@@ -1193,6 +1316,7 @@
             const code = document.getElementById('cm-code').value.trim();
             const parentId = isSubEl.checked ? (document.getElementById('cm-parent').value || null) : null;
             if (!name) return OkwUI.toast('Category name is required', 'warning');
+            if (isSubEl.checked && !parentId) return OkwUI.toast('Please select a parent category', 'warning');
             saveBtn.disabled = true;
             saveBtn.textContent = 'Saving...';
             try {
@@ -1206,7 +1330,7 @@
                 });
                 const d = await res.json().catch(() => ({}));
                 if (!res.ok) return OkwUI.toast(d.message || 'Failed to save category', 'danger');
-                OkwUI.toast(isEdit ? 'Category updated' : 'Category added', 'success');
+                OkwUI.toast(isEdit ? 'Updated successfully' : (parentId ? 'Sub-category added' : 'Category added'), 'success');
                 closeModal();
                 await loadCategories();
                 drawCategories();
