@@ -49,6 +49,7 @@
 
         // User Management (immediately under Home)
         { label: 'Users', url: '/pos-register?tab=users', roles: ['ceo', 'admin', 'manager', 'store_manager'], group: 'User Management', icon: 'users' },
+        { label: 'Onboard New Staff', url: '/pos-register?tab=register', roles: ['ceo', 'admin', 'manager', 'store_manager'], group: 'User Management', icon: 'user' },
         { label: 'Roles', url: '/roles', roles: ['ceo', 'admin', 'manager', 'store_manager'], group: 'User Management', icon: 'lock' },
 
         // Contacts (immediately under User Management: Suppliers, Customers, Customer Groups)
@@ -183,7 +184,6 @@
         { label: 'Stock on Hand', url: '/reports?tab=drilldown&view=stock_on_hand', roles: ['ceo', 'admin', 'manager', 'store_manager'], group: 'Insights', icon: 'package' },
 
         // Staff & Payroll (Team)
-        { label: 'Onboard New Staff', url: '/pos-register?tab=register', roles: ['ceo', 'admin', 'manager', 'store_manager'], group: 'Staff', icon: 'user' },
         { label: 'Payroll & Salaries', url: '/team?tab=payroll', roles: ['ceo', 'admin', 'manager', 'store_manager'], group: 'Staff', icon: 'dollarSign' },
 
         // Store Settings (Business Settings, Locations & Tax, Messages, Security)
