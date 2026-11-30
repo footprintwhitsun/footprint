@@ -123,10 +123,10 @@
         { label: 'Add Proforma Invoice', url: '/company-portal?tab=add-proforma', roles: ['super_admin', 'ceo', 'admin', 'company', 'business_client'], group: 'Company', icon: 'fileCheck' },
         { label: 'Proforma Transactions', url: '/company-portal?tab=transactions', roles: ['super_admin', 'ceo', 'admin', 'company', 'business_client'], group: 'Company', icon: 'activity' },
 
-        // Inventory (Receiving & Movement; Purchases & Sell Returns moved to their own groups)
-        { label: 'Goods Receiving', url: '/inventory?tab=receiving', roles: ['admin', 'manager', 'store_manager'], group: 'Inventory', subgroup: 'Purchasing', icon: 'clipboardCheck' },
-        { label: 'Distribution', url: '/inventory?tab=distribution', roles: ['admin', 'manager', 'store_manager'], group: 'Inventory', subgroup: 'Movement', icon: 'truck' },
-        { label: 'Deliveries & Counts', url: '/operations', roles: ['admin', 'manager', 'store_manager', 'storekeeper', 'driver'], group: 'Inventory', subgroup: 'Movement', icon: 'clipboardCheck' },
+        // Warehouse & Logistics (Receiving & Movement)
+        { label: 'Goods Receiving', url: '/inventory?tab=receiving', roles: ['admin', 'manager', 'store_manager'], group: 'Warehouse & Logistics', subgroup: 'Purchasing', icon: 'clipboardCheck' },
+        { label: 'Distribution', url: '/inventory?tab=distribution', roles: ['admin', 'manager', 'store_manager'], group: 'Warehouse & Logistics', subgroup: 'Movement', icon: 'truck' },
+        { label: 'Deliveries & Counts', url: '/operations', roles: ['admin', 'manager', 'store_manager', 'storekeeper', 'driver'], group: 'Warehouse & Logistics', subgroup: 'Movement', icon: 'clipboardCheck' },
 
         // Accounts (General Ledger — hidden from sidebar until needed; /money routes remain intact)
         // { label: 'Chart of Accounts', url: '/money?tab=coa', roles: ['ceo', 'admin', 'manager', 'store_manager'], group: 'Accounts', subgroup: 'General Ledger', icon: 'fileCheck' },
@@ -1207,7 +1207,7 @@
                     'Company': 'layers',
                     'Credit': 'creditCard',
                     'Till': 'clock',
-                    'Inventory': 'package',
+                    'Warehouse & Logistics': 'truck',
                     'Accounts': 'dollarSign',
                     'Reports': 'barChart',
                     'Insights': 'trendingUp',
