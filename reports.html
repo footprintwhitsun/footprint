@@ -1645,20 +1645,22 @@
             if (active === 'items_today' || active === 'items_period') {
                 let rows = data.itemsSoldRows || [];
                 if (drillBrand) rows = rows.filter(r => r.brand === drillBrand);
+                const itemCols = [
+                    { key: 'day', label: 'Day' },
+                    { key: 'receipt_number', label: 'Receipt' },
+                    { key: 'brand', label: 'Brand' },
+                    { key: 'item', label: 'Item' },
+                    { key: 'unit', label: 'Unit' },
+                    { key: 'qty', label: active === 'items_today' ? 'Today Qty Sold' : 'Qty', numeric: true },
+                    ...(active === 'items_today' ? [{ key: 'yesterday_qty', label: 'Yesterday Qty Sold', numeric: true, render: v => Number(v || 0) }] : []),
+                    { key: 'revenue', label: 'Revenue', numeric: true, render: fmt },
+                    { key: 'profit', label: 'Profit', numeric: true, render: fmt },
+                    { key: 'customer', label: 'Customer' },
+                    { key: 'teller', label: 'Cashier' }
+                ];
                 OkwUI.dataTable(host, {
-                    columns: [
-                        { key: 'day', label: 'Day' },
-                        { key: 'receipt_number', label: 'Receipt' },
-                        { key: 'brand', label: 'Brand' },
-                        { key: 'item', label: 'Item' },
-                        { key: 'unit', label: 'Unit' },
-                        { key: 'qty', label: 'Qty', numeric: true },
-                        { key: 'revenue', label: 'Revenue', numeric: true, render: fmt },
-                        { key: 'profit', label: 'Profit', numeric: true, render: fmt },
-                        { key: 'customer', label: 'Customer' },
-                        { key: 'teller', label: 'Cashier' }
-                    ],
-                    rows, exportFilename: `okwesiwa-${active}.xlsx`, printTitle: 'Items sold'
+                    columns: itemCols,
+                    rows, exportFilename: `okwesiwa-${active}.xlsx`, printTitle: active === 'items_today' ? 'Items Sold Today' : 'Items sold'
                 });
             } else if (active === 'by_brand') {
                 OkwUI.dataTable(host, {

@@ -92,7 +92,13 @@
         { label: 'Add Promotions & Discount', url: '/promotions', roles: ['ceo', 'admin', 'manager', 'store_manager'], group: 'Sell', icon: 'tag' },
         { label: 'Import Sales', url: '/sell?tab=import', roles: ['ceo', 'admin', 'manager', 'store_manager'], group: 'Sell', icon: 'upload' },
 
-        // Stock Transfers (immediately under Sell)
+        // Cash Register (Till — immediately under Sell)
+        { label: 'Open Shift', url: '/open-shift', roles: ['admin', 'manager', 'store_manager', 'cashier', 'teller'], group: 'Till', icon: 'clock' },
+        { label: 'Close Shift', url: '/close-shift', roles: ['admin', 'manager', 'store_manager', 'cashier', 'teller'], group: 'Till', icon: 'logOut' },
+        { label: 'Daily Close', url: '/daily-close', roles: ['admin', 'manager', 'store_manager'], group: 'Till', icon: 'fileCheck' },
+        { label: 'Transactions', url: '/transactions', roles: ['admin', 'manager', 'store_manager', 'cashier', 'teller'], group: 'Till', icon: 'receipt' },
+
+        // Stock Transfers (immediately under Till)
         { label: 'List Stock Transfers', url: '/stock-transfers?tab=list', roles: ['ceo', 'admin', 'manager', 'store_manager'], group: 'Stock Transfers', icon: 'truck' },
         { label: 'Add Stock Transfer', url: '/stock-transfers?tab=add', roles: ['ceo', 'admin', 'manager', 'store_manager'], group: 'Stock Transfers', icon: 'truck' },
 
@@ -116,12 +122,6 @@
         { label: 'Proforma Invoices', url: '/company-portal?tab=proforma', roles: ['super_admin', 'ceo', 'admin', 'company', 'business_client'], group: 'Company', icon: 'receipt' },
         { label: 'Add Proforma Invoice', url: '/company-portal?tab=add-proforma', roles: ['super_admin', 'ceo', 'admin', 'company', 'business_client'], group: 'Company', icon: 'fileCheck' },
         { label: 'Proforma Transactions', url: '/company-portal?tab=transactions', roles: ['super_admin', 'ceo', 'admin', 'company', 'business_client'], group: 'Company', icon: 'activity' },
-
-        // Cash Register (Till)
-        { label: 'Open Shift', url: '/open-shift', roles: ['admin', 'manager', 'store_manager', 'cashier', 'teller'], group: 'Till', icon: 'clock' },
-        { label: 'Close Shift', url: '/close-shift', roles: ['admin', 'manager', 'store_manager', 'cashier', 'teller'], group: 'Till', icon: 'logOut' },
-        { label: 'Daily Close', url: '/daily-close', roles: ['admin', 'manager', 'store_manager'], group: 'Till', icon: 'fileCheck' },
-        { label: 'Transactions', url: '/transactions', roles: ['admin', 'manager', 'store_manager', 'cashier', 'teller'], group: 'Till', icon: 'receipt' },
 
         // Inventory (Receiving & Movement; Purchases & Sell Returns moved to their own groups)
         { label: 'Goods Receiving', url: '/inventory?tab=receiving', roles: ['admin', 'manager', 'store_manager'], group: 'Inventory', subgroup: 'Purchasing', icon: 'clipboardCheck' },

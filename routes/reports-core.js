@@ -44,7 +44,7 @@ router.get('/api/reports/core', authenticateToken, async (req, res) => {
                        LEFT JOIN users u ON t.user_id = u.id
                        WHERE COALESCE(t.tenant_id, 1) = $3 AND t.created_at >= $1 AND t.created_at <= $2 AND COALESCE(t.is_return, false) = false
                        ORDER BY t.created_at DESC`, [fromTs, toTs, tenantId]),
-            safeQuery(`SELECT total_amount FROM transactions
+            safeQuery(`SELECT total_amount, items, store_location FROM transactions
                        WHERE COALESCE(tenant_id, 1) = $3 AND created_at >= $1 AND created_at <= $2 AND COALESCE(is_return, false) = false`, [prevFrom, prevTo, tenantId]),
             safeQuery(`SELECT id, name, phone, COALESCE(customer_type,'Walk-in') AS customer_type,
                               COALESCE(site_location,'') AS site_location,
@@ -54,6 +54,24 @@ router.get('/api/reports/core', authenticateToken, async (req, res) => {
         ]);
 
         const prodMap = new Map(products.map(p => [p.barcode, p]));
+        const prevQtyByBarcode = new Map();
+        const prevQtyByName = new Map();
+        for (const ptx of prevTxns) {
+            if (branch && String(ptx.store_location || '').toLowerCase() !== branch.toLowerCase()) continue;
+            const pItems = Array.isArray(ptx.items) ? ptx.items : (typeof ptx.items === 'string' ? (() => { try { return JSON.parse(ptx.items || '[]'); } catch (_) { return []; } })() : []);
+            for (const pit of pItems) {
+                const pq = Number(pit.qty || 0);
+                if (!pq) continue;
+                if (pit.barcode) {
+                    const bk = String(pit.barcode).trim();
+                    prevQtyByBarcode.set(bk, (prevQtyByBarcode.get(bk) || 0) + pq);
+                }
+                const pName = String(pit.name || (prodMap.get(pit.barcode) || {}).name || '').trim().toLowerCase();
+                if (pName) {
+                    prevQtyByName.set(pName, (prevQtyByName.get(pName) || 0) + pq);
+                }
+            }
+        }
         const itemsSoldRows = [];
         const brandAgg = new Map();
         const custAgg = new Map();
@@ -95,6 +113,12 @@ router.get('/api/reports/core', authenticateToken, async (req, res) => {
                 currentRevenue += rev;
                 currentProfit += profit;
 
+                const bcKey = String(it.barcode || '').trim();
+                const nameKey = String(name || '').trim().toLowerCase();
+                const yesterdayQty = bcKey && prevQtyByBarcode.has(bcKey)
+                    ? prevQtyByBarcode.get(bcKey)
+                    : (prevQtyByName.get(nameKey) || 0);
+
                 itemsSoldRows.push({
                     receipt_number: tx.receipt_number,
                     day,
@@ -108,6 +132,7 @@ router.get('/api/reports/core', authenticateToken, async (req, res) => {
                     item: name,
                     unit: it.unit_name || prod.unit || 'Unit',
                     qty,
+                    yesterday_qty: Number(yesterdayQty.toFixed(3)),
                     revenue: Number(rev.toFixed(2)),
                     cost: Number(cost.toFixed(2)),
                     profit: Number(profit.toFixed(2))
