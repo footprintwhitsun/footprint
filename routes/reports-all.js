@@ -815,6 +815,171 @@ router.get('/api/reports/profit-loss', authenticateToken, async (req, res) => {
     }
 });
 
+// Detailed Tax Report (4 tabs: Input Tax Purchase, Output Tax Sales, Expense Tax, Output Tax Project/Proforma Invoice)
+router.get('/api/reports/tax-detailed', authenticateToken, async (req, res) => {
+    if (!MANAGER_ROLES.includes((req.user.role || '').toLowerCase())) {
+        return res.status(403).json({ message: 'Manager or CEO access required' });
+    }
+    try {
+        const tenantId = req.user.tenant_id || 1;
+        const today = new Date().toISOString().slice(0, 10);
+        const from = (req.query.from && /^\d{4}-\d{2}-\d{2}$/.test(req.query.from)) ? req.query.from : (today.slice(0, 8) + '01');
+        const to = (req.query.to && /^\d{4}-\d{2}-\d{2}$/.test(req.query.to)) ? req.query.to : today;
+        const branch = req.query.branch && req.query.branch !== 'All Branches' ? String(req.query.branch).trim() : '';
+        const fromTs = `${from} 00:00:00`;
+        const toTs = `${to} 23:59:59.999`;
+
+        const extractTax = (tb) => {
+            if (!tb) return 0;
+            try {
+                const obj = typeof tb === 'string' ? JSON.parse(tb) : tb;
+                if (typeof obj === 'number') return obj;
+                if (obj && typeof obj === 'object') {
+                    if (obj.total != null) return Number(obj.total) || 0;
+                    if (obj.totalTax != null) return Number(obj.totalTax) || 0;
+                    return Object.values(obj).reduce((s, v) => s + (Number(v) || 0), 0);
+                }
+            } catch (_) {}
+            return 0;
+        };
+
+        const [poRows, saleRows, expRows, projRows] = await Promise.all([
+            safeQuery(`
+                SELECT po.id, COALESCE(po.purchase_date, po.created_at) AS date,
+                       COALESCE(NULLIF(po.reference_no, ''), 'PO-' || po.id) AS reference_no,
+                       COALESCE(s.name, 'Supplier') AS supplier,
+                       '' AS tax_number,
+                       COALESCE(po.total_amount, 0) AS total_amount,
+                       COALESCE(NULLIF(po.payment_method, ''), '—') AS payment_method,
+                       COALESCE(po.discount_amount, 0) AS discount,
+                       COALESCE(po.tax_amount, 0) AS vat,
+                       COALESCE(b.name, '') AS branch_name
+                FROM purchase_orders po
+                LEFT JOIN suppliers s ON s.id = po.supplier_id
+                LEFT JOIN branches b ON b.id = po.branch_id
+                WHERE COALESCE(po.tenant_id, 1) = $1
+                  AND COALESCE(po.purchase_date, po.created_at) >= $2
+                  AND COALESCE(po.purchase_date, po.created_at) <= $3
+                  AND LOWER(COALESCE(po.status, '')) NOT IN ('cancelled', 'returned', 'return')
+                ORDER BY COALESCE(po.purchase_date, po.created_at) DESC
+            `, [tenantId, fromTs, toTs]),
+            safeQuery(`
+                SELECT t.id, t.created_at AS date,
+                       COALESCE(NULLIF(t.receipt_number, ''), '#' || t.id) AS invoice_no,
+                       COALESCE(NULLIF(t.customer_name, ''), 'Walk-in Customer') AS customer,
+                       '' AS tax_number,
+                       COALESCE(t.total_amount, 0) AS total_amount,
+                       COALESCE(NULLIF(t.payment_method, ''), 'Cash') AS payment_method,
+                       COALESCE(t.discount_amount, 0) AS discount,
+                       t.tax_breakdown,
+                       COALESCE(t.store_location, '') AS branch_name
+                FROM transactions t
+                WHERE COALESCE(t.tenant_id, 1) = $1
+                  AND t.created_at >= $2 AND t.created_at <= $3
+                  AND LOWER(COALESCE(t.status, '')) = 'completed'
+                  AND COALESCE(t.is_return, false) = false
+                ORDER BY t.created_at DESC
+            `, [tenantId, fromTs, toTs]),
+            safeQuery(`
+                SELECT e.id, COALESCE(e.expense_date::timestamptz, e.created_at) AS date,
+                       COALESCE(NULLIF(e.reference_no, ''), 'EXP-' || e.id) AS reference_no,
+                       '' AS tax_number,
+                       COALESCE(e.amount, 0) AS total_amount,
+                       COALESCE(NULLIF(e.payment_method, ''), '—') AS payment_method,
+                       COALESCE(e.tax_amount, 0) AS vat,
+                       COALESCE(e.store_location, '') AS branch_name
+                FROM expenses e
+                WHERE COALESCE(e.tenant_id, 1) = $1
+                  AND COALESCE(e.expense_date::timestamptz, e.created_at) >= $2
+                  AND COALESCE(e.expense_date::timestamptz, e.created_at) <= $3
+                ORDER BY COALESCE(e.expense_date::timestamptz, e.created_at) DESC
+            `, [tenantId, fromTs, toTs]),
+            safeQuery(`
+                SELECT pi.id, COALESCE(pi.issue_date, pi.created_at) AS date,
+                       COALESCE(NULLIF(pi.invoice_number, ''), 'PRO-' || pi.id) AS invoice_no,
+                       COALESCE(NULLIF(pi.client_name, ''), 'Client') AS customer,
+                       COALESCE(pi.company_snapshot->>'tin_number', '') AS tax_number,
+                       COALESCE(pi.total_amount, 0) AS total_amount,
+                       COALESCE(pi.discount_amount, 0) AS discount,
+                       COALESCE(pi.tax_amount, 0) AS vat
+                FROM proforma_invoices pi
+                WHERE COALESCE(pi.tenant_id, 1) = $1
+                  AND COALESCE(pi.issue_date, pi.created_at) >= $2
+                  AND COALESCE(pi.issue_date, pi.created_at) <= $3
+                ORDER BY COALESCE(pi.issue_date, pi.created_at) DESC
+            `, [tenantId, fromTs, toTs])
+        ]);
+
+        const matchBranch = (r) => !branch || !r.branch_name || r.branch_name.toLowerCase() === branch.toLowerCase();
+
+        const inputTax = poRows.filter(matchBranch).map(r => ({
+            date: r.date,
+            reference_no: r.reference_no,
+            supplier: r.supplier,
+            tax_number: r.tax_number || '',
+            total_amount: Number(r.total_amount || 0),
+            payment_method: r.payment_method || '—',
+            discount: Number(r.discount || 0),
+            vat: Number(r.vat || 0)
+        }));
+
+        const outputTax = saleRows.filter(matchBranch).map(r => ({
+            date: r.date,
+            invoice_no: r.invoice_no,
+            customer: r.customer,
+            tax_number: r.tax_number || '',
+            total_amount: Number(r.total_amount || 0),
+            payment_method: r.payment_method || 'Cash',
+            discount: Number(r.discount || 0),
+            vat: Number(extractTax(r.tax_breakdown).toFixed(2))
+        }));
+
+        const expenseTax = expRows.filter(matchBranch).map(r => ({
+            date: r.date,
+            reference_no: r.reference_no,
+            tax_number: r.tax_number || '',
+            total_amount: Number(r.total_amount || 0),
+            payment_method: r.payment_method || '—',
+            vat: Number(r.vat || 0)
+        }));
+
+        const projectTax = projRows.map(r => ({
+            date: r.date,
+            invoice_no: r.invoice_no,
+            customer: r.customer,
+            tax_number: r.tax_number || '',
+            total_amount: Number(r.total_amount || 0),
+            discount: Number(r.discount || 0),
+            vat: Number(r.vat || 0)
+        }));
+
+        const sumVat = (arr) => Number(arr.reduce((s, r) => s + Number(r.vat || 0), 0).toFixed(2));
+        const inputVat = sumVat(inputTax);
+        const outputVat = sumVat(outputTax);
+        const expenseVat = sumVat(expenseTax);
+        const projectVat = sumVat(projectTax);
+
+        res.json({
+            warnings: warnings(),
+            period: { from, to, branch: branch || 'All Branches' },
+            summary: {
+                input_tax: inputVat,
+                output_tax: outputVat,
+                expense_tax: expenseVat,
+                project_tax: projectVat,
+                overall_tax: Number(((outputVat + projectVat) - (inputVat + expenseVat)).toFixed(2))
+            },
+            inputTax,
+            outputTax,
+            expenseTax,
+            projectTax
+        });
+    } catch (err) {
+        console.error('GET /api/reports/tax-detailed error:', err);
+        res.status(500).json({ message: 'Failed to generate Tax Report' });
+    }
+});
+
 router.get('/api/notifications/feed', authenticateToken, async (req, res) => {
     const normRole = (req.user.role || '').toLowerCase().replace(/[\s-]+/g, '_');
     if (!MANAGER_ROLES.includes(normRole)) {

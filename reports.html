@@ -855,6 +855,223 @@
                         });
                         return;
                     }
+                    if (reportType === "tax") {
+                        const qs = new URLSearchParams();
+                        if (dateRange.from) qs.set("from", dateRange.from);
+                        if (dateRange.to) qs.set("to", dateRange.to);
+                        if (selectedBranch && selectedBranch !== "All Branches") qs.set("branch", selectedBranch);
+                        const res = await fetch(`/api/reports/tax-detailed?${qs.toString()}`, { headers, credentials: "include" });
+                        const d = res.ok ? await res.json() : {};
+                        OkwUI.warnIfPartial(d);
+                        const s = d.summary || {};
+                        const cedi = (n) => "¢ " + Number(n || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+                        const fmtDt = (v) => v ? new Date(v).toLocaleDateString() : "—";
+
+                        if (ctx.kpis) {
+                            ctx.kpis.innerHTML = `<div class="okw-kpi-row">${[
+                                OkwUI.kpiCard({ label: "Input Tax (Purchase)", value: cedi(s.input_tax), tone: "info" }),
+                                OkwUI.kpiCard({ label: "Output Tax (Sales)", value: cedi(s.output_tax), tone: "primary" }),
+                                OkwUI.kpiCard({ label: "Expense Tax", value: cedi(s.expense_tax), tone: "warning" }),
+                                OkwUI.kpiCard({ label: "Output Tax (Project Invoice)", value: cedi(s.project_tax), tone: "info" }),
+                                OkwUI.kpiCard({ label: "Overall (Output - Input - Expense)", value: cedi(s.overall_tax), tone: Number(s.overall_tax || 0) >= 0 ? "success" : "danger" })
+                            ].join("")}</div>`;
+                            ctx.kpis.style.display = "";
+                            if (ctx.syncBarVisibility) ctx.syncBarVisibility();
+                        }
+
+                        const TAX_TABS = [
+                            {
+                                key: "inputTax",
+                                label: "Input Tax (Purchase)",
+                                cols: [
+                                    { key: "date", label: "Date", fmt: fmtDt },
+                                    { key: "reference_no", label: "Reference No" },
+                                    { key: "supplier", label: "Supplier" },
+                                    { key: "tax_number", label: "Tax number" },
+                                    { key: "total_amount", label: "Total amount", num: true, sum: true },
+                                    { key: "payment_method", label: "Payment Method" },
+                                    { key: "discount", label: "Discount", num: true },
+                                    { key: "vat", label: "VAT", num: true, sum: true }
+                                ]
+                            },
+                            {
+                                key: "outputTax",
+                                label: "Output Tax (Sales)",
+                                cols: [
+                                    { key: "date", label: "Date", fmt: fmtDt },
+                                    { key: "invoice_no", label: "Invoice No." },
+                                    { key: "customer", label: "Customer" },
+                                    { key: "tax_number", label: "Tax number" },
+                                    { key: "total_amount", label: "Total amount", num: true, sum: true },
+                                    { key: "payment_method", label: "Payment Method" },
+                                    { key: "discount", label: "Discount", num: true },
+                                    { key: "vat", label: "VAT", num: true, sum: true }
+                                ]
+                            },
+                            {
+                                key: "expenseTax",
+                                label: "Expense Tax",
+                                cols: [
+                                    { key: "date", label: "Date", fmt: fmtDt },
+                                    { key: "reference_no", label: "Reference No" },
+                                    { key: "tax_number", label: "Tax number" },
+                                    { key: "total_amount", label: "Total amount", num: true, sum: true },
+                                    { key: "payment_method", label: "Payment Method" },
+                                    { key: "vat", label: "VAT", num: true, sum: true }
+                                ]
+                            },
+                            {
+                                key: "projectTax",
+                                label: "Output Tax (Project Invoice)",
+                                cols: [
+                                    { key: "date", label: "Date", fmt: fmtDt },
+                                    { key: "invoice_no", label: "Invoice No." },
+                                    { key: "customer", label: "Customer" },
+                                    { key: "tax_number", label: "Tax number" },
+                                    { key: "total_amount", label: "Total amount", num: true, sum: true },
+                                    { key: "discount", label: "Discount", num: true },
+                                    { key: "vat", label: "VAT", num: true, sum: true }
+                                ]
+                            }
+                        ];
+
+                        host.innerHTML = `
+                            <div class="okw-card" style="padding:18px;">
+                                <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px;padding-bottom:10px;border-bottom:1px solid var(--color-border,#e2e8f0);">
+                                    <div id="tax-tabs" style="display:flex;flex-wrap:wrap;gap:6px;">
+                                        ${TAX_TABS.map((t, i) => `<button type="button" class="okw-btn ${i === 0 ? 'okw-btn-primary' : 'okw-btn-outline'} tax-tab-btn" data-tax-tab="${t.key}" style="height:32px;padding:0 12px;font-size:12.5px;">${esc(t.label)} (${(d[t.key] || []).length})</button>`).join("")}
+                                    </div>
+                                    <button type="button" id="tax-print-btn" class="okw-btn okw-btn-primary" style="height:32px;padding:0 14px;font-size:12.5px;">Print Tax Report</button>
+                                </div>
+                                <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px;">
+                                    <div style="display:flex;align-items:center;gap:6px;font-size:13px;color:var(--color-text-muted,#64748b);">
+                                        <span>Show</span>
+                                        <select id="tax-page-size" class="okw-select" style="width:auto;min-width:78px;">
+                                            <option value="25" selected>25</option>
+                                            <option value="50">50</option>
+                                            <option value="100">100</option>
+                                            <option value="200">200</option>
+                                            <option value="500">500</option>
+                                            <option value="1000">1,000</option>
+                                            <option value="all">All</option>
+                                        </select>
+                                        <span>entries</span>
+                                    </div>
+                                    <input type="search" id="tax-search" class="okw-input" placeholder="Search..." style="min-width:200px;">
+                                </div>
+                                <div id="tax-table-host"></div>
+                            </div>`;
+
+                        let activeTaxTab = "inputTax";
+                        let taxPageSize = 25;
+                        let taxPage = 1;
+                        let taxSearch = "";
+
+                        const renderTaxTab = () => {
+                            const tabDef = TAX_TABS.find(t => t.key === activeTaxTab) || TAX_TABS[0];
+                            const raw = Array.isArray(d[activeTaxTab]) ? d[activeTaxTab] : [];
+                            const filtered = taxSearch
+                                ? raw.filter(r => Object.values(r).join(" ").toLowerCase().includes(taxSearch))
+                                : raw;
+                            const totalCount = filtered.length;
+                            const effSize = taxPageSize === "all" ? Math.max(1, totalCount) : Number(taxPageSize || 25);
+                            const totalPages = Math.max(1, Math.ceil(totalCount / effSize));
+                            if (taxPage > totalPages) taxPage = totalPages;
+                            const start = totalCount === 0 ? 0 : (taxPage - 1) * effSize;
+                            const pageRows = totalCount === 0 ? [] : filtered.slice(start, start + effSize);
+                            const showFrom = totalCount === 0 ? 0 : start + 1;
+                            const showTo = totalCount === 0 ? 0 : Math.min(start + pageRows.length, totalCount);
+
+                            const sumTotalAmt = filtered.reduce((a, r) => a + Number(r.total_amount || 0), 0);
+                            const sumVatAmt = filtered.reduce((a, r) => a + Number(r.vat || 0), 0);
+
+                            const tHost = host.querySelector("#tax-table-host");
+                            tHost.innerHTML = `
+                                <div style="overflow-x:auto;border:1px solid var(--color-border,#e2e8f0);border-radius:8px;">
+                                    <table class="okw-table" style="width:100%;border-collapse:collapse;">
+                                        <thead>
+                                            <tr>${tabDef.cols.map(c => `<th style="text-align:${c.num ? 'right' : 'left'};">${esc(c.label)}</th>`).join("")}</tr>
+                                        </thead>
+                                        <tbody>
+                                            ${pageRows.length === 0
+                                                ? `<tr><td colspan="${tabDef.cols.length}" style="text-align:center;padding:24px;color:var(--color-text-muted,#64748b);">No data available in table</td></tr>`
+                                                : pageRows.map(r => `<tr>${tabDef.cols.map(c => {
+                                                    const val = c.fmt ? c.fmt(r[c.key]) : (c.num ? cedi(r[c.key]) : (r[c.key] || "—"));
+                                                    return `<td style="text-align:${c.num ? 'right' : 'left'};${c.num ? 'font-variant-numeric:tabular-nums;' : ''}">${esc(val)}</td>`;
+                                                }).join("")}</tr>`).join("")}
+                                        </tbody>
+                                        <tfoot>
+                                            <tr style="background:var(--color-bg-subtle,#f1f5f9);font-weight:700;">
+                                                ${tabDef.cols.map((c, idx) => {
+                                                    if (idx === 0) return `<td>Total:</td>`;
+                                                    if (c.key === "total_amount") return `<td style="text-align:right;font-variant-numeric:tabular-nums;">${esc(cedi(sumTotalAmt))}</td>`;
+                                                    if (c.key === "vat") return `<td style="text-align:right;font-variant-numeric:tabular-nums;">${esc(cedi(sumVatAmt))}</td>`;
+                                                    return `<td></td>`;
+                                                }).join("")}
+                                            </tr>
+                                        </tfoot>
+                                    </table>
+                                </div>
+                                <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-top:10px;font-size:13px;color:var(--color-text-muted,#64748b);">
+                                    <div>Showing ${showFrom} to ${showTo} of ${totalCount} entries</div>
+                                    <div style="display:inline-flex;gap:6px;">
+                                        <button type="button" class="okw-btn okw-btn-outline" id="tax-prev"${taxPage <= 1 ? ' disabled' : ''} style="height:30px;padding:0 12px;font-size:12px;">Previous</button>
+                                        <button type="button" class="okw-btn okw-btn-outline" id="tax-next"${taxPage >= totalPages || totalCount === 0 ? ' disabled' : ''} style="height:30px;padding:0 12px;font-size:12px;">Next</button>
+                                    </div>
+                                </div>`;
+
+                            tHost.querySelector("#tax-prev").addEventListener("click", () => { if (taxPage > 1) { taxPage--; renderTaxTab(); } });
+                            tHost.querySelector("#tax-next").addEventListener("click", () => { if (taxPage < totalPages) { taxPage++; renderTaxTab(); } });
+                        };
+
+                        host.querySelectorAll(".tax-tab-btn").forEach(btn => {
+                            btn.addEventListener("click", () => {
+                                activeTaxTab = btn.getAttribute("data-tax-tab");
+                                taxPage = 1;
+                                host.querySelectorAll(".tax-tab-btn").forEach(b => {
+                                    b.className = b === btn ? "okw-btn okw-btn-primary tax-tab-btn" : "okw-btn okw-btn-outline tax-tab-btn";
+                                });
+                                renderTaxTab();
+                            });
+                        });
+                        host.querySelector("#tax-page-size").addEventListener("change", (e) => {
+                            taxPageSize = e.target.value === "all" ? "all" : Number(e.target.value);
+                            taxPage = 1;
+                            renderTaxTab();
+                        });
+                        host.querySelector("#tax-search").addEventListener("input", (e) => {
+                            taxSearch = e.target.value.trim().toLowerCase();
+                            taxPage = 1;
+                            renderTaxTab();
+                        });
+                        host.querySelector("#tax-print-btn").addEventListener("click", () => {
+                            OkwUI.printSections({
+                                title: "Tax Report",
+                                meta: `Period: ${dateRange.from} to ${dateRange.to} • Branch: ${selectedBranch || "All Branches"}`,
+                                orientation: "landscape",
+                                kpis: [
+                                    { label: "Input Tax (Purchase)", value: cedi(s.input_tax) },
+                                    { label: "Output Tax (Sales)", value: cedi(s.output_tax) },
+                                    { label: "Expense Tax", value: cedi(s.expense_tax) },
+                                    { label: "Project Invoice Tax", value: cedi(s.project_tax) },
+                                    { label: "Overall Net Tax", value: cedi(s.overall_tax) }
+                                ],
+                                sections: TAX_TABS.map(t => ({
+                                    title: t.label,
+                                    columns: t.cols.map(c => ({
+                                        key: c.key,
+                                        label: c.label,
+                                        numeric: Boolean(c.num),
+                                        exportValue: r => c.fmt ? c.fmt(r[c.key]) : (c.num ? cedi(r[c.key]) : (r[c.key] || "—"))
+                                    })),
+                                    rows: (d[t.key] || []).slice(0, 150)
+                                }))
+                            });
+                        });
+
+                        renderTaxTab();
+                        return;
+                    }
                     if (reportType === "branches") {
                         const qs = new URLSearchParams();
                         if (dateRange.from) qs.set("from", dateRange.from);
