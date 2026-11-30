@@ -192,9 +192,13 @@
         modalBackdrop.onclick = (e) => {
             if (e.target === modalBackdrop) closeModal();
         };
-        const closeBtn = modalBackdrop.querySelector('[data-close-modal]');
-        if (closeBtn) closeBtn.addEventListener('click', closeModal);
+        modalBackdrop.querySelectorAll('[data-close-modal]').forEach((btn) => {
+            btn.addEventListener('click', closeModal);
+        });
     }
+    document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && modalBackdrop.classList.contains('open')) closeModal();
+    });
     function closeModal() {
         modalBackdrop.classList.remove('open');
         modalBackdrop.innerHTML = '';
