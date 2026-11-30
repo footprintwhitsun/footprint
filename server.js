@@ -10844,14 +10844,15 @@ app.get('/api/taxes/active', authenticateToken, async (req, res) => {
         const branchId = req.user.store_id || (await mainBranchId(pool, req.user.tenant_id || 1));
         const userType = req.user.type || 'staff';
 
-        // 1. Fetch Additional Taxes
+        // 1. Fetch Additional Taxes (POS only gets 'pos' or 'both'; company portal gets 'company' or 'both')
         const tenantId = req.user.tenant_id || 1;
-        let query = "SELECT id, name, rate FROM tax_rules WHERE status = 'Active' AND branch_id = $1 AND COALESCE(tenant_id, 1) = $2 AND deleted_at IS NULL ORDER BY name ASC";
+        const allowedScopes = userType === 'company' ? "('company', 'both')" : "('pos', 'both')";
+        let query = `SELECT id, name, rate, COALESCE(tax_scope, 'both') AS tax_scope FROM tax_rules WHERE status = 'Active' AND branch_id = $1 AND COALESCE(tenant_id, 1) = $2 AND deleted_at IS NULL AND COALESCE(tax_scope, 'both') IN ${allowedScopes} ORDER BY name ASC`;
         let params = [branchId, tenantId];
 
         // Refined Isolation: Global taxes (Branch 1) flow to ALL physical branches of the same company but NOT to Company Portals
         if (userType !== 'company') {
-            query = "SELECT id, name, rate FROM tax_rules WHERE status = 'Active' AND (branch_id = $1 OR branch_id = 1) AND COALESCE(tenant_id, 1) = $2 AND deleted_at IS NULL ORDER BY name ASC";
+            query = `SELECT id, name, rate, COALESCE(tax_scope, 'both') AS tax_scope FROM tax_rules WHERE status = 'Active' AND (branch_id = $1 OR branch_id = 1) AND COALESCE(tenant_id, 1) = $2 AND deleted_at IS NULL AND COALESCE(tax_scope, 'both') IN ${allowedScopes} ORDER BY name ASC`;
         }
 
         const rulesRes = await pool.query(query, params);
@@ -10912,7 +10913,10 @@ app.post('/api/taxes', authenticateToken, async (req, res) => {
         return res.status(403).json({ message: 'Unauthorized' });
     }
 
-    const { name, rate } = req.body;
+    const { name, rate, tax_scope = 'both' } = req.body;
+    const scope = ['pos', 'company', 'both'].includes(String(tax_scope || '').toLowerCase())
+        ? String(tax_scope).toLowerCase()
+        : 'both';
     try {
         const branchId = req.user.store_id || (await mainBranchId(pool, req.user.tenant_id || 1));
         const tenantId = req.user.tenant_id || 1;
@@ -10923,14 +10927,17 @@ app.post('/api/taxes', authenticateToken, async (req, res) => {
         );
         if (deletedRes.rows.length > 0) {
             await pool.query(
-                'UPDATE tax_rules SET rate = $1, deleted_at = NULL, status = $2 WHERE id = $3',
-                [rate, 'Active', deletedRes.rows[0].id]
+                'UPDATE tax_rules SET rate = $1, deleted_at = NULL, status = $2, tax_scope = $3 WHERE id = $4',
+                [rate, 'Active', scope, deletedRes.rows[0].id]
             );
-            await logActivity(req, 'RESTORE_TAX_RULE', { name, rate, branchId });
+            await logActivity(req, 'RESTORE_TAX_RULE', { name, rate, tax_scope: scope, branchId });
             return res.json({ success: true, restored: true });
         }
-        await pool.query('INSERT INTO tax_rules (name, rate, branch_id, tenant_id) VALUES ($1, $2, $3, $4)', [name, rate, branchId, tenantId]);
-        await logActivity(req, 'CREATE_TAX_RULE', { name, rate, branchId });
+        const insTax = await pool.query('INSERT INTO tax_rules (name, rate, branch_id, tenant_id) VALUES ($1, $2, $3, $4) RETURNING id', [name, rate, branchId, tenantId]);
+        if (insTax.rows[0] && scope !== 'both') {
+            await pool.query('UPDATE tax_rules SET tax_scope = $1 WHERE id = $2', [scope, insTax.rows[0].id]);
+        }
+        await logActivity(req, 'CREATE_TAX_RULE', { name, rate, tax_scope: scope, branchId });
         res.json({ success: true });
     } catch (err) {
         if (err.code === '23505') return res.status(409).json({ message: `Tax rule "${name}" already exists.` });
