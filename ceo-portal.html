@@ -2981,6 +2981,7 @@
             // Remap legacy/removed tabs directly to their target section and hide all tile hubs
             if (tabId === 'ops-performance') { window.location.href = '/dashboard'; return; }
             if (tabId === 'ops-bottlenecks') { window.location.href = '/stock-report'; return; }
+            if (tabId === 'branches') { window.location.href = '/reports?tab=detailed&report=branches'; return; }
             if (tabId === 'operations-hub' || tabId === 'approvals') tabId = 'approvals-pending';
             if (tabId === 'admin-hub' || tabId === 'settings') tabId = 'overview';
             ['tab-operations-hub', 'tab-admin-hub', 'tab-approvals'].forEach(id => {

@@ -106,8 +106,6 @@
         { label: 'Add Expense', url: '/expenses?tab=add', roles: ['ceo', 'admin', 'manager', 'store_manager'], group: 'Expenses', icon: 'receipt' },
         { label: 'Expense Categories', url: '/expenses?tab=categories', roles: ['ceo', 'admin', 'manager', 'store_manager'], group: 'Expenses', icon: 'folder' },
 
-        { label: 'Branches', url: '/ceo-portal?tab=branches', roles: ['super_admin', 'ceo', 'admin'], group: 'CEO', icon: 'mapPin' },
-
         { label: 'Proforma Invoices', url: '/company-portal?tab=proforma', roles: ['company', 'business_client'], group: 'Company', icon: 'receipt' },
         { label: 'Company Transactions', url: '/company-portal?tab=transactions', roles: ['company', 'business_client'], group: 'Company', icon: 'activity' },
         { label: 'Quick Sale', url: '/company-portal?tab=quick-sale', roles: ['company', 'business_client'], group: 'Company', icon: 'shoppingCart' },
@@ -140,6 +138,7 @@
 
         // Reports
         { label: 'Reports Overview', url: '/reports?tab=overview', roles: ['ceo', 'admin', 'manager', 'store_manager'], group: 'Reports', subgroup: 'Overview', icon: 'pieChart' },
+        { label: 'Branch Revenue & Audit', url: '/reports?tab=detailed&report=branches', roles: ['super_admin', 'ceo', 'admin', 'manager', 'store_manager'], group: 'Reports', subgroup: 'Financial & Tax', icon: 'mapPin' },
         { label: 'Profit / Loss Report', url: '/reports?tab=detailed&report=pnl', roles: ['ceo', 'admin', 'manager', 'store_manager'], group: 'Reports', subgroup: 'Financial & Tax', icon: 'trendingUp' },
         { label: 'Z Report', url: '/reports?tab=detailed&report=z_report', roles: ['ceo', 'admin', 'manager', 'store_manager'], group: 'Reports', subgroup: 'Financial & Tax', icon: 'receipt' },
         { label: 'Purchase & Sale', url: '/reports?tab=detailed&report=purchase_sale', roles: ['ceo', 'admin', 'manager', 'store_manager'], group: 'Reports', subgroup: 'Financial & Tax', icon: 'barChart' },

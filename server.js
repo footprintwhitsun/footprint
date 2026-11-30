@@ -7383,6 +7383,308 @@ app.get('/api/ceo/branches', authenticateToken, async (req, res) => {
     }
 });
 
+// Comprehensive Branch Revenue, Transaction & Audit Report
+app.get('/api/reports/branches-audit', authenticateToken, requireRole(MANAGER_ROLES), async (req, res) => {
+    const today = new Date().toISOString().slice(0, 10);
+    const from = (req.query.from && /^\d{4}-\d{2}-\d{2}$/.test(req.query.from)) ? req.query.from : (today.slice(0, 8) + '01');
+    const to = (req.query.to && /^\d{4}-\d{2}-\d{2}$/.test(req.query.to)) ? req.query.to : today;
+    const branchFilter = req.query.branch && req.query.branch !== 'All Branches' ? String(req.query.branch).trim() : '';
+    const tenantScope = userTenantScope(req);
+
+    try {
+        const bParams = [];
+        let bWhere = 'deleted_at IS NULL';
+        if (tenantScope !== null) {
+            bParams.push(tenantScope);
+            bWhere += ` AND COALESCE(tenant_id, 1) = $${bParams.length}`;
+        }
+        if (branchFilter) {
+            bParams.push(branchFilter);
+            bWhere += ` AND LOWER(name) = LOWER($${bParams.length})`;
+        }
+
+        const tParams = [`${from} 00:00:00`, `${to} 23:59:59.999`];
+        let tWhere = 't.created_at >= $1 AND t.created_at <= $2';
+        if (tenantScope !== null) {
+            tParams.push(tenantScope);
+            tWhere += ` AND COALESCE(t.tenant_id, 1) = $${tParams.length}`;
+        }
+        if (branchFilter) {
+            tParams.push(branchFilter);
+            tWhere += ` AND LOWER(COALESCE(NULLIF(t.store_location, ''), '${DEFAULT_BRANCH_NAME.replace(/'/g, "''")}')) = LOWER($${tParams.length})`;
+        }
+
+        const eParams = [`${from} 00:00:00`, `${to} 23:59:59.999`];
+        let eWhere = 'COALESCE(e.expense_date::timestamptz, e.created_at) >= $1 AND COALESCE(e.expense_date::timestamptz, e.created_at) <= $2';
+        if (tenantScope !== null) {
+            eParams.push(tenantScope);
+            eWhere += ` AND COALESCE(e.tenant_id, 1) = $${eParams.length}`;
+        }
+        if (branchFilter) {
+            eParams.push(branchFilter);
+            eWhere += ` AND LOWER(COALESCE(NULLIF(e.store_location, ''), '${DEFAULT_BRANCH_NAME.replace(/'/g, "''")}')) = LOWER($${eParams.length})`;
+        }
+
+        const aParams = [`${from} 00:00:00`, `${to} 23:59:59.999`];
+        let aWhere = 'a.created_at >= $1 AND a.created_at <= $2';
+        if (tenantScope !== null) {
+            aParams.push(tenantScope);
+            aWhere += ` AND COALESCE(a.tenant_id, 1) = $${aParams.length}`;
+        }
+
+        const [branchesRes, txnsRes, expRes, auditRes] = await Promise.all([
+            pool.query(`SELECT id, name, location, phone, manager, COALESCE(status, 'Active') AS status, is_main FROM branches WHERE ${bWhere} ORDER BY is_main DESC, name ASC`, bParams),
+            pool.query(`
+                SELECT t.id, t.receipt_number, t.created_at,
+                       COALESCE(NULLIF(t.store_location, ''), '') AS branch,
+                       COALESCE(u.name, u.username, 'Staff') AS cashier_name,
+                       COALESCE(t.customer_name, 'Walk-in Customer') AS customer_name,
+                       COALESCE(t.payment_method, 'Cash') AS payment_method,
+                       t.payment_splits,
+                       COALESCE(t.total_amount, 0) AS total_amount,
+                       COALESCE(t.paid_amount, 0) AS paid_amount,
+                       COALESCE(t.balance_due, 0) AS balance_due,
+                       COALESCE(t.discount_amount, 0) AS discount_amount,
+                       t.tax_breakdown,
+                       COALESCE(t.status, 'completed') AS status,
+                       COALESCE(t.is_return, FALSE) AS is_return
+                FROM transactions t
+                LEFT JOIN users u ON u.id = t.user_id
+                WHERE ${tWhere}
+                ORDER BY t.created_at DESC
+                LIMIT 2000
+            `, tParams),
+            pool.query(`
+                SELECT COALESCE(NULLIF(e.store_location, ''), '') AS branch,
+                       COUNT(*)::int AS expense_count,
+                       COALESCE(SUM(e.amount), 0) AS expense_total
+                FROM expenses e
+                WHERE ${eWhere}
+                GROUP BY COALESCE(NULLIF(e.store_location, ''), '')
+            `, eParams).catch(() => ({ rows: [] })),
+            pool.query(`
+                SELECT a.id, a.created_at, COALESCE(u.name, u.username, 'System') AS username,
+                       COALESCE(u.role, '') AS role, a.action, a.details, COALESCE(a.ip_address, '') AS ip_address
+                FROM activity_logs a
+                LEFT JOIN users u ON u.id = a.user_id
+                WHERE ${aWhere}
+                ORDER BY a.created_at DESC
+                LIMIT 200
+            `, aParams).catch(() => ({ rows: [] }))
+        ]);
+
+        const fallbackBranch = DEFAULT_BRANCH_NAME;
+        const branchMap = new Map();
+        const ensureBranch = (name, meta = {}) => {
+            const key = String(name || fallbackBranch).trim() || fallbackBranch;
+            const lower = key.toLowerCase();
+            if (!branchMap.has(lower)) {
+                branchMap.set(lower, {
+                    branch: key,
+                    location: meta.location || '',
+                    manager: meta.manager || '—',
+                    status: meta.status || 'Active',
+                    txn_count: 0,
+                    gross_revenue: 0,
+                    return_count: 0,
+                    return_amount: 0,
+                    void_count: 0,
+                    void_amount: 0,
+                    net_revenue: 0,
+                    discount_total: 0,
+                    tax_total: 0,
+                    paid_total: 0,
+                    balance_due: 0,
+                    cash_total: 0,
+                    momo_total: 0,
+                    card_total: 0,
+                    bank_total: 0,
+                    credit_total: 0,
+                    expense_count: 0,
+                    expense_total: 0,
+                    net_contribution: 0,
+                    avg_ticket: 0,
+                    share_pct: 0,
+                    cashiers: new Set()
+                });
+            }
+            return branchMap.get(lower);
+        };
+
+        for (const b of branchesRes.rows) {
+            ensureBranch(b.name, b);
+        }
+
+        const extractTax = (tb) => {
+            if (!tb) return 0;
+            try {
+                const obj = typeof tb === 'string' ? JSON.parse(tb) : tb;
+                if (typeof obj === 'number') return obj;
+                if (obj && typeof obj === 'object') {
+                    if (obj.total != null) return Number(obj.total) || 0;
+                    if (obj.totalTax != null) return Number(obj.totalTax) || 0;
+                    return Object.values(obj).reduce((s, v) => s + (Number(v) || 0), 0);
+                }
+            } catch (_) {}
+            return 0;
+        };
+
+        const addPaymentBucket = (row, method, amt) => {
+            const m = String(method || 'Cash').toLowerCase();
+            if (m.includes('momo') || m.includes('mobile')) row.momo_total += amt;
+            else if (m.includes('card') || m.includes('pos') || m.includes('visa')) row.card_total += amt;
+            else if (m.includes('bank') || m.includes('transfer') || m.includes('cheque')) row.bank_total += amt;
+            else if (m.includes('credit') || m.includes('invoice')) row.credit_total += amt;
+            else row.cash_total += amt;
+        };
+
+        const detailTransactions = [];
+        for (const t of txnsRes.rows) {
+            const entry = ensureBranch(t.branch);
+            const st = String(t.status || 'completed').toLowerCase();
+            const amt = Number(t.total_amount || 0);
+            const disc = Number(t.discount_amount || 0);
+            const tax = extractTax(t.tax_breakdown);
+            const paid = Number(t.paid_amount || 0);
+            const due = Number(t.balance_due || 0);
+
+            if (st === 'void' || st === 'voided' || st === 'cancelled' || st === 'deleted') {
+                entry.void_count += 1;
+                entry.void_amount += Math.abs(amt);
+            } else if (t.is_return || st === 'refunded' || st === 'returned') {
+                entry.return_count += 1;
+                entry.return_amount += Math.abs(amt);
+            } else if (st === 'completed' || st === 'paid' || st === 'partial') {
+                entry.txn_count += 1;
+                entry.gross_revenue += amt;
+                entry.discount_total += disc;
+                entry.tax_total += tax;
+                entry.paid_total += paid > 0 ? paid : Math.max(0, amt - due);
+                entry.balance_due += due;
+                if (t.cashier_name) entry.cashiers.add(t.cashier_name);
+
+                let usedSplits = false;
+                if (t.payment_splits) {
+                    try {
+                        const splits = typeof t.payment_splits === 'string' ? JSON.parse(t.payment_splits) : t.payment_splits;
+                        if (Array.isArray(splits) && splits.length) {
+                            for (const sp of splits) addPaymentBucket(entry, sp.method || sp.type, Number(sp.amount || 0));
+                            usedSplits = true;
+                        }
+                    } catch (_) {}
+                }
+                if (!usedSplits) addPaymentBucket(entry, t.payment_method, amt);
+            }
+
+            if (detailTransactions.length < 500) {
+                detailTransactions.push({
+                    id: t.id,
+                    receipt_number: t.receipt_number || `#${t.id}`,
+                    created_at: t.created_at,
+                    branch: t.branch,
+                    cashier_name: t.cashier_name,
+                    customer_name: t.customer_name,
+                    payment_method: t.payment_method,
+                    discount_amount: disc,
+                    tax_amount: Number(tax.toFixed(2)),
+                    total_amount: amt,
+                    paid_amount: paid > 0 ? paid : Math.max(0, amt - due),
+                    balance_due: due,
+                    status: t.is_return ? 'Return' : t.status
+                });
+            }
+        }
+
+        for (const e of expRes.rows) {
+            const entry = ensureBranch(e.branch);
+            entry.expense_count += Number(e.expense_count || 0);
+            entry.expense_total += Number(e.expense_total || 0);
+        }
+
+        const branches = Array.from(branchMap.values()).map(b => {
+            const netRev = b.gross_revenue - b.return_amount;
+            const netContrib = netRev - b.expense_total;
+            return {
+                branch: b.branch,
+                location: b.location,
+                manager: b.manager,
+                status: b.status,
+                txn_count: b.txn_count,
+                gross_revenue: Number(b.gross_revenue.toFixed(2)),
+                return_count: b.return_count,
+                return_amount: Number(b.return_amount.toFixed(2)),
+                void_count: b.void_count,
+                void_amount: Number(b.void_amount.toFixed(2)),
+                net_revenue: Number(netRev.toFixed(2)),
+                discount_total: Number(b.discount_total.toFixed(2)),
+                tax_total: Number(b.tax_total.toFixed(2)),
+                paid_total: Number(b.paid_total.toFixed(2)),
+                balance_due: Number(b.balance_due.toFixed(2)),
+                cash_total: Number(b.cash_total.toFixed(2)),
+                momo_total: Number(b.momo_total.toFixed(2)),
+                card_total: Number(b.card_total.toFixed(2)),
+                bank_total: Number(b.bank_total.toFixed(2)),
+                credit_total: Number(b.credit_total.toFixed(2)),
+                expense_count: b.expense_count,
+                expense_total: Number(b.expense_total.toFixed(2)),
+                net_contribution: Number(netContrib.toFixed(2)),
+                avg_ticket: b.txn_count > 0 ? Number((netRev / b.txn_count).toFixed(2)) : 0,
+                active_cashiers: b.cashiers.size,
+                share_pct: 0
+            };
+        }).sort((a, b) => b.net_revenue - a.net_revenue);
+
+        const totalNetRev = branches.reduce((s, b) => s + b.net_revenue, 0);
+        branches.forEach((b, idx) => {
+            b.rank = idx + 1;
+            b.share_pct = totalNetRev > 0 ? Number(((b.net_revenue / totalNetRev) * 100).toFixed(1)) : 0;
+        });
+
+        const totalTxns = branches.reduce((s, b) => s + b.txn_count, 0);
+        const totalGross = branches.reduce((s, b) => s + b.gross_revenue, 0);
+        const totalReturns = branches.reduce((s, b) => s + b.return_amount, 0);
+        const totalReturnCount = branches.reduce((s, b) => s + b.return_count, 0);
+        const totalVoids = branches.reduce((s, b) => s + b.void_count, 0);
+        const totalTax = branches.reduce((s, b) => s + b.tax_total, 0);
+        const totalDiscount = branches.reduce((s, b) => s + b.discount_total, 0);
+        const totalExpenses = branches.reduce((s, b) => s + b.expense_total, 0);
+        const totalDue = branches.reduce((s, b) => s + b.balance_due, 0);
+        const top = branches[0] || null;
+
+        await logActivity(req, 'GENERATE_BRANCH_AUDIT_REPORT', { from, to, branch: branchFilter || 'All Branches', branch_count: branches.length });
+
+        res.json({
+            summary: {
+                period_from: from,
+                period_to: to,
+                branch_filter: branchFilter || 'All Branches',
+                generated_at: new Date().toISOString(),
+                total_branches: branches.length,
+                total_txns: totalTxns,
+                gross_revenue: Number(totalGross.toFixed(2)),
+                return_count: totalReturnCount,
+                return_amount: Number(totalReturns.toFixed(2)),
+                void_count: totalVoids,
+                net_revenue: Number(totalNetRev.toFixed(2)),
+                total_tax: Number(totalTax.toFixed(2)),
+                total_discount: Number(totalDiscount.toFixed(2)),
+                total_expenses: Number(totalExpenses.toFixed(2)),
+                balance_due: Number(totalDue.toFixed(2)),
+                net_contribution: Number((totalNetRev - totalExpenses).toFixed(2)),
+                avg_ticket: totalTxns > 0 ? Number((totalNetRev / totalTxns).toFixed(2)) : 0,
+                top_branch: top ? top.branch : '—',
+                top_branch_revenue: top ? top.net_revenue : 0
+            },
+            branches,
+            transactions: detailTransactions,
+            audit_logs: auditRes.rows
+        });
+    } catch (err) {
+        console.error('GET /api/reports/branches-audit error:', err);
+        res.status(500).json({ message: 'Failed to generate branch audit report' });
+    }
+});
+
 // 3. Risk & Audit Radar
 app.get('/api/ceo/risks', authenticateToken, async (req, res) => {
     if (req.user.role !== 'super_admin' && req.user.role !== 'admin' && req.user.role !== 'ceo') return res.status(403).json({ message: 'Unauthorized' });
