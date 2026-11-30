@@ -214,10 +214,20 @@ router.get('/api/reports/all', authenticateToken, async (req, res) => {
             const tb = tx.tax_breakdown && typeof tx.tax_breakdown === 'object'
                 ? tx.tax_breakdown
                 : (typeof tx.tax_breakdown === 'string' && tx.tax_breakdown.trim() ? JSON.parse(tx.tax_breakdown) : null);
-            if (tb && Object.keys(tb).length) {
+            if (Array.isArray(tb) && tb.length) {
+                for (const item of tb) {
+                    if (item && typeof item === 'object') {
+                        const label = item.name || item.tax || 'Tax';
+                        const amt = Number(item.amount ?? item.value ?? 0) || 0;
+                        if (amt > 0) taxAgg.set(label, (taxAgg.get(label) || 0) + amt);
+                    } else if (Number(item) > 0) {
+                        taxAgg.set('Tax', (taxAgg.get('Tax') || 0) + Number(item));
+                    }
+                }
+            } else if (tb && typeof tb === 'object' && Object.keys(tb).length) {
                 for (const [k, v] of Object.entries(tb)) {
                     const prev = taxAgg.get(k) || 0;
-                    taxAgg.set(k, prev + Number(v || 0));
+                    taxAgg.set(k, prev + (Number(v) || 0));
                 }
             } else if (Number(tx.tax_amount || 0) > 0) {
                 taxAgg.set('Tax', (taxAgg.get('Tax') || 0) + Number(tx.tax_amount || 0));
@@ -631,6 +641,14 @@ router.get('/api/reports/profit-loss', authenticateToken, async (req, res) => {
             try {
                 const obj = typeof tb === 'string' ? JSON.parse(tb) : tb;
                 if (typeof obj === 'number') return obj;
+                if (Array.isArray(obj)) {
+                    return obj.reduce((s, item) => {
+                        if (item && typeof item === 'object') {
+                            return s + (Number(item.amount ?? item.value ?? item.tax ?? 0) || 0);
+                        }
+                        return s + (Number(item) || 0);
+                    }, 0);
+                }
                 if (obj && typeof obj === 'object') {
                     if (obj.total != null) return Number(obj.total) || 0;
                     if (obj.totalTax != null) return Number(obj.totalTax) || 0;
@@ -834,6 +852,14 @@ router.get('/api/reports/tax-detailed', authenticateToken, async (req, res) => {
             try {
                 const obj = typeof tb === 'string' ? JSON.parse(tb) : tb;
                 if (typeof obj === 'number') return obj;
+                if (Array.isArray(obj)) {
+                    return obj.reduce((s, item) => {
+                        if (item && typeof item === 'object') {
+                            return s + (Number(item.amount ?? item.value ?? item.tax ?? 0) || 0);
+                        }
+                        return s + (Number(item) || 0);
+                    }, 0);
+                }
                 if (obj && typeof obj === 'object') {
                     if (obj.total != null) return Number(obj.total) || 0;
                     if (obj.totalTax != null) return Number(obj.totalTax) || 0;

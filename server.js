@@ -7520,6 +7520,14 @@ app.get('/api/reports/branches-audit', authenticateToken, requireRole(MANAGER_RO
             try {
                 const obj = typeof tb === 'string' ? JSON.parse(tb) : tb;
                 if (typeof obj === 'number') return obj;
+                if (Array.isArray(obj)) {
+                    return obj.reduce((s, item) => {
+                        if (item && typeof item === 'object') {
+                            return s + (Number(item.amount ?? item.value ?? item.tax ?? 0) || 0);
+                        }
+                        return s + (Number(item) || 0);
+                    }, 0);
+                }
                 if (obj && typeof obj === 'object') {
                     if (obj.total != null) return Number(obj.total) || 0;
                     if (obj.totalTax != null) return Number(obj.totalTax) || 0;
