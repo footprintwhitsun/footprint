@@ -292,6 +292,7 @@
        ==================================================================== */
     const DETAILED_REPORT_LABELS = {
         pnl: 'Profit / Loss Report',
+        branches: 'Branch Report (Revenue & Audit)',
         z_report: 'Z Report',
         purchase_sale: 'Purchase & Sale',
         tax: 'Tax Report',
@@ -396,6 +397,202 @@
                 host.innerHTML = "<div style=\"padding:20px;color:var(--color-text-muted);\">Loading report...</div>";
 
                 try {
+                    if (reportType === "branches") {
+                        const qs = new URLSearchParams();
+                        if (dateRange.from) qs.set("from", dateRange.from);
+                        if (dateRange.to) qs.set("to", dateRange.to);
+                        if (selectedBranch && selectedBranch !== "All Branches") qs.set("branch", selectedBranch);
+                        const res = await fetch(`/api/reports/branches-audit?${qs.toString()}`, { headers, credentials: "include" });
+                        const d = res.ok ? await res.json() : {};
+                        const s = d.summary || {};
+                        const branchRows = Array.isArray(d.branches) ? d.branches : [];
+                        const txnRows = Array.isArray(d.transactions) ? d.transactions : [];
+                        const auditRows = Array.isArray(d.audit_logs) ? d.audit_logs : [];
+
+                        if (ctx.kpis) {
+                            ctx.kpis.innerHTML = `<div class="okw-kpi-row">${[
+                                OkwUI.kpiCard({ label: "Net Revenue", value: fmt(s.net_revenue || 0), sub: `Gross ${fmt(s.gross_revenue || 0)} · Returns ${fmt(s.return_amount || 0)}`, tone: "primary" }),
+                                OkwUI.kpiCard({ label: "Transactions", value: Number(s.total_txns || 0).toLocaleString(), sub: `Avg Ticket ${fmt(s.avg_ticket || 0)} · ${s.total_branches || 0} Branch(es)`, tone: "info" }),
+                                OkwUI.kpiCard({ label: "Tax / VAT & Discounts", value: fmt(s.total_tax || 0), sub: `Discounts: ${fmt(s.total_discount || 0)} · Due: ${fmt(s.balance_due || 0)}`, tone: "warning" }),
+                                OkwUI.kpiCard({ label: "Net Contribution", value: fmt(s.net_contribution || 0), sub: `Expenses: ${fmt(s.total_expenses || 0)} · Voids: ${s.void_count || 0}`, tone: (s.net_contribution || 0) >= 0 ? "success" : "danger" }),
+                                OkwUI.kpiCard({ label: "Top Branch", value: esc(s.top_branch || "—"), sub: fmt(s.top_branch_revenue || 0), tone: "success" })
+                            ].join("")}</div>`;
+                        }
+
+                        host.innerHTML = `
+                            <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
+                                <div style="display:inline-flex;flex-wrap:wrap;gap:6px;background:var(--frame,#f1f5f9);padding:4px;border-radius:10px;border:1px solid var(--edge,#e2e8f0);">
+                                    <button type="button" id="br-tab-summary" class="okw-btn okw-btn-primary" style="height:32px;padding:0 12px;font-size:12.5px;">Branch Summary (${branchRows.length})</button>
+                                    <button type="button" id="br-tab-payments" class="okw-btn okw-btn-outline" style="height:32px;padding:0 12px;font-size:12.5px;border:none;">Payment &amp; Reconciliation</button>
+                                    <button type="button" id="br-tab-txns" class="okw-btn okw-btn-outline" style="height:32px;padding:0 12px;font-size:12.5px;border:none;">Transaction Audit (${txnRows.length})</button>
+                                    <button type="button" id="br-tab-audit" class="okw-btn okw-btn-outline" style="height:32px;padding:0 12px;font-size:12.5px;border:none;">Activity Audit Log (${auditRows.length})</button>
+                                </div>
+                                <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                                    <button type="button" id="br-export-workbook" class="okw-btn okw-btn-primary" style="height:32px;padding:0 12px;font-size:12.5px;">Export Full Audit Excel</button>
+                                    <button type="button" id="br-print-audit" class="okw-btn okw-btn-outline" style="height:32px;padding:0 12px;font-size:12.5px;">Print Audit Report</button>
+                                </div>
+                            </div>
+                            <div style="font-size:12px;color:var(--color-text-muted,#64748b);margin-bottom:12px;">
+                                Audit Period: <strong>${esc(s.period_from || dateRange.from)}</strong> to <strong>${esc(s.period_to || dateRange.to)}</strong> · Scope: <strong>${esc(s.branch_filter || "All Branches")}</strong> · Generated: ${s.generated_at ? esc(new Date(s.generated_at).toLocaleString()) : ""}
+                            </div>
+                            <div id="br-table-host"></div>
+                        `;
+
+                        const tblHost = host.querySelector("#br-table-host");
+                        const tabs = {
+                            summary: host.querySelector("#br-tab-summary"),
+                            payments: host.querySelector("#br-tab-payments"),
+                            txns: host.querySelector("#br-tab-txns"),
+                            audit: host.querySelector("#br-tab-audit")
+                        };
+                        const setActiveTabBtn = (key) => {
+                            Object.entries(tabs).forEach(([k, btn]) => {
+                                if (!btn) return;
+                                btn.className = k === key ? "okw-btn okw-btn-primary" : "okw-btn okw-btn-outline";
+                                btn.style.border = k === key ? "" : "none";
+                            });
+                        };
+
+                        const renderSummary = () => {
+                            setActiveTabBtn("summary");
+                            OkwUI.dataTable(tblHost, {
+                                columns: [
+                                    { key: "rank", label: "Rank", render: v => `<strong>#${Number(v || 0)}</strong>` },
+                                    { key: "branch", label: "Branch", render: v => `<strong>${esc(v || "Main Branch")}</strong>` },
+                                    { key: "manager", label: "Manager", render: v => esc(v || "—") },
+                                    { key: "txn_count", label: "Txns", numeric: true },
+                                    { key: "gross_revenue", label: "Gross Revenue", numeric: true, render: fmt },
+                                    { key: "return_amount", label: "Returns", numeric: true, render: (v, r) => `${fmt(v)} (${Number(r.return_count || 0)})` },
+                                    { key: "void_count", label: "Voids", numeric: true },
+                                    { key: "net_revenue", label: "Net Revenue", numeric: true, render: v => `<strong>${fmt(v)}</strong>` },
+                                    { key: "tax_total", label: "Tax / VAT", numeric: true, render: fmt },
+                                    { key: "expense_total", label: "Expenses", numeric: true, render: fmt },
+                                    { key: "net_contribution", label: "Net Contribution", numeric: true, render: v => `<strong style="color:${Number(v || 0) >= 0 ? '#16a34a' : '#dc2626'};">${fmt(v)}</strong>` },
+                                    { key: "avg_ticket", label: "Avg Ticket", numeric: true, render: fmt },
+                                    { key: "share_pct", label: "Share %", numeric: true, render: v => `${Number(v || 0).toFixed(1)}%` },
+                                    { key: "status", label: "Status", render: v => OkwUI.badge(esc(v || "Active"), String(v || "Active").toLowerCase() === "active" ? "success" : "warning") }
+                                ],
+                                rows: branchRows,
+                                searchPlaceholder: "Search branch or manager...",
+                                exportFilename: `branch-summary-${dateRange.from}-to-${dateRange.to}.xlsx`,
+                                printTitle: `OKWESIWA CO LTD — Branch Revenue & Audit Summary (${dateRange.from} to ${dateRange.to})`
+                            });
+                        };
+
+                        const renderPayments = () => {
+                            setActiveTabBtn("payments");
+                            OkwUI.dataTable(tblHost, {
+                                columns: [
+                                    { key: "branch", label: "Branch", render: v => `<strong>${esc(v || "Main Branch")}</strong>` },
+                                    { key: "cash_total", label: "Cash", numeric: true, render: fmt },
+                                    { key: "momo_total", label: "MoMo", numeric: true, render: fmt },
+                                    { key: "card_total", label: "Card", numeric: true, render: fmt },
+                                    { key: "bank_total", label: "Bank / Transfer", numeric: true, render: fmt },
+                                    { key: "credit_total", label: "Credit", numeric: true, render: fmt },
+                                    { key: "paid_total", label: "Total Collected", numeric: true, render: v => `<strong>${fmt(v)}</strong>` },
+                                    { key: "balance_due", label: "Balance Due", numeric: true, render: v => `<span style="color:${Number(v || 0) > 0 ? '#dc2626' : '#16a34a'};font-weight:600;">${fmt(v)}</span>` },
+                                    { key: "discount_total", label: "Discounts", numeric: true, render: fmt },
+                                    { key: "active_cashiers", label: "Active Cashiers", numeric: true }
+                                ],
+                                rows: branchRows,
+                                searchPlaceholder: "Search branch...",
+                                exportFilename: `branch-payment-reconciliation-${dateRange.from}-to-${dateRange.to}.xlsx`,
+                                printTitle: `OKWESIWA CO LTD — Branch Payment Reconciliation (${dateRange.from} to ${dateRange.to})`
+                            });
+                        };
+
+                        const renderTxns = () => {
+                            setActiveTabBtn("txns");
+                            OkwUI.dataTable(tblHost, {
+                                columns: [
+                                    { key: "created_at", label: "Date / Time", render: v => v ? esc(new Date(v).toLocaleString()) : "—" },
+                                    { key: "receipt_number", label: "Receipt #", render: v => `<span style="font-family:monospace;font-weight:600;">${esc(v || "—")}</span>` },
+                                    { key: "branch", label: "Branch", render: v => esc(v || "Main Branch") },
+                                    { key: "cashier_name", label: "Cashier", render: v => esc(v || "Staff") },
+                                    { key: "customer_name", label: "Customer", render: v => esc(v || "Walk-in") },
+                                    { key: "payment_method", label: "Payment Method", render: v => esc(v || "Cash") },
+                                    { key: "discount_amount", label: "Discount", numeric: true, render: fmt },
+                                    { key: "tax_amount", label: "Tax", numeric: true, render: fmt },
+                                    { key: "total_amount", label: "Total", numeric: true, render: v => `<strong>${fmt(v)}</strong>` },
+                                    { key: "paid_amount", label: "Paid", numeric: true, render: fmt },
+                                    { key: "balance_due", label: "Due", numeric: true, render: fmt },
+                                    { key: "status", label: "Status", render: v => {
+                                        const st = String(v || "completed").toLowerCase();
+                                        const tone = st === "completed" || st === "paid" ? "success" : (st === "return" || st === "refunded" ? "warning" : "danger");
+                                        return OkwUI.badge(esc(v || "completed"), tone);
+                                    }}
+                                ],
+                                rows: txnRows,
+                                searchPlaceholder: "Search receipt, branch, cashier, customer...",
+                                exportFilename: `branch-transactions-audit-${dateRange.from}-to-${dateRange.to}.xlsx`,
+                                printTitle: `OKWESIWA CO LTD — Branch Transaction Audit Ledger (${dateRange.from} to ${dateRange.to})`
+                            });
+                        };
+
+                        const renderAudit = () => {
+                            setActiveTabBtn("audit");
+                            OkwUI.dataTable(tblHost, {
+                                columns: [
+                                    { key: "created_at", label: "Timestamp", render: v => v ? esc(new Date(v).toLocaleString()) : "—" },
+                                    { key: "username", label: "User", render: v => esc(v || "System") },
+                                    { key: "role", label: "Role", render: v => esc(v || "—") },
+                                    { key: "action", label: "Action", render: v => `<span style="font-family:monospace;font-size:12px;">${esc(v || "")}</span>` },
+                                    { key: "details", label: "Details", render: v => esc(typeof v === "object" && v ? JSON.stringify(v) : (v || "—")) },
+                                    { key: "ip_address", label: "IP Address", render: v => esc(v || "—") }
+                                ],
+                                rows: auditRows,
+                                searchPlaceholder: "Search user, action, or details...",
+                                exportFilename: `branch-activity-audit-${dateRange.from}-to-${dateRange.to}.xlsx`,
+                                printTitle: `OKWESIWA CO LTD — System Activity Audit Trail (${dateRange.from} to ${dateRange.to})`
+                            });
+                        };
+
+                        tabs.summary.addEventListener("click", renderSummary);
+                        tabs.payments.addEventListener("click", renderPayments);
+                        tabs.txns.addEventListener("click", renderTxns);
+                        tabs.audit.addEventListener("click", renderAudit);
+
+                        host.querySelector("#br-print-audit").addEventListener("click", () => window.print());
+                        host.querySelector("#br-export-workbook").addEventListener("click", async () => {
+                            if (typeof window.__libsReady === "function") await window.__libsReady();
+                            if (!window.XLSX) return OkwUI.toast("Excel library unavailable", "danger");
+                            const wb = window.XLSX.utils.book_new();
+                            const summarySheet = window.XLSX.utils.json_to_sheet([
+                                { Metric: "Audit Period", Value: `${s.period_from || dateRange.from} to ${s.period_to || dateRange.to}` },
+                                { Metric: "Branch Scope", Value: s.branch_filter || "All Branches" },
+                                { Metric: "Generated At", Value: s.generated_at ? new Date(s.generated_at).toLocaleString() : new Date().toLocaleString() },
+                                { Metric: "Total Branches", Value: s.total_branches || 0 },
+                                { Metric: "Total Transactions", Value: s.total_txns || 0 },
+                                { Metric: "Gross Revenue (GH₵)", Value: s.gross_revenue || 0 },
+                                { Metric: "Returns / Refunds (GH₵)", Value: s.return_amount || 0 },
+                                { Metric: "Voided Transactions", Value: s.void_count || 0 },
+                                { Metric: "Net Revenue (GH₵)", Value: s.net_revenue || 0 },
+                                { Metric: "Total Tax / VAT (GH₵)", Value: s.total_tax || 0 },
+                                { Metric: "Total Discounts (GH₵)", Value: s.total_discount || 0 },
+                                { Metric: "Total Expenses (GH₵)", Value: s.total_expenses || 0 },
+                                { Metric: "Net Operating Contribution (GH₵)", Value: s.net_contribution || 0 },
+                                { Metric: "Outstanding Balance Due (GH₵)", Value: s.balance_due || 0 },
+                                { Metric: "Average Ticket (GH₵)", Value: s.avg_ticket || 0 },
+                                { Metric: "Top Performing Branch", Value: `${s.top_branch || "—"} (${fmt(s.top_branch_revenue || 0)})` }
+                            ]);
+                            window.XLSX.utils.book_append_sheet(wb, summarySheet, "Executive Summary");
+                            window.XLSX.utils.book_append_sheet(wb, window.XLSX.utils.json_to_sheet(branchRows), "Branch Breakdown");
+                            window.XLSX.utils.book_append_sheet(wb, window.XLSX.utils.json_to_sheet(txnRows), "Transaction Ledger");
+                            window.XLSX.utils.book_append_sheet(wb, window.XLSX.utils.json_to_sheet(auditRows.map(a => ({
+                                Timestamp: a.created_at,
+                                User: a.username,
+                                Role: a.role,
+                                Action: a.action,
+                                Details: typeof a.details === "object" && a.details ? JSON.stringify(a.details) : (a.details || ""),
+                                IP: a.ip_address || ""
+                            }))), "Audit Trail");
+                            window.XLSX.writeFile(wb, `OKWESIWA-Branch-Audit-Report-${dateRange.from}-to-${dateRange.to}.xlsx`);
+                            OkwUI.toast("Full Audit Excel workbook exported", "success");
+                        });
+
+                        renderSummary();
+                        return;
+                    }
                     if (reportType === "warranty_report") {
                         const qs = new URLSearchParams();
                         if (dateRange.from) qs.set("startDate", dateRange.from);
