@@ -22,36 +22,49 @@ router.get('/api/reports/all', authenticateToken, async (req, res) => {
         const branchClause = branch ? ` AND LOWER(COALESCE(store_location, '')) = LOWER($4)` : '';
         const branchParams = branch ? [fromTs, toTs, tenantId, branch] : [fromTs, toTs, tenantId];
 
-        const [products, txns, quotes, deliveries, customers, suppliers, expenses, adjustments, taxes, locations, dailyCloses, poRows, poItems, supplierPays, custGroups, activityLogs, deletedTxns] = await Promise.all([
-            safeQuery(`SELECT barcode, name, COALESCE(brand,'Unbranded') AS brand, COALESCE(category,'General') AS category,
+        const runBounded = async (tasks, limit = 4) => {
+            const out = new Array(tasks.length);
+            let idx = 0;
+            const workers = Array.from({ length: Math.min(limit, tasks.length) }, async () => {
+                while (idx < tasks.length) {
+                    const cur = idx++;
+                    out[cur] = await tasks[cur]();
+                }
+            });
+            await Promise.all(workers);
+            return out;
+        };
+
+        const [products, txns, quotes, deliveries, customers, suppliers, expenses, adjustments, taxes, locations, dailyCloses, poRows, poItems, supplierPays, custGroups, activityLogs, deletedTxns] = await runBounded([
+            () => safeQuery(`SELECT barcode, name, COALESCE(brand,'Unbranded') AS brand, COALESCE(category,'General') AS category,
                               COALESCE(price,0) AS price, COALESCE(cost_price,0) AS cost_price, COALESCE(stock,0) AS stock, COALESCE(reorder_level,10) AS reorder_level
                        FROM products WHERE COALESCE(tenant_id, 1) = $1 AND deleted_at IS NULL`, [tenantId]),
-            safeQuery(`SELECT t.*,
+            () => safeQuery(`SELECT t.*,
                               CASE WHEN u.id IS NOT NULL THEN COALESCE(u.name, u.username, 'Staff') || ' (@' || COALESCE(u.username, SPLIT_PART(u.email, '@', 1)) || ' · ' || UPPER(COALESCE(u.role, 'staff')) || ')' ELSE NULL END AS teller_name,
                               u.username AS cashier_username, u.role AS cashier_role
                        FROM transactions t LEFT JOIN users u ON t.user_id = u.id
                        WHERE COALESCE(t.tenant_id, 1) = $3 AND t.created_at >= $1 AND t.created_at <= $2${branch ? ` AND LOWER(COALESCE(t.store_location, '')) = LOWER($4)` : ''} ORDER BY t.created_at DESC`, branchParams),
-            safeQuery(`SELECT * FROM pos_quotations WHERE COALESCE(tenant_id, 1) = $3 AND created_at >= $1 AND created_at <= $2${branchClause}`, branchParams),
-            safeQuery(`SELECT * FROM delivery_notes WHERE COALESCE(tenant_id, 1) = $3 AND created_at >= $1 AND created_at <= $2${branchClause}`, branchParams),
-            safeQuery(`SELECT id, name, phone, COALESCE(customer_type,'Walk-in') AS customer_type, COALESCE(current_balance,0) AS current_balance, created_at FROM customers WHERE COALESCE(tenant_id, 1) = $1`, [tenantId]),
-            safeQuery(`SELECT id, name, 0::numeric AS balance_owed FROM suppliers WHERE COALESCE(tenant_id, 1) = $1 AND deleted_at IS NULL`, [tenantId]),
-            safeQuery(`SELECT * FROM expenses WHERE COALESCE(tenant_id, 1) = $3 AND created_at >= $1 AND created_at <= $2${branchClause} ORDER BY created_at DESC`, branchParams),
-            safeQuery(`SELECT * FROM stock_adjustments WHERE COALESCE(tenant_id, 1) = $3 AND created_at >= $1 AND created_at <= $2 ORDER BY created_at DESC`, [fromTs, toTs, tenantId]),
-            safeQuery(`SELECT name, rate FROM tax_rules WHERE COALESCE(tenant_id, 1) = $1 AND deleted_at IS NULL AND LOWER(COALESCE(status, 'active')) = 'active'`, [tenantId]),
-            safeQuery(`SELECT name FROM branches WHERE COALESCE(tenant_id, 1) = $1 AND deleted_at IS NULL ORDER BY name ASC`, [tenantId]),
-            safeQuery(`SELECT * FROM daily_closes WHERE COALESCE(tenant_id, 1) = $1 AND close_date >= $2::date AND close_date <= $3::date ORDER BY close_date DESC, created_at DESC`, [tenantId, from, to]),
-            safeQuery(`SELECT po.*, s.name AS supplier_name FROM purchase_orders po LEFT JOIN suppliers s ON s.id = po.supplier_id WHERE COALESCE(po.tenant_id, 1) = $1 AND po.created_at >= $2 AND po.created_at <= $3 ORDER BY po.created_at DESC`, [tenantId, fromTs, toTs]),
-            safeQuery(`SELECT poi.*, po.created_at, po.status AS po_status, s.name AS supplier_name, p.name AS product_name
+            () => safeQuery(`SELECT * FROM pos_quotations WHERE COALESCE(tenant_id, 1) = $3 AND created_at >= $1 AND created_at <= $2${branchClause}`, branchParams),
+            () => safeQuery(`SELECT * FROM delivery_notes WHERE COALESCE(tenant_id, 1) = $3 AND created_at >= $1 AND created_at <= $2${branchClause}`, branchParams),
+            () => safeQuery(`SELECT id, name, phone, COALESCE(customer_type,'Walk-in') AS customer_type, COALESCE(current_balance,0) AS current_balance, created_at FROM customers WHERE COALESCE(tenant_id, 1) = $1`, [tenantId]),
+            () => safeQuery(`SELECT id, name, 0::numeric AS balance_owed FROM suppliers WHERE COALESCE(tenant_id, 1) = $1 AND deleted_at IS NULL`, [tenantId]),
+            () => safeQuery(`SELECT * FROM expenses WHERE COALESCE(tenant_id, 1) = $3 AND created_at >= $1 AND created_at <= $2${branchClause} ORDER BY created_at DESC`, branchParams),
+            () => safeQuery(`SELECT * FROM stock_adjustments WHERE COALESCE(tenant_id, 1) = $3 AND created_at >= $1 AND created_at <= $2 ORDER BY created_at DESC`, [fromTs, toTs, tenantId]),
+            () => safeQuery(`SELECT name, rate FROM tax_rules WHERE COALESCE(tenant_id, 1) = $1 AND deleted_at IS NULL AND LOWER(COALESCE(status, 'active')) = 'active'`, [tenantId]),
+            () => safeQuery(`SELECT name FROM branches WHERE COALESCE(tenant_id, 1) = $1 AND deleted_at IS NULL ORDER BY name ASC`, [tenantId]),
+            () => safeQuery(`SELECT * FROM daily_closes WHERE COALESCE(tenant_id, 1) = $1 AND close_date >= $2::date AND close_date <= $3::date ORDER BY close_date DESC, created_at DESC`, [tenantId, from, to]),
+            () => safeQuery(`SELECT po.*, s.name AS supplier_name FROM purchase_orders po LEFT JOIN suppliers s ON s.id = po.supplier_id WHERE COALESCE(po.tenant_id, 1) = $1 AND po.created_at >= $2 AND po.created_at <= $3 ORDER BY po.created_at DESC`, [tenantId, fromTs, toTs]),
+            () => safeQuery(`SELECT poi.*, po.created_at, po.status AS po_status, s.name AS supplier_name, p.name AS product_name
                        FROM purchase_order_items poi
                        JOIN purchase_orders po ON po.id = poi.po_id
                        LEFT JOIN suppliers s ON s.id = po.supplier_id
                        LEFT JOIN products p ON p.barcode = poi.product_barcode AND COALESCE(p.tenant_id, 1) = $1
                        WHERE COALESCE(po.tenant_id, 1) = $1 AND po.created_at >= $2 AND po.created_at <= $3
                        ORDER BY po.created_at DESC`, [tenantId, fromTs, toTs]),
-            safeQuery(`SELECT sp.*, s.name AS supplier_name FROM supplier_payments sp LEFT JOIN suppliers s ON s.id = sp.supplier_id WHERE COALESCE(sp.tenant_id, 1) = $1 AND sp.created_at >= $2 AND sp.created_at <= $3 ORDER BY sp.created_at DESC`, [tenantId, fromTs, toTs]),
-            safeQuery(`SELECT * FROM customer_groups WHERE COALESCE(tenant_id, 1) = $1 ORDER BY id ASC`, [tenantId]),
-            safeQuery(`SELECT a.*, COALESCE(u.name, u.username, 'Staff') AS user_name FROM activity_logs a LEFT JOIN users u ON u.id = a.user_id WHERE COALESCE(a.tenant_id, 1) = $1 AND a.created_at >= $2 AND a.created_at <= $3 ORDER BY a.created_at DESC LIMIT 200`, [tenantId, fromTs, toTs]),
-            safeQuery(`SELECT t.id, t.receipt_number, COALESCE(t.customer_name, 'Walk-in') AS customer_name,
+            () => safeQuery(`SELECT sp.*, s.name AS supplier_name FROM supplier_payments sp LEFT JOIN suppliers s ON s.id = sp.supplier_id WHERE COALESCE(sp.tenant_id, 1) = $1 AND sp.created_at >= $2 AND sp.created_at <= $3 ORDER BY sp.created_at DESC`, [tenantId, fromTs, toTs]),
+            () => safeQuery(`SELECT * FROM customer_groups WHERE COALESCE(tenant_id, 1) = $1 ORDER BY id ASC`, [tenantId]),
+            () => safeQuery(`SELECT a.*, COALESCE(u.name, u.username, 'Staff') AS user_name FROM activity_logs a LEFT JOIN users u ON u.id = a.user_id WHERE COALESCE(a.tenant_id, 1) = $1 AND a.created_at >= $2 AND a.created_at <= $3 ORDER BY a.created_at DESC LIMIT 200`, [tenantId, fromTs, toTs]),
+            () => safeQuery(`SELECT t.id, t.receipt_number, COALESCE(t.customer_name, 'Walk-in') AS customer_name,
                               t.total_amount, t.status, COALESCE(t.store_location, '') AS store_location,
                               t.created_at, COALESCE(t.created_at) AS deleted_on,
                               CASE WHEN COALESCE(t.is_return, false) THEN 'Sell Return' ELSE 'Sell' END AS txn_type,
@@ -64,7 +77,7 @@ router.get('/api/reports/all', authenticateToken, async (req, res) => {
                          AND LOWER(COALESCE(t.status,'')) IN ('deleted','voided','cancelled')
                          AND t.created_at >= $2 AND t.created_at <= $3
                        ORDER BY t.created_at DESC LIMIT 150`, [tenantId, fromTs, toTs])
-        ]);
+        ], 4);
 
         const prodMap = new Map(products.map(p => [p.barcode, p]));
         const catMap = new Map();
