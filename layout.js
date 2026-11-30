@@ -112,12 +112,10 @@
         { label: 'Pending Approvals', url: '/ceo-portal?tab=approvals-pending', roles: ['super_admin', 'ceo', 'admin'], group: 'Credit', icon: 'clock' },
         { label: 'Approval History', url: '/ceo-portal?tab=approvals-history', roles: ['super_admin', 'ceo', 'admin'], group: 'Credit', icon: 'fileCheck' },
 
-        { label: 'Proforma Invoices', url: '/company-portal?tab=proforma', roles: ['company', 'business_client'], group: 'Company', icon: 'receipt' },
-        { label: 'Company Transactions', url: '/company-portal?tab=transactions', roles: ['company', 'business_client'], group: 'Company', icon: 'activity' },
-        { label: 'Quick Sale', url: '/company-portal?tab=quick-sale', roles: ['company', 'business_client'], group: 'Company', icon: 'shoppingCart' },
-        { label: 'Company Tax', url: '/company-portal?tab=tax-management', roles: ['company', 'business_client'], group: 'Company', icon: 'percent' },
-        { label: 'Company Profile', url: '/company-portal?tab=company-profile', roles: ['company', 'business_client'], group: 'Company', icon: 'users' },
-        { label: 'Company Settings', url: '/company-portal?tab=settings', roles: ['company', 'business_client'], group: 'Company', icon: 'settings' },
+        // Company / Proforma
+        { label: 'Proforma Invoices', url: '/company-portal?tab=proforma', roles: ['super_admin', 'ceo', 'admin', 'company', 'business_client'], group: 'Company', icon: 'receipt' },
+        { label: 'Add Proforma Invoice', url: '/company-portal?tab=add-proforma', roles: ['super_admin', 'ceo', 'admin', 'company', 'business_client'], group: 'Company', icon: 'fileCheck' },
+        { label: 'Proforma Transactions', url: '/company-portal?tab=transactions', roles: ['super_admin', 'ceo', 'admin', 'company', 'business_client'], group: 'Company', icon: 'activity' },
 
         // Cash Register (Till)
         { label: 'Open Shift', url: '/open-shift', roles: ['admin', 'manager', 'store_manager', 'cashier', 'teller'], group: 'Till', icon: 'clock' },

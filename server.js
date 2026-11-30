@@ -11155,10 +11155,18 @@ app.get('/api/company/dashboard', authenticateToken, requireRole(COMPANY_PORTAL_
 // Get Proforma Invoices
 app.get('/api/company/proforma-invoices', authenticateToken, requireRole(COMPANY_PORTAL_ROLES), async (req, res) => {
     try {
-        const result = await pool.query(
-            'SELECT * FROM proforma_invoices WHERE created_by = $1 ORDER BY issue_date DESC',
-            [req.user.id]
-        );
+        const tenantId = req.user.tenant_id || 1;
+        const role = (req.user.role || '').toLowerCase();
+        const isExec = ['super_admin', 'ceo', 'admin'].includes(role);
+        const result = isExec
+            ? await pool.query(
+                'SELECT * FROM proforma_invoices WHERE COALESCE(tenant_id, 1) = $1 ORDER BY issue_date DESC, id DESC',
+                [tenantId]
+            )
+            : await pool.query(
+                'SELECT * FROM proforma_invoices WHERE created_by = $1 ORDER BY issue_date DESC, id DESC',
+                [req.user.id]
+            );
 
         res.json(result.rows);
 
@@ -11174,26 +11182,77 @@ app.post('/api/company/proforma-invoices', authenticateToken, requireRole(COMPAN
         const tenantId = req.user.tenant_id || 1;
         const {
             invoice_number, expiry_date, items, subtotal,
-            markup_type, markup_value, markup_amount,
-            discount_type, discount_value, discount_amount,
-            total_amount, notes
-        } = req.body;
+            markup_type = 'none', markup_value = 0, markup_amount = 0,
+            discount_type = 'none', discount_value = 0, discount_amount = 0,
+            tax_rate = 0, tax_amount = 0, tax_details = null,
+            total_amount, notes = '',
+            client_name = '', client_email = '', client_phone = '',
+            company_snapshot = null, save_company_defaults = false
+        } = req.body || {};
+
+        const cleanItems = Array.isArray(items) ? items.filter(it => it && (it.product_name || it.description) && Number(it.quantity) > 0) : [];
+        if (!cleanItems.length) {
+            return res.status(400).json({ message: 'At least one invoice item is required' });
+        }
+
+        const invNo = (invoice_number && String(invoice_number).trim())
+            ? String(invoice_number).trim()
+            : `PRO-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}-${Math.floor(1000 + Math.random() * 9000)}`;
 
         const client = await pool.connect();
 
         try {
             await client.query('BEGIN');
 
-            // Get company ID scoped to tenant
-            const companyResult = await client.query(
+            // Get company ID scoped to tenant (or auto-create default company row if missing)
+            let companyResult = await client.query(
                 'SELECT id FROM companies WHERE COALESCE(tenant_id, 1) = $1 ORDER BY id LIMIT 1',
                 [tenantId]
             );
-            if (!companyResult.rows.length) {
-                await client.query('ROLLBACK');
-                return res.status(404).json({ message: 'Company profile not found for this tenant' });
+            let companyId = req.user.company_id || (companyResult.rows[0] && companyResult.rows[0].id) || null;
+            if (!companyId) {
+                const snap = company_snapshot || {};
+                const ins = await client.query(
+                    `INSERT INTO companies (tenant_id, company_name, tin_number, phone, revenue_target, bank_name, account_name, account_number, bank_branch, momo_number, momo_name)
+                     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING id`,
+                    [
+                        tenantId,
+                        snap.company_name || 'OKWESIWA CO LTD',
+                        snap.tin_number || '',
+                        snap.phone || '',
+                        Number(snap.revenue_target || 50000),
+                        snap.bank_name || '',
+                        snap.account_name || '',
+                        snap.account_number || '',
+                        snap.bank_branch || '',
+                        snap.momo_number || '',
+                        snap.momo_name || ''
+                    ]
+                );
+                companyId = ins.rows[0].id;
+            } else if (save_company_defaults && company_snapshot && typeof company_snapshot === 'object') {
+                await client.query(
+                    `UPDATE companies SET
+                        company_name = COALESCE(NULLIF($1, ''), company_name),
+                        tin_number = $2, phone = $3, revenue_target = COALESCE($4, revenue_target),
+                        bank_name = $5, account_name = $6, account_number = $7, bank_branch = $8,
+                        momo_number = $9, momo_name = $10
+                     WHERE id = $11`,
+                    [
+                        company_snapshot.company_name || '',
+                        company_snapshot.tin_number || '',
+                        company_snapshot.phone || '',
+                        company_snapshot.revenue_target != null && company_snapshot.revenue_target !== '' ? Number(company_snapshot.revenue_target) : null,
+                        company_snapshot.bank_name || '',
+                        company_snapshot.account_name || '',
+                        company_snapshot.account_number || '',
+                        company_snapshot.bank_branch || '',
+                        company_snapshot.momo_number || '',
+                        company_snapshot.momo_name || '',
+                        companyId
+                    ]
+                ).catch(() => {});
             }
-            const companyId = req.user.company_id || companyResult.rows[0].id;
 
             // Create proforma invoice
             const proformaResult = await client.query(`
@@ -11201,29 +11260,40 @@ app.post('/api/company/proforma-invoices', authenticateToken, requireRole(COMPAN
                     tenant_id, company_id, invoice_number, issue_date, expiry_date,
                     subtotal, markup_type, markup_value, markup_amount,
                     discount_type, discount_value, discount_amount,
-                    total_amount, notes, created_by
-                ) VALUES ($1, $2, $3, NOW(), $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+                    tax_rate, tax_amount, tax_details,
+                    total_amount, notes, client_name, client_email, client_phone,
+                    company_snapshot, created_by
+                ) VALUES ($1, $2, $3, NOW(), $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21)
                 RETURNING *
             `, [
-                tenantId, companyId, invoice_number, expiry_date, subtotal,
-                markup_type, markup_value, markup_amount,
-                discount_type, discount_value, discount_amount,
-                total_amount, notes, req.user.id
+                tenantId, companyId, invNo, expiry_date || null,
+                Number(subtotal || 0),
+                markup_type || 'none', Number(markup_value || 0), Number(markup_amount || 0),
+                discount_type || 'none', Number(discount_value || 0), Number(discount_amount || 0),
+                Number(tax_rate || 0), Number(tax_amount || 0),
+                tax_details ? JSON.stringify(tax_details) : null,
+                Number(total_amount || 0), String(notes || ''),
+                String(client_name || ''), String(client_email || ''), String(client_phone || ''),
+                company_snapshot ? JSON.stringify(company_snapshot) : null,
+                req.user.id
             ]);
 
             const proformaId = proformaResult.rows[0].id;
 
             // Insert items
-            for (const item of items) {
+            for (const item of cleanItems) {
+                const qty = Number(item.quantity || 1);
+                const price = Number(item.unit_price || 0);
+                const lineTotal = item.line_total != null ? Number(item.line_total) : Number((qty * price).toFixed(2));
                 await client.query(`
                     INSERT INTO proforma_invoice_items (
                         tenant_id, proforma_id, product_name, quantity, unit_price, line_total, product_id, barcode
                     ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-                `, [tenantId, proformaId, item.product_name, item.quantity, item.unit_price, item.line_total, item.product_id, item.barcode]);
+                `, [tenantId, proformaId, String(item.product_name || item.description || 'Item').trim(), qty, price, lineTotal, item.product_id || null, item.barcode || null]);
             }
 
             await client.query('COMMIT');
-            res.json({ success: true, id: proformaId });
+            res.json({ success: true, id: proformaId, invoice_number: invNo, proforma: proformaResult.rows[0] });
 
         } catch (error) {
             await client.query('ROLLBACK');
