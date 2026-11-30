@@ -296,6 +296,8 @@
                         OkwUI.kpiCard({ label: 'Total SSNIT & PAYE', value: fmt(totalTax), tone: 'warning' }),
                         OkwUI.kpiCard({ label: 'Total Net Paid', value: fmt(totalNet), tone: 'success' })
                     ].join('')}</div>`;
+                    ctx.kpis.style.display = '';
+                    if (ctx.syncBarVisibility) ctx.syncBarVisibility();
                 }
 
                 const rHost = panel.querySelector('#pay-runs');

@@ -529,6 +529,8 @@
                                 OkwUI.kpiCard({ label: "Gross Profit", value: cedi(s.gross_profit), sub: "Total Sales − COGS", tone: "info" }),
                                 OkwUI.kpiCard({ label: "Net Profit", value: cedi(s.net_profit), sub: Number(s.net_profit || 0) < 0 ? "Net Loss" : "After all deductions", tone: Number(s.net_profit || 0) < 0 ? "danger" : "success" })
                             ].join("")}</div>`;
+                            ctx.kpis.style.display = "";
+                            if (ctx.syncBarVisibility) ctx.syncBarVisibility();
                         }
 
                         const costRows = [
@@ -777,9 +779,11 @@
                         if (ctx.kpis) {
                             ctx.kpis.innerHTML = `<div class="okw-kpi-row">${[
                                 OkwUI.kpiCard({ label: "Total Item Sales", value: cedi(itemSales), sub: `Incl. discount: ${cedi(sellDisc)}`, tone: "primary" }),
-                                OkwUI.kpiCard({ label: "Purchases & Expenses", value: cedi(purch + expAmt), sub: `Purchases ${cedi(purch)} · Expenses ${cedi(expAmt)}`, tone: "warning" }),
+                                OkwUI.kpiCard({ label: "Expenses & Purchases", value: cedi(purch + expAmt), sub: `Purchases ${cedi(purch)} · Expenses ${cedi(expAmt)}`, tone: "warning" }),
                                 OkwUI.kpiCard({ label: "Total Sales in Hand", value: cedi(totalInHand), sub: `${dateRange.from} to ${dateRange.to}`, tone: totalInHand >= 0 ? "success" : "danger" })
                             ].join("")}</div>`;
+                            ctx.kpis.style.display = "";
+                            if (ctx.syncBarVisibility) ctx.syncBarVisibility();
                         }
 
                         const zRows = [
@@ -869,6 +873,8 @@
                                 OkwUI.kpiCard({ label: "Net Contribution", value: fmt(s.net_contribution || 0), sub: `Expenses: ${fmt(s.total_expenses || 0)} · Voids: ${s.void_count || 0}`, tone: (s.net_contribution || 0) >= 0 ? "success" : "danger" }),
                                 OkwUI.kpiCard({ label: "Top Branch", value: esc(s.top_branch || "—"), sub: fmt(s.top_branch_revenue || 0), tone: "success" })
                             ].join("")}</div>`;
+                            ctx.kpis.style.display = "";
+                            if (ctx.syncBarVisibility) ctx.syncBarVisibility();
                         }
 
                         host.innerHTML = `
@@ -1146,6 +1152,8 @@
                                 OkwUI.kpiCard({ label: "Active Issued", value: String(s.active_issued || 0), sub: `${s.expiring_soon || 0} expiring in 30d`, tone: "success" }),
                                 OkwUI.kpiCard({ label: "Expired Warranties", value: String(s.expired_issued || 0), sub: `${s.total_issued || 0} total issued`, tone: "danger" })
                             ].join("")}</div>`;
+                            ctx.kpis.style.display = "";
+                            if (ctx.syncBarVisibility) ctx.syncBarVisibility();
                         }
 
                         host.innerHTML = `
@@ -1262,6 +1270,8 @@
                                 OkwUI.kpiCard({ label: "Decreases", value: String(decCount), tone: "danger" }),
                                 OkwUI.kpiCard({ label: "Net Price Movement", value: (netDiff >= 0 ? "+" : "") + fmt(netDiff), tone: netDiff >= 0 ? "info" : "warning" })
                             ].join("")}</div>`;
+                            ctx.kpis.style.display = "";
+                            if (ctx.syncBarVisibility) ctx.syncBarVisibility();
                         }
                         OkwUI.dataTable(host, {
                             columns: [
