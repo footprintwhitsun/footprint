@@ -1388,6 +1388,8 @@ router.get('/api/notifications/feed', authenticateToken, async (req, res) => {
 
         const items = [];
 
+        const todayStartTs = new Date(`${today}T00:00:00Z`).getTime();
+
         // 1. Today's Profit / Loss summary alert
         const salesTotal = todayTxns.filter(t => !t.is_return).reduce((s, t) => s + Number(t.total_amount || 0), 0);
         const expTotal = Number(todayExpenses[0]?.total || 0);
@@ -1397,9 +1399,9 @@ router.get('/api/notifications/feed', authenticateToken, async (req, res) => {
             tone: netToday >= 0 ? 'success' : 'danger',
             title: netToday >= 0 ? `Today's Net Sales/Profit: GH₵ ${netToday.toFixed(2)}` : `Today's Net Loss: -GH₵ ${Math.abs(netToday).toFixed(2)}`,
             detail: `Sales: GH₵ ${salesTotal.toFixed(2)} · Expenses: GH₵ ${expTotal.toFixed(2)}`,
-            link: '/reports?tab=pnl',
+            link: '/reports?tab=detailed&report=pnl',
             time: 'Today',
-            ts: Date.now()
+            ts: todayStartTs
         });
 
         // 2. Price reductions & price adjustments
@@ -1427,7 +1429,7 @@ router.get('/api/notifications/feed', authenticateToken, async (req, res) => {
                 detail: 'Outstanding credit balance',
                 link: '/credit-customers',
                 time: 'Active',
-                ts: Date.now() - 60000
+                ts: todayStartTs - 60000
             });
         }
 
@@ -1441,7 +1443,7 @@ router.get('/api/notifications/feed', authenticateToken, async (req, res) => {
                 detail: `Reorder level: ${Math.round(Number(s.reorder_level ?? 10))}`,
                 link: stk < 0 ? '/negative-stock' : '/inventory?tab=stock&lowStock=true',
                 time: 'Stock Alert',
-                ts: Date.now() - 30000
+                ts: todayStartTs - 30000
             });
         }
 
@@ -1453,7 +1455,7 @@ router.get('/api/notifications/feed', authenticateToken, async (req, res) => {
                 tone: 'neutral',
                 title: `${formatActionTitle(a.action)} by ${a.user_name}`,
                 detail: plain,
-                link: '/activity-log',
+                link: '/reports?tab=detailed&report=activity_log',
                 time: a.created_at ? new Date(a.created_at).toLocaleString() : '',
                 ts: a.created_at ? new Date(a.created_at).getTime() : 0
             });

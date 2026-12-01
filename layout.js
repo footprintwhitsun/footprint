@@ -585,7 +585,7 @@
             badge.style.display = unread > 0 ? 'inline-block' : 'none';
         }
 
-        async function loadFeed() {
+        async function loadFeed(markSeen = false) {
             const user = getCurrentUser();
             const role = (user && user.role ? user.role : '').toLowerCase().replace(/[\s-]+/g, '_');
             if (role && NON_MANAGER_ROLES.includes(role)) {
@@ -594,7 +594,7 @@
                 return;
             }
             const token = localStorage.getItem('authToken') || localStorage.getItem('token') || sessionStorage.getItem('token');
-            const headers = token ? { Authorization: `Bearer ${token}` } : {};
+            const headers = (token && token !== 'null' && token !== 'undefined') ? { Authorization: `Bearer ${token}` } : {};
             try {
                 const res = await fetch('/api/notifications/feed', { headers, credentials: 'include' });
                 if (!res.ok) {
@@ -605,17 +605,23 @@
                 const data = await res.json();
                 const list = data.items || [];
                 latestTs = list.reduce((m, it) => Math.max(m, Number(it.ts || 0)), 0);
-                updateBadge(list);
+                if (markSeen) {
+                    const seenVal = Math.max(Date.now(), latestTs);
+                    try { localStorage.setItem(SEEN_KEY, String(seenVal)); } catch (_) { }
+                    if (badge) badge.style.display = 'none';
+                } else {
+                    updateBadge(list);
+                }
                 if (!list.length) {
                     body.innerHTML = '<div style="padding:16px;text-align:center;font-size:12px;color:var(--muted);">No recent alerts.</div>';
                     return;
                 }
                 const toneColor = (t) => t === 'danger' ? '#dc2626' : (t === 'warning' ? '#d97706' : (t === 'success' ? '#16a34a' : '#2563eb'));
                 body.innerHTML = list.map(it => `
-                    <a href="${it.link || '/settings?tab=activity'}" style="display:block;padding:10px 14px;border-bottom:1px solid var(--edge,#e2e8f0);text-decoration:none;color:inherit;">
+                    <a href="${it.link || '/reports?tab=detailed&report=activity_log'}" style="display:block;padding:10px 14px;border-bottom:1px solid var(--edge,#e2e8f0);text-decoration:none;color:inherit;">
                         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:2px;">
-                            <span style="font-size:10px;font-weight:700;text-transform:uppercase;color:${toneColor(it.tone)};">${it.category || 'Alert'}</span>
-                            <span style="font-size:10px;color:var(--muted,#64748b);">${it.time || ''}</span>
+                            <span style="font-size:10px;font-weight:700;text-transform:uppercase;color:${toneColor(it.tone)};">${String(it.category || 'Alert').replace(/</g, '&lt;')}</span>
+                            <span style="font-size:10px;color:var(--muted,#64748b);">${String(it.time || '').replace(/</g, '&lt;')}</span>
                         </div>
                         <div style="font-size:12.5px;font-weight:600;line-height:1.35;">${String(it.title || '').replace(/</g, '&lt;')}</div>
                         ${it.detail ? `<div style="font-size:11.5px;color:var(--muted,#64748b);margin-top:2px;">${String(it.detail).replace(/</g, '&lt;')}</div>` : ''}
@@ -626,24 +632,33 @@
             }
         }
 
-        setTimeout(loadFeed, 400);
-        setInterval(() => { if (!document.hidden) loadFeed(); }, 60000);
+        setTimeout(() => loadFeed(false), 400);
+        setInterval(() => { if (!document.hidden && !dd.classList.contains('open')) loadFeed(false); }, 60000);
         btn.addEventListener('click', (e) => {
             e.stopPropagation();
             const userDd = topbar.querySelector('#okw-user-dropdown');
             if (userDd) userDd.classList.remove('open');
-            const open = dd.style.display === 'flex';
-            dd.style.display = open ? 'none' : 'flex';
-            if (!open) {
-                loadFeed();
-                if (latestTs > 0) {
-                    try { localStorage.setItem(SEEN_KEY, String(latestTs)); } catch (_) { }
-                    if (badge) badge.style.display = 'none';
-                }
+            const plusDd = topbar.querySelector('#okw-plus-dropdown');
+            if (plusDd) plusDd.style.display = 'none';
+            const isOpen = dd.classList.contains('open') || dd.style.display === 'flex';
+            if (isOpen) {
+                dd.classList.remove('open');
+                dd.style.display = 'none';
+                btn.setAttribute('aria-expanded', 'false');
+            } else {
+                dd.classList.add('open');
+                dd.style.display = 'flex';
+                btn.setAttribute('aria-expanded', 'true');
+                if (badge) badge.style.display = 'none';
+                loadFeed(true);
             }
         });
         dd.addEventListener('click', (e) => e.stopPropagation());
-        document.addEventListener('click', () => { dd.style.display = 'none'; });
+        document.addEventListener('click', () => {
+            dd.classList.remove('open');
+            dd.style.display = 'none';
+            btn.setAttribute('aria-expanded', 'false');
+        });
     }
 
     function injectTopbarIfNeeded() {
@@ -692,7 +707,7 @@
                     <div id="okw-notif-dropdown" class="okw-notif-dropdown">
                         <div style="display:flex;justify-content:space-between;align-items:center;padding:10px 14px;border-bottom:1px solid var(--edge,#e2e8f0);font-size:13px;font-weight:700;">
                             <span>Notifications &amp; Activity</span>
-                            <a href="/activity-log" style="font-size:11px;font-weight:600;color:#273990;text-decoration:none;">Full Log →</a>
+                            <a href="/reports?tab=detailed&report=activity_log" style="font-size:11px;font-weight:600;color:#273990;text-decoration:none;">Full Log →</a>
                         </div>
                         <div id="okw-notif-body" style="overflow-y:auto;flex:1;">Loading alerts...</div>
                     </div>
@@ -1083,7 +1098,7 @@
         btn.addEventListener('click', (e) => {
             e.stopPropagation();
             const notifDd = topbar.querySelector('#okw-notif-dropdown');
-            if (notifDd) notifDd.style.display = 'none';
+            if (notifDd) { notifDd.classList.remove('open'); notifDd.style.display = 'none'; }
             const open = dd.classList.toggle('open');
             btn.setAttribute('aria-expanded', open ? 'true' : 'false');
         });

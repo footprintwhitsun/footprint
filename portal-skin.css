@@ -819,6 +819,10 @@ body.sidebar-collapsed .okw-topbar {
     overflow: hidden;
 }
 
+.okw-notif-dropdown.open {
+    display: flex !important;
+}
+
 .okw-search-trigger:hover {
     border-color: var(--edge-strong) !important;
     background: var(--sheet) !important;
