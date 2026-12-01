@@ -1601,6 +1601,159 @@
                         OkwUI.warnIfPartial(cacheAll);
                     }
                     const d = cacheAll;
+                    const cediFmt = (v) => "¢ " + Number(v || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+                    const shortDateFmt = (v) => {
+                        if (!v) return "—";
+                        const dt = new Date(v);
+                        return Number.isNaN(dt.getTime()) ? String(v) : dt.toLocaleDateString(undefined, { year: "numeric", month: "short", day: "2-digit" });
+                    };
+                    const renderStyledReportTable = (container, cfg) => {
+                        const allRows = Array.isArray(cfg.rows) ? cfg.rows : [];
+                        const cols = cfg.columns || [];
+                        let pageSize = 25;
+                        let page = 1;
+                        let query = "";
+                        const uid = "rpt_" + Math.random().toString(36).slice(2, 8);
+                        container.innerHTML = `
+                            <div style="background:var(--color-surface);border:1px solid var(--color-border);border-radius:10px;padding:16px;">
+                                ${cfg.title ? `<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px;">
+                                    <h3 style="margin:0;font-size:16px;font-weight:700;">${esc(cfg.title)}</h3>
+                                    <button type="button" class="okw-btn okw-btn-primary" id="${uid}_print">Print Report</button>
+                                </div>` : `<div style="display:flex;justify-content:flex-end;margin-bottom:10px;">
+                                    <button type="button" class="okw-btn okw-btn-primary" id="${uid}_print">Print Report</button>
+                                </div>`}
+                                <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px;">
+                                    <label style="font-size:13px;color:var(--color-text-muted);display:flex;align-items:center;gap:6px;">
+                                        Show
+                                        <select id="${uid}_size" class="okw-select" style="width:auto;min-width:74px;padding:4px 8px;">
+                                            <option value="25" selected>25</option>
+                                            <option value="50">50</option>
+                                            <option value="100">100</option>
+                                            <option value="200">200</option>
+                                            <option value="500">500</option>
+                                            <option value="1000">1,000</option>
+                                            <option value="all">All</option>
+                                        </select>
+                                        entries
+                                    </label>
+                                    <input type="search" id="${uid}_search" class="okw-input" placeholder="Search..." style="max-width:240px;">
+                                </div>
+                                <div style="overflow-x:auto;">
+                                    <table style="width:100%;border-collapse:collapse;font-size:13px;">
+                                        <thead>
+                                            <tr style="border-bottom:2px solid var(--color-border);background:var(--color-surface-subtle, rgba(0,0,0,0.02));">
+                                                ${cols.map(c => `<th style="padding:10px;text-align:${c.numeric ? "right" : "left"};white-space:nowrap;font-weight:700;">${esc(c.label)}</th>`).join("")}
+                                            </tr>
+                                        </thead>
+                                        <tbody id="${uid}_body"></tbody>
+                                        <tfoot id="${uid}_foot"></tfoot>
+                                    </table>
+                                </div>
+                                <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-top:12px;font-size:13px;color:var(--color-text-muted);">
+                                    <span id="${uid}_info">Showing 0 to 0 of 0 entries</span>
+                                    <div style="display:flex;gap:6px;">
+                                        <button type="button" class="okw-btn okw-btn-secondary" id="${uid}_prev">Previous</button>
+                                        <button type="button" class="okw-btn okw-btn-secondary" id="${uid}_next">Next</button>
+                                    </div>
+                                </div>
+                            </div>
+                        `;
+                        const tbody = container.querySelector("#" + uid + "_body");
+                        const tfoot = container.querySelector("#" + uid + "_foot");
+                        const infoEl = container.querySelector("#" + uid + "_info");
+                        const prevBtn = container.querySelector("#" + uid + "_prev");
+                        const nextBtn = container.querySelector("#" + uid + "_next");
+                        const sizeEl = container.querySelector("#" + uid + "_size");
+                        const searchEl = container.querySelector("#" + uid + "_search");
+                        const printBtn = container.querySelector("#" + uid + "_print");
+
+                        const getFiltered = () => {
+                            if (!query) return allRows;
+                            const q = query.toLowerCase();
+                            return allRows.filter(r => cols.some(c => String(r[c.key] ?? "").toLowerCase().includes(q)));
+                        };
+
+                        const draw = () => {
+                            const filtered = getFiltered();
+                            const total = filtered.length;
+                            const ps = pageSize === "all" ? Math.max(1, total) : Number(pageSize);
+                            const totalPages = Math.max(1, Math.ceil(total / ps));
+                            if (page > totalPages) page = totalPages;
+                            const start = total ? (page - 1) * ps : 0;
+                            const slice = filtered.slice(start, start + ps);
+
+                            if (!slice.length) {
+                                tbody.innerHTML = `<tr><td colspan="${cols.length}" style="padding:20px;text-align:center;color:var(--color-text-muted);">No data available in table</td></tr>`;
+                            } else {
+                                tbody.innerHTML = slice.map((r, idx) => {
+                                    const rowIdx = start + idx;
+                                    return `<tr style="border-bottom:1px solid var(--color-border);">` +
+                                        cols.map(c => {
+                                            const raw = r[c.key];
+                                            const cell = c.renderHtml ? c.renderHtml(raw, r, rowIdx) : esc(c.format ? c.format(raw, r) : (raw ?? ""));
+                                            return `<td style="padding:9px 10px;text-align:${c.numeric ? "right" : "left"};white-space:${c.wrap ? "normal" : "nowrap"};">${cell}</td>`;
+                                        }).join("") +
+                                        `</tr>`;
+                                }).join("");
+                            }
+
+                            if (cfg.showTotalFooter !== false) {
+                                const firstSumIdx = cols.findIndex(c => c.sum);
+                                const labelIdx = firstSumIdx > 0 ? firstSumIdx - 1 : 0;
+                                tfoot.innerHTML = `<tr style="border-top:2px solid var(--color-border);font-weight:700;background:var(--color-surface-subtle, rgba(0,0,0,0.03));">` +
+                                    cols.map((c, ci) => {
+                                        if (c.sum) {
+                                            const sumVal = filtered.reduce((s, r) => s + Number(r[c.key] || 0), 0);
+                                            const disp = c.sumType === "qty"
+                                                ? Number(sumVal.toFixed(2)).toLocaleString()
+                                                : cediFmt(sumVal);
+                                            return `<td style="padding:10px;text-align:right;white-space:nowrap;">${esc(disp)}</td>`;
+                                        }
+                                        if (ci === labelIdx) {
+                                            return `<td style="padding:10px;text-align:${labelIdx === 0 ? "left" : "right"};white-space:nowrap;">Total:</td>`;
+                                        }
+                                        return `<td style="padding:10px;"></td>`;
+                                    }).join("") +
+                                    `</tr>`;
+                            }
+
+                            const fromN = total ? start + 1 : 0;
+                            const toN = Math.min(total, start + slice.length);
+                            infoEl.textContent = `Showing ${fromN} to ${toN} of ${total} entries`;
+                            prevBtn.disabled = page <= 1;
+                            nextBtn.disabled = page >= totalPages || total === 0;
+
+                            if (cfg.onAfterRender) cfg.onAfterRender(tbody, filtered);
+                        };
+
+                        sizeEl.addEventListener("change", () => { pageSize = sizeEl.value; page = 1; draw(); });
+                        searchEl.addEventListener("input", () => { query = searchEl.value.trim(); page = 1; draw(); });
+                        prevBtn.addEventListener("click", () => { if (page > 1) { page--; draw(); } });
+                        nextBtn.addEventListener("click", () => { page++; draw(); });
+                        printBtn.addEventListener("click", () => {
+                            const filtered = getFiltered();
+                            const printCols = cols.filter(c => !c.noPrint).map(c => ({ key: c.key, label: c.label, numeric: Boolean(c.numeric) }));
+                            const printRows = filtered.map(r => {
+                                const obj = {};
+                                printCols.forEach(pc => {
+                                    const def = cols.find(c => c.key === pc.key);
+                                    obj[pc.key] = def && def.format ? def.format(r[pc.key], r) : (r[pc.key] ?? "");
+                                });
+                                return obj;
+                            });
+                            OkwUI.printSections({
+                                title: cfg.printTitle || cfg.title || "Report",
+                                meta: [
+                                    { label: "Period", value: `${dateRange.from} to ${dateRange.to}` },
+                                    { label: "Branch", value: selectedBranch }
+                                ],
+                                orientation: printCols.length > 8 ? "landscape" : "portrait",
+                                kpis: cfg.printKpis || [],
+                                sections: [{ title: cfg.title || "Details", columns: printCols, rows: printRows }]
+                            });
+                        });
+                        draw();
+                    };
 
                     if (reportType === "cat") {
                         OkwUI.dataTable(host, {
@@ -1659,14 +1812,108 @@
                             rows: (d.quotations && d.quotations.rows) || [], exportFilename: "okwesiwa-quotations.xlsx", printTitle: "OKWESIWA CO LTD — Quotations"
                         });
                     } else if (reportType === "fast_movers" || reportType === "trending") {
-                        OkwUI.dataTable(host, {
+                        destroyOverviewCharts();
+                        const fmRows = d.fastMovers || [];
+                        const dailyProd = d.dailySalesByProduct || [];
+                        host.innerHTML = `
+                            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(360px,1fr));gap:16px;margin-bottom:18px;">
+                                <div style="background:var(--color-surface);border:1px solid var(--color-border);border-radius:10px;padding:16px;">
+                                    <h3 style="margin:0 0 12px;font-size:15px;font-weight:700;">Top Trending Products — Units Sold &amp; Revenue</h3>
+                                    <div style="position:relative;height:280px;"><canvas id="trendingTopLineChart"></canvas></div>
+                                </div>
+                                <div style="background:var(--color-surface);border:1px solid var(--color-border);border-radius:10px;padding:16px;">
+                                    <h3 style="margin:0 0 12px;font-size:15px;font-weight:700;">Daily Sales Trend — Top 5 Trending Products</h3>
+                                    <div style="position:relative;height:280px;"><canvas id="trendingDailyLineChart"></canvas></div>
+                                </div>
+                            </div>
+                            <div id="trendingTableHost"></div>
+                        `;
+                        if (typeof Chart !== "undefined") {
+                            const top10 = fmRows.slice(0, 10);
+                            const c1 = document.getElementById("trendingTopLineChart");
+                            if (c1 && top10.length) {
+                                overviewCharts.push(new Chart(c1.getContext("2d"), {
+                                    type: "line",
+                                    data: {
+                                        labels: top10.map(r => String(r.name || "Item").slice(0, 18)),
+                                        datasets: [
+                                            {
+                                                label: "Qty Sold",
+                                                data: top10.map(r => Number(r.qty || 0)),
+                                                borderColor: "#1F3A60",
+                                                backgroundColor: "rgba(31,58,96,0.12)",
+                                                fill: true,
+                                                tension: 0.35,
+                                                pointRadius: 4,
+                                                yAxisID: "y"
+                                            },
+                                            {
+                                                label: "Revenue (¢)",
+                                                data: top10.map(r => Number(r.revenue || 0)),
+                                                borderColor: "#F9A51A",
+                                                backgroundColor: "rgba(249,165,26,0.10)",
+                                                fill: false,
+                                                tension: 0.35,
+                                                pointRadius: 4,
+                                                yAxisID: "y1"
+                                            }
+                                        ]
+                                    },
+                                    options: {
+                                        responsive: true,
+                                        maintainAspectRatio: false,
+                                        interaction: { mode: "index", intersect: false },
+                                        plugins: { legend: { position: "bottom" } },
+                                        scales: {
+                                            y: { type: "linear", position: "left", beginAtZero: true, title: { display: true, text: "Qty Sold" } },
+                                            y1: { type: "linear", position: "right", beginAtZero: true, grid: { drawOnChartArea: false }, title: { display: true, text: "Revenue (¢)" } }
+                                        }
+                                    }
+                                }));
+                            }
+                            const c2 = document.getElementById("trendingDailyLineChart");
+                            const top5Names = fmRows.slice(0, 5).map(r => r.name);
+                            const uniqueDays = Array.from(new Set(dailyProd.map(r => r.day))).sort();
+                            const lineColors = ["#1F3A60", "#F9A51A", "#16A34A", "#2563EB", "#DC2626"];
+                            if (c2 && uniqueDays.length && top5Names.length) {
+                                const dayLookup = new Map();
+                                dailyProd.forEach(r => {
+                                    const k = r.name + "|" + r.day;
+                                    dayLookup.set(k, (dayLookup.get(k) || 0) + Number(r.qty || 0));
+                                });
+                                overviewCharts.push(new Chart(c2.getContext("2d"), {
+                                    type: "line",
+                                    data: {
+                                        labels: uniqueDays,
+                                        datasets: top5Names.map((name, idx) => ({
+                                            label: String(name || "Item").slice(0, 20),
+                                            data: uniqueDays.map(day => dayLookup.get(name + "|" + day) || 0),
+                                            borderColor: lineColors[idx % lineColors.length],
+                                            backgroundColor: "transparent",
+                                            tension: 0.3,
+                                            pointRadius: 3
+                                        }))
+                                    },
+                                    options: {
+                                        responsive: true,
+                                        maintainAspectRatio: false,
+                                        interaction: { mode: "index", intersect: false },
+                                        plugins: { legend: { position: "bottom" } },
+                                        scales: {
+                                            y: { beginAtZero: true, title: { display: true, text: "Daily Units Sold" } }
+                                        }
+                                    }
+                                }));
+                            }
+                        }
+                        OkwUI.dataTable("#trendingTableHost", {
                             columns: [
                                 { key: "name", label: "Item" },
                                 { key: "brand", label: "Brand" },
                                 { key: "qty", label: "Qty Sold", numeric: true },
                                 { key: "revenue", label: "Revenue", numeric: true, render: fmt }
                             ],
-                            rows: d.fastMovers || [], exportFilename: "okwesiwa-trending-products.xlsx", printTitle: "Trending Products"
+                            rows: fmRows, exportFilename: "okwesiwa-trending-products.xlsx", printTitle: "Trending Products"
                         });
                     } else if (reportType === "z_report") {
                         OkwUI.dataTable(host, {
@@ -1764,14 +2011,20 @@
                             });
                         });
                     } else if (reportType === "supplier_customer") {
-                        OkwUI.dataTable(host, {
+                        const scRows = d.supplierCustomerReport || [];
+                        renderStyledReportTable(host, {
+                            title: "Supplier & Customer Report",
+                            printTitle: "OKWESIWA CO LTD — Supplier & Customer Report",
+                            rows: scRows,
                             columns: [
-                                { key: "contact", label: "Contact" },
-                                { key: "type", label: "Type" },
-                                { key: "total", label: "Total Volume", numeric: true, render: fmt },
-                                { key: "due", label: "Balance Due", numeric: true, render: fmt }
-                            ],
-                            rows: d.supplierCustomerReport || [], exportFilename: "okwesiwa-supplier-customer.xlsx", printTitle: "Supplier & Customer Report"
+                                { key: "contact", label: "Contact", format: (v, r) => r.type ? `${v} (${r.type})` : String(v || "") },
+                                { key: "total_purchase", label: "Total Purchase", numeric: true, sum: true, format: cediFmt },
+                                { key: "total_purchase_return", label: "Total Purchase Return", numeric: true, sum: true, format: cediFmt },
+                                { key: "total_sale", label: "Total Sale", numeric: true, sum: true, format: cediFmt },
+                                { key: "total_sell_return", label: "Total Sell Return", numeric: true, sum: true, format: cediFmt },
+                                { key: "opening_balance_due", label: "Opening Balance Due", numeric: true, sum: true, format: cediFmt },
+                                { key: "due", label: "Due", numeric: true, sum: true, format: cediFmt }
+                            ]
                         });
                     } else if (reportType === "customer_groups") {
                         OkwUI.dataTable(host, {
@@ -1800,32 +2053,44 @@
                             rows: d.stockReport || [], exportFilename: "okwesiwa-stock-report.xlsx", printTitle: "Stock Report"
                         });
                     } else if (reportType === "items_report") {
-                        OkwUI.dataTable(host, {
+                        renderStyledReportTable(host, {
+                            title: "Items Report",
+                            printTitle: "OKWESIWA CO LTD — Items Report",
+                            rows: d.itemsReport || [],
                             columns: [
-                                { key: "barcode", label: "Barcode" },
-                                { key: "name", label: "Item" },
-                                { key: "category", label: "Category" },
-                                { key: "purchased_qty", label: "Purchased Qty", numeric: true },
-                                { key: "sold_qty", label: "Sold Qty", numeric: true },
-                                { key: "stock", label: "Current Stock", numeric: true },
-                                { key: "revenue", label: "Revenue", numeric: true, render: fmt },
-                                { key: "cost", label: "Cost", numeric: true, render: fmt }
-                            ],
-                            rows: d.itemsReport || [], exportFilename: "okwesiwa-items-report.xlsx", printTitle: "Items Report"
+                                { key: "product", label: "Product" },
+                                { key: "sku", label: "SKU" },
+                                { key: "description", label: "Description", wrap: true },
+                                { key: "purchase_date", label: "Purchase Date", format: shortDateFmt },
+                                { key: "purchase", label: "Purchase" },
+                                { key: "lot_number", label: "Lot Number" },
+                                { key: "supplier", label: "Supplier" },
+                                { key: "purchase_price", label: "Purchase Price", numeric: true, sum: true, format: cediFmt },
+                                { key: "sell_date", label: "Sell Date", format: shortDateFmt },
+                                { key: "sale", label: "Sale" },
+                                { key: "customer", label: "Customer" },
+                                { key: "location", label: "Location" },
+                                { key: "sell_quantity", label: "Sell Quantity", numeric: true, sum: true, sumType: "qty", format: v => Number(v || 0).toLocaleString() },
+                                { key: "selling_price", label: "Selling Price", numeric: true, sum: true, format: cediFmt },
+                                { key: "subtotal", label: "Subtotal", numeric: true, sum: true, format: cediFmt }
+                            ]
                         });
                     } else if (reportType === "product_purchase") {
-                        OkwUI.dataTable(host, {
+                        renderStyledReportTable(host, {
+                            title: "Product Purchase Report",
+                            printTitle: "OKWESIWA CO LTD — Product Purchase Report",
+                            rows: d.productPurchaseReport || [],
                             columns: [
-                                { key: "date", label: "Date" },
-                                { key: "po_number", label: "PO #" },
+                                { key: "product", label: "Product" },
+                                { key: "sku", label: "SKU" },
                                 { key: "supplier", label: "Supplier" },
-                                { key: "barcode", label: "Barcode" },
-                                { key: "name", label: "Item" },
-                                { key: "qty", label: "Qty", numeric: true },
-                                { key: "unit_cost", label: "Unit Cost", numeric: true, render: fmt },
-                                { key: "total", label: "Total", numeric: true, render: fmt }
-                            ],
-                            rows: d.productPurchaseReport || [], exportFilename: "okwesiwa-product-purchase.xlsx", printTitle: "Product Purchase Report"
+                                { key: "reference_no", label: "Reference No" },
+                                { key: "date", label: "Date", format: shortDateFmt },
+                                { key: "quantity", label: "Quantity", numeric: true, sum: true, sumType: "qty", format: v => Number(v || 0).toLocaleString() },
+                                { key: "total_unit_adjusted", label: "Total Unit Adjusted", numeric: true, sum: true, sumType: "qty", format: v => Number(v || 0).toLocaleString() },
+                                { key: "unit_purchase_price", label: "Unit Purchase Price", numeric: true, sum: true, format: cediFmt },
+                                { key: "subtotal", label: "Subtotal", numeric: true, sum: true, format: cediFmt }
+                            ]
                         });
                     } else if (reportType === "product_sell") {
                         OkwUI.dataTable(host, {
@@ -2055,16 +2320,106 @@
                             rows: d.taxReport || [], exportFilename: "okwesiwa-tax-report.xlsx", printTitle: "OKWESIWA CO LTD — Tax Report"
                         });
                     } else if (reportType === "adj") {
-                        OkwUI.dataTable(host, {
-                            columns: [
-                                { key: "created_at", label: "Date", render: v => new Date(v).toLocaleString() },
-                                { key: "product_name", label: "Item" },
-                                { key: "product_barcode", label: "Barcode" },
-                                { key: "qty_adjusted", label: "Change", numeric: true },
-                                { key: "variance_value", label: "Cost Impact", numeric: true, render: fmt },
-                                { key: "reason", label: "Reason" }
+                        const adjRows = d.stockAdjustments || [];
+                        const adjSum = d.stockAdjustmentSummary || {
+                            total_normal: adjRows.filter(a => String(a.adjustment_type || "").toLowerCase() === "normal").reduce((s, a) => s + Number(a.total_amount || 0), 0),
+                            total_abnormal: adjRows.filter(a => String(a.adjustment_type || "").toLowerCase() === "abnormal").reduce((s, a) => s + Number(a.total_amount || 0), 0),
+                            total_stock_adjustment: adjRows.reduce((s, a) => s + Number(a.total_amount || 0), 0),
+                            total_amount_recovered: adjRows.reduce((s, a) => s + Number(a.total_amount_recovered || 0), 0)
+                        };
+                        host.innerHTML = `
+                            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:16px;margin-bottom:18px;">
+                                <div style="background:var(--color-surface);border:1px solid var(--color-border);border-radius:10px;padding:16px;">
+                                    <table style="width:100%;border-collapse:collapse;font-size:14px;">
+                                        <tbody>
+                                            <tr style="border-bottom:1px solid var(--color-border);">
+                                                <td style="padding:10px 8px;font-weight:600;">Total Normal:</td>
+                                                <td style="padding:10px 8px;text-align:right;font-weight:700;">${esc(cediFmt(adjSum.total_normal))}</td>
+                                            </tr>
+                                            <tr style="border-bottom:1px solid var(--color-border);">
+                                                <td style="padding:10px 8px;font-weight:600;">Total Abnormal:</td>
+                                                <td style="padding:10px 8px;text-align:right;font-weight:700;">${esc(cediFmt(adjSum.total_abnormal))}</td>
+                                            </tr>
+                                            <tr>
+                                                <td style="padding:10px 8px;font-weight:700;">Total Stock Adjustment:</td>
+                                                <td style="padding:10px 8px;text-align:right;font-weight:700;color:var(--color-primary,#1F3A60);">${esc(cediFmt(adjSum.total_stock_adjustment))}</td>
+                                            </tr>
+                                        </tbody>
+                                    </table>
+                                </div>
+                                <div style="background:var(--color-surface);border:1px solid var(--color-border);border-radius:10px;padding:16px;display:flex;align-items:center;">
+                                    <table style="width:100%;border-collapse:collapse;font-size:14px;">
+                                        <tbody>
+                                            <tr>
+                                                <td style="padding:10px 8px;font-weight:700;">Total Amount Recovered:</td>
+                                                <td style="padding:10px 8px;text-align:right;font-weight:700;color:var(--color-success,#16A34A);">${esc(cediFmt(adjSum.total_amount_recovered))}</td>
+                                            </tr>
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </div>
+                            <div id="adjTableHost"></div>
+                        `;
+                        renderStyledReportTable(document.getElementById("adjTableHost"), {
+                            title: "Stock Adjustments",
+                            printTitle: "OKWESIWA CO LTD — Stock Adjustment Report",
+                            printKpis: [
+                                { label: "Total Normal", value: cediFmt(adjSum.total_normal) },
+                                { label: "Total Abnormal", value: cediFmt(adjSum.total_abnormal) },
+                                { label: "Total Stock Adjustment", value: cediFmt(adjSum.total_stock_adjustment) },
+                                { label: "Total Amount Recovered", value: cediFmt(adjSum.total_amount_recovered) }
                             ],
-                            rows: d.stockAdjustments || [], exportFilename: "okwesiwa-stock-adjustments.xlsx", printTitle: "OKWESIWA CO LTD — Stock Adjustments"
+                            showTotalFooter: false,
+                            rows: adjRows,
+                            columns: [
+                                {
+                                    key: "id",
+                                    label: "Action",
+                                    noPrint: true,
+                                    renderHtml: (_v, _r, idx) => `<button type="button" class="okw-btn okw-btn-secondary adj-view-btn" data-idx="${idx}" style="padding:4px 10px;font-size:12px;">View</button>`
+                                },
+                                { key: "date", label: "Date", format: shortDateFmt },
+                                { key: "reference_no", label: "Reference No" },
+                                { key: "location", label: "Location" },
+                                {
+                                    key: "adjustment_type",
+                                    label: "Adjustment type",
+                                    renderHtml: v => String(v || "").toLowerCase() === "abnormal"
+                                        ? OkwUI.badge(String(v), "danger")
+                                        : OkwUI.badge(String(v || "Normal"), "info")
+                                },
+                                { key: "total_amount", label: "Total Amount", numeric: true, format: cediFmt },
+                                { key: "total_amount_recovered", label: "Total amount recovered", numeric: true, format: cediFmt },
+                                { key: "reason", label: "Reason", wrap: true },
+                                { key: "added_by", label: "Added By" }
+                            ],
+                            onAfterRender: (tbody, filtered) => {
+                                tbody.querySelectorAll(".adj-view-btn").forEach(btn => {
+                                    btn.addEventListener("click", () => {
+                                        const item = filtered[Number(btn.getAttribute("data-idx"))];
+                                        if (!item) return;
+                                        const detailHtml = `
+                                            <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;font-size:13px;">
+                                                <div><strong>Reference No:</strong> ${esc(item.reference_no || "")}</div>
+                                                <div><strong>Date:</strong> ${esc(shortDateFmt(item.date))}</div>
+                                                <div><strong>Location:</strong> ${esc(item.location || "")}</div>
+                                                <div><strong>Adjustment Type:</strong> ${esc(item.adjustment_type || "Normal")}</div>
+                                                <div><strong>Product:</strong> ${esc(item.product_name || "")} (${esc(item.product_barcode || "")})</div>
+                                                <div><strong>Qty Adjusted:</strong> ${esc(String(item.qty_adjusted ?? 0))}</div>
+                                                <div><strong>Total Amount:</strong> ${esc(cediFmt(item.total_amount))}</div>
+                                                <div><strong>Amount Recovered:</strong> ${esc(cediFmt(item.total_amount_recovered))}</div>
+                                                <div style="grid-column:1/-1;"><strong>Reason:</strong> ${esc(item.reason || "—")}</div>
+                                                <div style="grid-column:1/-1;"><strong>Added By:</strong> ${esc(item.added_by || "Staff")}</div>
+                                            </div>
+                                        `;
+                                        if (OkwUI.modal) {
+                                            OkwUI.modal({ title: "Stock Adjustment Details", bodyHtml: detailHtml, confirmLabel: "Close", hideCancel: true });
+                                        } else {
+                                            OkwUI.toast(`${item.reference_no}: ${item.product_name} (${cediFmt(item.total_amount)})`, "info");
+                                        }
+                                    });
+                                });
+                            }
                         });
                     } else if (reportType === "variance") {
                         const vRows = d.stockVariance || d.stockAdjustments || [];

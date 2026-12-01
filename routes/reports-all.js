@@ -4,6 +4,7 @@ const { safeQuery, withWarnings, warnings } = require('../services/safe-query');
 router.use(withWarnings);
 const { pool } = require('../db/pool');
 const { authenticateToken, MANAGER_ROLES } = require('../middleware/auth');
+const { DEFAULT_BRANCH_NAME } = require('../services/branches');
 
 
 router.get('/api/reports/all', authenticateToken, async (req, res) => {
@@ -37,6 +38,7 @@ router.get('/api/reports/all', authenticateToken, async (req, res) => {
 
         const [products, txns, quotes, deliveries, customers, suppliers, expenses, adjustments, taxes, locations, dailyCloses, poRows, poItems, supplierPays, custGroups, activityLogs, deletedTxns] = await runBounded([
             () => safeQuery(`SELECT barcode, name, COALESCE(brand,'Unbranded') AS brand, COALESCE(category,'General') AS category,
+                              COALESCE(description,'') AS description,
                               COALESCE(price,0) AS price, COALESCE(cost_price,0) AS cost_price, COALESCE(stock,0) AS stock, COALESCE(reorder_level,10) AS reorder_level
                        FROM products WHERE COALESCE(tenant_id, 1) = $1 AND deleted_at IS NULL`, [tenantId]),
             () => safeQuery(`SELECT t.*,
@@ -49,18 +51,27 @@ router.get('/api/reports/all', authenticateToken, async (req, res) => {
             () => safeQuery(`SELECT id, name, phone, COALESCE(customer_type,'Walk-in') AS customer_type, COALESCE(current_balance,0) AS current_balance, created_at FROM customers WHERE COALESCE(tenant_id, 1) = $1`, [tenantId]),
             () => safeQuery(`SELECT id, name, 0::numeric AS balance_owed FROM suppliers WHERE COALESCE(tenant_id, 1) = $1 AND deleted_at IS NULL`, [tenantId]),
             () => safeQuery(`SELECT * FROM expenses WHERE COALESCE(tenant_id, 1) = $3 AND created_at >= $1 AND created_at <= $2${branchClause} ORDER BY created_at DESC`, branchParams),
-            () => safeQuery(`SELECT * FROM stock_adjustments WHERE COALESCE(tenant_id, 1) = $3 AND created_at >= $1 AND created_at <= $2 ORDER BY created_at DESC`, [fromTs, toTs, tenantId]),
+            () => safeQuery(`SELECT sa.*, COALESCE(b.name, '') AS branch_name, COALESCE(u.name, u.username, 'Staff') AS added_by_name
+                       FROM stock_adjustments sa
+                       LEFT JOIN branches b ON b.id = sa.branch_id
+                       LEFT JOIN users u ON u.id = sa.approver_id
+                       WHERE COALESCE(sa.tenant_id, 1) = $3
+                         AND COALESCE(sa.adjustment_date, sa.created_at) >= $1
+                         AND COALESCE(sa.adjustment_date, sa.created_at) <= $2
+                       ORDER BY COALESCE(sa.adjustment_date, sa.created_at) DESC`, [fromTs, toTs, tenantId]),
             () => safeQuery(`SELECT name, rate FROM tax_rules WHERE COALESCE(tenant_id, 1) = $1 AND deleted_at IS NULL AND LOWER(COALESCE(status, 'active')) = 'active'`, [tenantId]),
             () => safeQuery(`SELECT name FROM branches WHERE COALESCE(tenant_id, 1) = $1 AND deleted_at IS NULL ORDER BY name ASC`, [tenantId]),
             () => safeQuery(`SELECT * FROM daily_closes WHERE COALESCE(tenant_id, 1) = $1 AND close_date >= $2::date AND close_date <= $3::date ORDER BY close_date DESC, created_at DESC`, [tenantId, from, to]),
             () => safeQuery(`SELECT po.*, s.name AS supplier_name FROM purchase_orders po LEFT JOIN suppliers s ON s.id = po.supplier_id WHERE COALESCE(po.tenant_id, 1) = $1 AND po.created_at >= $2 AND po.created_at <= $3 ORDER BY po.created_at DESC`, [tenantId, fromTs, toTs]),
-            () => safeQuery(`SELECT poi.*, po.created_at, po.status AS po_status, s.name AS supplier_name, p.name AS product_name
+            () => safeQuery(`SELECT poi.*, COALESCE(po.purchase_date, po.created_at) AS purchase_date, po.created_at,
+                              COALESCE(NULLIF(po.reference_no, ''), 'PO-' || po.id) AS reference_no,
+                              po.status AS po_status, s.name AS supplier_name, p.name AS product_name
                        FROM purchase_order_items poi
                        JOIN purchase_orders po ON po.id = poi.po_id
                        LEFT JOIN suppliers s ON s.id = po.supplier_id
                        LEFT JOIN products p ON p.barcode = poi.product_barcode AND COALESCE(p.tenant_id, 1) = $1
                        WHERE COALESCE(po.tenant_id, 1) = $1 AND po.created_at >= $2 AND po.created_at <= $3
-                       ORDER BY po.created_at DESC`, [tenantId, fromTs, toTs]),
+                       ORDER BY COALESCE(po.purchase_date, po.created_at) DESC`, [tenantId, fromTs, toTs]),
             () => safeQuery(`SELECT sp.*, s.name AS supplier_name FROM supplier_payments sp LEFT JOIN suppliers s ON s.id = sp.supplier_id WHERE COALESCE(sp.tenant_id, 1) = $1 AND sp.created_at >= $2 AND sp.created_at <= $3 ORDER BY sp.created_at DESC`, [tenantId, fromTs, toTs]),
             () => safeQuery(`SELECT * FROM customer_groups WHERE COALESCE(tenant_id, 1) = $1 ORDER BY id ASC`, [tenantId]),
             () => safeQuery(`SELECT a.*, COALESCE(u.name, u.username, 'Staff') AS user_name FROM activity_logs a LEFT JOIN users u ON u.id = a.user_id WHERE COALESCE(a.tenant_id, 1) = $1 AND a.created_at >= $2 AND a.created_at <= $3 ORDER BY a.created_at DESC LIMIT 200`, [tenantId, fromTs, toTs]),
@@ -181,18 +192,42 @@ router.get('/api/reports/all', authenticateToken, async (req, res) => {
         })).slice(0, 100);
         const slowMoverCapital = Number(slowMovers.reduce((s, p) => s + Number(p.stock_value || 0), 0).toFixed(2));
 
-        const enrichedAdjustments = adjustments.map(a => {
-            const prod = prodMap.get(a.product_barcode) || {};
-            const qtyAdj = Number(a.quantity_adjusted ?? a.quantity_change ?? 0);
-            const costPrice = Number(prod.cost_price || 0);
-            return {
-                ...a,
-                product_name: prod.name || a.product_barcode || 'Unknown Item',
-                qty_adjusted: qtyAdj,
-                cost_price: costPrice,
-                variance_value: Number((qtyAdj * costPrice).toFixed(2))
-            };
-        });
+        const adjByBarcode = new Map();
+        const enrichedAdjustments = adjustments
+            .filter(a => !branch || !a.branch_name || a.branch_name.toLowerCase() === branch.toLowerCase())
+            .map(a => {
+                const prod = prodMap.get(a.product_barcode) || {};
+                const qtyAdj = Number(a.quantity_adjusted ?? a.quantity_change ?? 0);
+                const costPrice = Number(a.unit_price || prod.cost_price || 0);
+                const rawTotal = Number(a.total_amount || 0);
+                const totalAmount = rawTotal > 0 ? rawTotal : Number((Math.abs(qtyAdj) * costPrice).toFixed(2));
+                const recovered = Number(a.total_amount_recovered || 0);
+                const adjType = a.adjustment_type && String(a.adjustment_type).trim() ? String(a.adjustment_type).trim() : 'Normal';
+                if (a.product_barcode) {
+                    adjByBarcode.set(a.product_barcode, Number(((adjByBarcode.get(a.product_barcode) || 0) + Math.abs(qtyAdj)).toFixed(3)));
+                }
+                return {
+                    ...a,
+                    date: a.adjustment_date || a.created_at,
+                    reference_no: (a.reference_no && String(a.reference_no).trim()) || ('ADJ-' + a.id),
+                    location: (a.branch_name && String(a.branch_name).trim()) || DEFAULT_BRANCH_NAME,
+                    adjustment_type: adjType,
+                    total_amount: Number(totalAmount.toFixed(2)),
+                    total_amount_recovered: Number(recovered.toFixed(2)),
+                    added_by: a.added_by_name || 'Staff',
+                    product_name: prod.name || a.product_barcode || 'Unknown Item',
+                    qty_adjusted: qtyAdj,
+                    cost_price: costPrice,
+                    variance_value: Number((qtyAdj * costPrice).toFixed(2))
+                };
+            });
+
+        const stockAdjustmentSummary = {
+            total_normal: Number(enrichedAdjustments.filter(a => a.adjustment_type.toLowerCase() === 'normal').reduce((s, a) => s + a.total_amount, 0).toFixed(2)),
+            total_abnormal: Number(enrichedAdjustments.filter(a => a.adjustment_type.toLowerCase() === 'abnormal').reduce((s, a) => s + a.total_amount, 0).toFixed(2)),
+            total_stock_adjustment: Number(enrichedAdjustments.reduce((s, a) => s + a.total_amount, 0).toFixed(2)),
+            total_amount_recovered: Number(enrichedAdjustments.reduce((s, a) => s + a.total_amount_recovered, 0).toFixed(2))
+        };
 
         const profitByItem = Array.from(itemPerfMap.values()).map(i => {
             const profit = i.revenue - i.cost;
@@ -260,8 +295,50 @@ router.get('/api/reports/all', authenticateToken, async (req, res) => {
         ];
 
         const supplierCustomerReport = [
-            ...suppliers.map(s => ({ contact: s.name, type: 'Supplier', total: Number(poRows.filter(p => p.supplier_id === s.id).reduce((sum, p) => sum + Number(p.total_amount || 0), 0).toFixed(2)), due: Number(s.balance_owed || 0) })),
-            ...customers.map(c => ({ contact: c.name, type: 'Customer', total: Number(txns.filter(t => t.customer_id === c.id && !t.is_return).reduce((sum, t) => sum + Number(t.total_amount || 0), 0).toFixed(2)), due: Number(c.current_balance || 0) }))
+            ...suppliers.map(s => {
+                const sPos = poRows.filter(p => p.supplier_id === s.id);
+                const totalPurchase = sPos
+                    .filter(p => !['cancelled', 'returned', 'return'].includes(String(p.status || '').toLowerCase()))
+                    .reduce((sum, p) => sum + Number(p.total_amount || 0), 0);
+                const totalPurchaseReturn = sPos
+                    .filter(p => ['returned', 'return'].includes(String(p.status || '').toLowerCase()))
+                    .reduce((sum, p) => sum + Number(p.total_amount || 0), 0);
+                const totalPaidPo = sPos
+                    .filter(p => !['cancelled', 'returned', 'return'].includes(String(p.status || '').toLowerCase()))
+                    .reduce((sum, p) => sum + Number(p.paid_amount || 0), 0);
+                const due = Math.max(0, totalPurchase - totalPurchaseReturn - totalPaidPo);
+                return {
+                    contact: s.name,
+                    type: 'Supplier',
+                    total_purchase: Number(totalPurchase.toFixed(2)),
+                    total_purchase_return: Number(totalPurchaseReturn.toFixed(2)),
+                    total_sale: 0,
+                    total_sell_return: 0,
+                    opening_balance_due: 0,
+                    due: Number(due.toFixed(2)),
+                    total: Number(totalPurchase.toFixed(2))
+                };
+            }),
+            ...customers.map(c => {
+                const totalSale = txns
+                    .filter(t => t.customer_id === c.id && !t.is_return)
+                    .reduce((sum, t) => sum + Number(t.total_amount || 0), 0);
+                const totalSellReturn = txns
+                    .filter(t => t.customer_id === c.id && t.is_return)
+                    .reduce((sum, t) => sum + Math.abs(Number(t.total_amount || 0)), 0);
+                const due = Number(c.current_balance || 0);
+                return {
+                    contact: c.name,
+                    type: 'Customer',
+                    total_purchase: 0,
+                    total_purchase_return: 0,
+                    total_sale: Number(totalSale.toFixed(2)),
+                    total_sell_return: Number(totalSellReturn.toFixed(2)),
+                    opening_balance_due: 0,
+                    due: Number(due.toFixed(2)),
+                    total: Number(totalSale.toFixed(2))
+                };
+            })
         ];
 
         const customerGroupsReport = custGroups.map(g => {
@@ -278,18 +355,37 @@ router.get('/api/reports/all', authenticateToken, async (req, res) => {
             stock_value: Number((Math.max(0, Number(p.stock || 0)) * Number(p.cost_price || 0)).toFixed(2))
         }));
 
-        const productPurchaseReport = poItems.map(it => ({
-            date: new Date(it.created_at).toLocaleDateString(),
-            po_number: 'PO-' + it.po_id,
-            supplier: it.supplier_name || 'Supplier',
-            barcode: it.product_barcode,
-            name: it.product_name || it.product_barcode,
-            qty: Number(it.quantity || 0),
-            unit_cost: Number(it.unit_cost || 0),
-            total: Number((Number(it.quantity || 0) * Number(it.unit_cost || 0)).toFixed(2))
-        }));
+        const latestPoByBarcode = new Map();
+        const productPurchaseReport = poItems.map(it => {
+            const qty = Number(it.quantity || 0);
+            const unitCost = Number(it.unit_cost || 0);
+            const sub = Number(it.line_total || (qty * unitCost));
+            const row = {
+                product: it.product_name || it.product_barcode || 'Item',
+                sku: it.product_barcode || '',
+                supplier: it.supplier_name || 'Supplier',
+                reference_no: it.reference_no || ('PO-' + it.po_id),
+                date: it.purchase_date || it.created_at,
+                quantity: qty,
+                total_unit_adjusted: Number(adjByBarcode.get(it.product_barcode) || 0),
+                unit_purchase_price: Number(unitCost.toFixed(2)),
+                subtotal: Number(sub.toFixed(2)),
+                // backward-compatible aliases
+                po_number: it.reference_no || ('PO-' + it.po_id),
+                barcode: it.product_barcode || '',
+                name: it.product_name || it.product_barcode || 'Item',
+                qty,
+                unit_cost: Number(unitCost.toFixed(2)),
+                total: Number(sub.toFixed(2))
+            };
+            if (it.product_barcode && !latestPoByBarcode.has(it.product_barcode)) {
+                latestPoByBarcode.set(it.product_barcode, row);
+            }
+            return row;
+        });
 
         const productSellReport = [];
+        const itemsReport = [];
         const dailySalesByProductMap = new Map();
         const purchMap = new Map();
         for (const it of poItems) {
@@ -307,6 +403,8 @@ router.get('/api/reports/all', authenticateToken, async (req, res) => {
                 const qty = Number(it.qty || 0);
                 const price = Number(it.price || 0);
                 const lineTotal = Number((qty * price).toFixed(2));
+                const p = prodMap.get(it.barcode) || {};
+                const po = latestPoByBarcode.get(it.barcode) || null;
                 productSellReport.push({
                     date: new Date(tx.created_at).toLocaleDateString(),
                     receipt: tx.receipt_number || ('#' + tx.id),
@@ -315,22 +413,29 @@ router.get('/api/reports/all', authenticateToken, async (req, res) => {
                     name: it.name || it.barcode,
                     qty, unit_price: price, total: lineTotal
                 });
+                itemsReport.push({
+                    product: it.name || p.name || it.barcode || 'Item',
+                    sku: it.barcode || p.barcode || '',
+                    description: p.description || p.category || '',
+                    purchase_date: po ? po.date : '',
+                    purchase: po ? po.reference_no : '—',
+                    lot_number: it.batch_number || it.lot_number || '—',
+                    supplier: po ? po.supplier : '—',
+                    purchase_price: Number((po ? po.unit_purchase_price : Number(p.cost_price || 0)).toFixed(2)),
+                    sell_date: tx.created_at,
+                    sale: tx.receipt_number || ('#' + tx.id),
+                    customer: tx.customer_name || 'Walk-in Customer',
+                    location: tx.store_location || DEFAULT_BRANCH_NAME,
+                    sell_quantity: qty,
+                    selling_price: Number(price.toFixed(2)),
+                    subtotal: lineTotal
+                });
                 const dk = `${day}|${it.barcode || it.name}`;
                 const dp = dailySalesByProductMap.get(dk) || { day, barcode: it.barcode || '', name: it.name || it.barcode, qty: 0, sales: 0 };
                 dp.qty += qty; dp.sales = Number((dp.sales + lineTotal).toFixed(2));
                 dailySalesByProductMap.set(dk, dp);
             }
         }
-
-        const itemsReport = products.map(p => {
-            const pInfo = purchMap.get(p.barcode) || { qty: 0, val: 0 };
-            const sInfo = itemPerfMap.get(p.barcode) || { qty: 0, revenue: 0, cost: 0 };
-            return {
-                barcode: p.barcode, name: p.name, category: p.category,
-                purchased_qty: pInfo.qty, sold_qty: sInfo.qty, stock: Number(p.stock || 0),
-                revenue: Number(sInfo.revenue.toFixed(2)), cost: Number(sInfo.cost.toFixed(2))
-            };
-        });
 
         const purchaseSaleProduct = products.map(p => {
             const pInfo = purchMap.get(p.barcode) || { qty: 0, val: 0 };
@@ -390,6 +495,7 @@ router.get('/api/reports/all', authenticateToken, async (req, res) => {
             purchasesBySupplier: suppliers,
             taxReport,
             stockAdjustments: enrichedAdjustments,
+            stockAdjustmentSummary,
             stockVariance: enrichedAdjustments,
             zReport: dailyCloses,
             purchaseSaleSummary,
