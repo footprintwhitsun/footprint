@@ -587,24 +587,92 @@ router.get('/api/reports/all', authenticateToken, async (req, res) => {
         const purchaseSaleProduct = products.map(p => {
             const pInfo = purchMap.get(p.barcode) || { qty: 0, val: 0 };
             const sInfo = itemPerfMap.get(p.barcode) || { qty: 0, revenue: 0, cost: 0 };
+            const po = latestPoByBarcode.get(p.barcode) || null;
             return {
-                name: p.name, barcode: p.barcode,
-                purchased_qty: pInfo.qty, purchased_value: Number(pInfo.val.toFixed(2)),
-                sold_qty: sInfo.qty, sold_value: Number(sInfo.revenue.toFixed(2)),
+                name: p.name,
+                barcode: p.barcode,
+                category: p.category || 'General',
+                brand: p.brand || 'Unbranded',
+                supplier: po ? po.supplier : '—',
+                purchased_qty: pInfo.qty,
+                purchased_value: Number(pInfo.val.toFixed(2)),
+                sold_qty: sInfo.qty,
+                sold_value: Number(sInfo.revenue.toFixed(2)),
                 net_margin: Number((sInfo.revenue - sInfo.cost).toFixed(2))
             };
         }).filter(r => r.purchased_qty > 0 || r.sold_qty > 0);
 
-        const sellPaymentReport = txns.filter(t => !t.is_return).map(t => ({
-            date: new Date(t.created_at).toLocaleDateString(),
-            receipt: t.receipt_number || ('#' + t.id),
-            customer: t.customer_name || 'Walk-in',
-            method: t.payment_method || 'cash',
-            paid_amount: Number(t.paid_amount ?? t.total_amount ?? 0),
-            balance_due: Number(t.balance_due || 0)
-        }));
+        const poById = new Map(poRows.map(po => [po.id, po]));
+        const paidPoIdsFromSp = new Set();
+        const purchasePaymentReport = [
+            ...supplierPays.map(sp => {
+                if (sp.purchase_order_id) paidPoIdsFromSp.add(sp.purchase_order_id);
+                const po = poById.get(sp.purchase_order_id);
+                const poRef = po ? ((po.reference_no && String(po.reference_no).trim()) || ('PO-' + po.id)) : (sp.purchase_order_id ? ('PO-' + sp.purchase_order_id) : '—');
+                return {
+                    id: sp.id,
+                    reference_no: (sp.reference && String(sp.reference).trim()) || ('PP-' + sp.id),
+                    paid_on: sp.created_at,
+                    amount: Number(sp.amount || 0),
+                    supplier: sp.supplier_name || (po && po.supplier_name) || 'Supplier',
+                    payment_method: sp.payment_method || 'Cash',
+                    purchase: poRef,
+                    notes: sp.notes || '',
+                    // backward-compatible aliases
+                    created_at: sp.created_at,
+                    purchase_order_id: poRef,
+                    supplier_name: sp.supplier_name || (po && po.supplier_name) || 'Supplier',
+                    reference: (sp.reference && String(sp.reference).trim()) || ('PP-' + sp.id)
+                };
+            }),
+            ...poRows
+                .filter(po => Number(po.paid_amount || 0) > 0 && !paidPoIdsFromSp.has(po.id))
+                .map(po => {
+                    const poRef = (po.reference_no && String(po.reference_no).trim()) || ('PO-' + po.id);
+                    return {
+                        id: 'po-' + po.id,
+                        reference_no: 'PP-' + po.id,
+                        paid_on: po.paid_on || po.purchase_date || po.created_at,
+                        amount: Number(po.paid_amount || 0),
+                        supplier: po.supplier_name || 'Supplier',
+                        payment_method: po.payment_method || 'Cash',
+                        purchase: poRef,
+                        notes: po.payment_note || '',
+                        created_at: po.paid_on || po.purchase_date || po.created_at,
+                        purchase_order_id: poRef,
+                        supplier_name: po.supplier_name || 'Supplier',
+                        reference: 'PP-' + po.id
+                    };
+                })
+        ];
 
         const nowDate = Date.now();
+        const sellPaymentReport = txns.filter(t => !t.is_return).map(t => {
+            const cust = t.customer_id ? custMap.get(t.customer_id) : null;
+            const ageDays = Math.max(0, Math.floor((nowDate - new Date(t.created_at).getTime()) / 86400000));
+            const invNo = t.receipt_number || ('#' + t.id);
+            const paidAmt = Number(t.paid_amount ?? t.total_amount ?? 0);
+            return {
+                id: t.id,
+                reference_no: 'SP-' + t.id,
+                paid_on: t.created_at,
+                amount: Number(paidAmt.toFixed(2)),
+                age: ageDays === 0 ? 'Today' : `${ageDays} day${ageDays === 1 ? '' : 's'}`,
+                customer: t.customer_name || 'Walk-in Customer',
+                contact_id: cust ? (cust.account_number || ('CUST-' + cust.id)) : '—',
+                customer_group: (cust && cust.customer_type) || 'Walk-in',
+                payment_method: t.payment_method || 'Cash',
+                sell: invNo,
+                user: t.teller_name || 'Staff',
+                balance_due: Number(t.balance_due || 0),
+                // backward-compatible aliases
+                date: new Date(t.created_at).toLocaleDateString(),
+                receipt: invNo,
+                method: t.payment_method || 'Cash',
+                paid_amount: Number(paidAmt.toFixed(2))
+            };
+        });
+
         const paymentByAge = txns.filter(t => !t.is_return && Number(t.balance_due || 0) > 0).map(t => {
             const ageDays = Math.floor((nowDate - new Date(t.created_at).getTime()) / 86400000);
             const due = Number(t.balance_due || 0);
@@ -660,13 +728,16 @@ router.get('/api/reports/all', authenticateToken, async (req, res) => {
             dailySalesProductByDay,
             dailySalesProductKpis,
             purchaseSaleProduct,
-            purchasePaymentReport: supplierPays,
+            purchasePaymentReport,
             sellPaymentReport,
             paymentByAge,
             expenseReport: expenses,
             activityLogReport: activityLogs,
             deletedTransactions: deletedTxns,
             branches: locations.map(l => l.name).filter(Boolean),
+            categories: Array.from(new Set(products.map(p => p.category || 'General'))).sort(),
+            brands: Array.from(new Set(products.map(p => p.brand || 'Unbranded'))).sort(),
+            supplierNames: suppliers.map(s => s.name).filter(Boolean).sort(),
             customerCount: customers.length
         });
     } catch (err) {

@@ -2289,41 +2289,187 @@
                         });
                         renderDsTab("summary");
                     } else if (reportType === "purchase_sale_product") {
-                        OkwUI.dataTable(host, {
-                            columns: [
-                                { key: "name", label: "Item" },
-                                { key: "barcode", label: "Barcode" },
-                                { key: "purchased_qty", label: "Purchased Qty", numeric: true },
-                                { key: "purchased_value", label: "Purchased Value", numeric: true, render: fmt },
-                                { key: "sold_qty", label: "Sold Qty", numeric: true },
-                                { key: "sold_value", label: "Sold Value", numeric: true, render: fmt },
-                                { key: "net_margin", label: "Net Margin", numeric: true, render: fmt }
-                            ],
-                            rows: d.purchaseSaleProduct || [], exportFilename: "okwesiwa-purchase-sale-product.xlsx", printTitle: "Purchase & Sale Product"
+                        const pspTabs = [
+                            { id: "category", label: "Category", filterLabel: "Category", options: d.categories || [], field: "category" },
+                            { id: "brand", label: "Brand", filterLabel: "Brand", options: d.brands || [], field: "brand" },
+                            { id: "supplier", label: "Supplier", filterLabel: "Supplier", options: d.supplierNames || [], field: "supplier" }
+                        ];
+                        const branchOpts = d.branches || [];
+                        host.innerHTML = `
+                            <div id="pspTabBar" style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px;">
+                                ${pspTabs.map((t, i) => `<button type="button" class="okw-btn ${i === 0 ? "okw-btn-primary" : "okw-btn-secondary"} psp-tab-btn" data-tab="${esc(t.id)}">${esc(t.label)}</button>`).join("")}
+                            </div>
+                            <div id="pspTabBody"></div>
+                        `;
+                        const pspBody = document.getElementById("pspTabBody");
+                        const renderPspTab = (tabId) => {
+                            const cfg = pspTabs.find(t => t.id === tabId) || pspTabs[0];
+                            host.querySelectorAll(".psp-tab-btn").forEach(b => {
+                                const active = b.getAttribute("data-tab") === cfg.id;
+                                b.className = "okw-btn " + (active ? "okw-btn-primary" : "okw-btn-secondary") + " psp-tab-btn";
+                            });
+                            pspBody.innerHTML = `
+                                <div style="background:var(--color-surface);border:1px solid var(--color-border);border-radius:10px;padding:16px;margin-bottom:16px;">
+                                    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;align-items:end;">
+                                        <div>
+                                            <label style="display:block;font-size:12px;font-weight:600;margin-bottom:4px;">${esc(cfg.filterLabel)}:</label>
+                                            <select id="pspFilterVal" class="okw-select" style="width:100%;">
+                                                <option value="">All ${esc(cfg.filterLabel)}</option>
+                                                ${cfg.options.map(opt => `<option value="${esc(opt)}">${esc(opt)}</option>`).join("")}
+                                            </select>
+                                        </div>
+                                        <div>
+                                            <label style="display:block;font-size:12px;font-weight:600;margin-bottom:4px;">Period (From):</label>
+                                            <input type="date" id="pspFrom" class="okw-input" value="${esc(dateRange.from)}" style="width:100%;">
+                                        </div>
+                                        <div>
+                                            <label style="display:block;font-size:12px;font-weight:600;margin-bottom:4px;">Period (To):</label>
+                                            <input type="date" id="pspTo" class="okw-input" value="${esc(dateRange.to)}" style="width:100%;">
+                                        </div>
+                                        <div>
+                                            <label style="display:block;font-size:12px;font-weight:600;margin-bottom:4px;">Business Location:</label>
+                                            <select id="pspBranch" class="okw-select" style="width:100%;">
+                                                <option value="All Branches">All Locations</option>
+                                                ${branchOpts.map(br => `<option value="${esc(br)}" ${br === selectedBranch ? "selected" : ""}>${esc(br)}</option>`).join("")}
+                                            </select>
+                                        </div>
+                                        <div>
+                                            <button type="button" id="pspSearchBtn" class="okw-btn okw-btn-primary" style="width:100%;">Search</button>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div id="pspResultHost">
+                                    <div style="background:var(--color-surface);border:1px solid var(--color-border);border-radius:10px;padding:32px 20px;text-align:center;color:var(--color-text-muted);font-size:14px;">
+                                        Choose your filters above and click <strong>Search</strong> to view the report.
+                                    </div>
+                                </div>
+                            `;
+                            document.getElementById("pspSearchBtn").addEventListener("click", async () => {
+                                const resHost = document.getElementById("pspResultHost");
+                                const fVal = document.getElementById("pspFilterVal").value;
+                                const fFrom = document.getElementById("pspFrom").value || dateRange.from;
+                                const fTo = document.getElementById("pspTo").value || dateRange.to;
+                                const fBr = document.getElementById("pspBranch").value || "All Branches";
+                                resHost.innerHTML = "<div style=\"padding:24px;text-align:center;color:var(--color-text-muted);\">Loading report...</div>";
+                                try {
+                                    const brQ = fBr !== "All Branches" ? "&branch=" + encodeURIComponent(fBr) : "";
+                                    const r = await fetch("/api/reports/all?from=" + encodeURIComponent(fFrom) + "&to=" + encodeURIComponent(fTo) + brQ, { headers, credentials: "include" });
+                                    if (!r.ok) throw new Error("Failed to load");
+                                    const payload = await r.json();
+                                    let rows = payload.purchaseSaleProduct || [];
+                                    if (fVal) {
+                                        rows = rows.filter(x => String(x[cfg.field] || "").toLowerCase() === fVal.toLowerCase());
+                                    }
+                                    renderStyledReportTable(resHost, {
+                                        title: "Purchase & Sale Product — By " + cfg.label,
+                                        printTitle: "OKWESIWA CO LTD — Purchase & Sale Product (" + cfg.label + ")",
+                                        rows,
+                                        columns: [
+                                            { key: "name", label: "Product" },
+                                            { key: "barcode", label: "SKU" },
+                                            { key: cfg.field, label: cfg.filterLabel },
+                                            { key: "purchased_qty", label: "Purchased Qty", numeric: true, sum: true, sumType: "qty", format: v => Number(v || 0).toLocaleString() },
+                                            { key: "purchased_value", label: "Purchased Value", numeric: true, sum: true, format: cediFmt },
+                                            { key: "sold_qty", label: "Sold Qty", numeric: true, sum: true, sumType: "qty", format: v => Number(v || 0).toLocaleString() },
+                                            { key: "sold_value", label: "Sold Value", numeric: true, sum: true, format: cediFmt },
+                                            { key: "net_margin", label: "Net Margin", numeric: true, sum: true, format: cediFmt }
+                                        ]
+                                    });
+                                } catch (_) {
+                                    resHost.innerHTML = "<div style=\"padding:20px;color:var(--color-danger);\">Failed to load report data.</div>";
+                                }
+                            });
+                        };
+                        host.querySelectorAll(".psp-tab-btn").forEach(b => {
+                            b.addEventListener("click", () => renderPspTab(b.getAttribute("data-tab")));
                         });
+                        renderPspTab("category");
                     } else if (reportType === "purchase_payment") {
-                        OkwUI.dataTable(host, {
+                        renderStyledReportTable(host, {
+                            title: "Purchase Payment Report",
+                            printTitle: "OKWESIWA CO LTD — Purchase Payment Report",
+                            rows: d.purchasePaymentReport || [],
                             columns: [
-                                { key: "created_at", label: "Date", render: v => new Date(v).toLocaleDateString() },
-                                { key: "purchase_order_id", label: "PO #" },
-                                { key: "supplier_name", label: "Supplier" },
-                                { key: "payment_method", label: "Method" },
-                                { key: "reference", label: "Reference" },
-                                { key: "amount", label: "Amount Paid", numeric: true, render: fmt }
+                                { key: "reference_no", label: "Reference No" },
+                                { key: "paid_on", label: "Paid on", format: shortDateFmt },
+                                { key: "amount", label: "Amount", numeric: true, sum: true, format: cediFmt },
+                                { key: "supplier", label: "Supplier" },
+                                { key: "payment_method", label: "Payment Method" },
+                                { key: "purchase", label: "Purchase" },
+                                {
+                                    key: "id",
+                                    label: "Action",
+                                    noPrint: true,
+                                    renderHtml: (_v, _r, idx) => `<button type="button" class="okw-btn okw-btn-secondary pp-view-btn" data-idx="${idx}" style="padding:4px 10px;font-size:12px;">View</button>`
+                                }
                             ],
-                            rows: d.purchasePaymentReport || [], exportFilename: "okwesiwa-purchase-payments.xlsx", printTitle: "Purchase Payment Report"
+                            onAfterRender: (tbody, filtered) => {
+                                tbody.querySelectorAll(".pp-view-btn").forEach(btn => {
+                                    btn.addEventListener("click", () => {
+                                        const item = filtered[Number(btn.getAttribute("data-idx"))];
+                                        if (!item) return;
+                                        const html = `
+                                            <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;font-size:13px;">
+                                                <div><strong>Reference No:</strong> ${esc(item.reference_no || "")}</div>
+                                                <div><strong>Paid on:</strong> ${esc(shortDateFmt(item.paid_on))}</div>
+                                                <div><strong>Amount:</strong> ${esc(cediFmt(item.amount))}</div>
+                                                <div><strong>Supplier:</strong> ${esc(item.supplier || "")}</div>
+                                                <div><strong>Payment Method:</strong> ${esc(item.payment_method || "")}</div>
+                                                <div><strong>Purchase:</strong> ${esc(item.purchase || "")}</div>
+                                                <div style="grid-column:1/-1;"><strong>Notes:</strong> ${esc(item.notes || "—")}</div>
+                                            </div>
+                                        `;
+                                        if (OkwUI.modal) OkwUI.modal({ title: "Purchase Payment Details", bodyHtml: html, confirmLabel: "Close", hideCancel: true });
+                                    });
+                                });
+                            }
                         });
                     } else if (reportType === "sell_payment") {
-                        OkwUI.dataTable(host, {
+                        renderStyledReportTable(host, {
+                            title: "Sell Payment Report",
+                            printTitle: "OKWESIWA CO LTD — Sell Payment Report",
+                            rows: d.sellPaymentReport || [],
                             columns: [
-                                { key: "date", label: "Date" },
-                                { key: "receipt", label: "Receipt #" },
+                                { key: "reference_no", label: "Reference No" },
+                                { key: "paid_on", label: "Paid on", format: shortDateFmt },
+                                { key: "amount", label: "Amount", numeric: true, sum: true, format: cediFmt },
+                                { key: "age", label: "Age" },
                                 { key: "customer", label: "Customer" },
-                                { key: "method", label: "Method" },
-                                { key: "paid_amount", label: "Paid", numeric: true, render: fmt },
-                                { key: "balance_due", label: "Due", numeric: true, render: fmt }
+                                { key: "contact_id", label: "Contact ID" },
+                                { key: "customer_group", label: "Customer Group" },
+                                { key: "payment_method", label: "Payment Method" },
+                                { key: "sell", label: "Sell" },
+                                { key: "user", label: "User" },
+                                {
+                                    key: "id",
+                                    label: "Action",
+                                    noPrint: true,
+                                    renderHtml: (_v, _r, idx) => `<button type="button" class="okw-btn okw-btn-secondary sp-view-btn" data-idx="${idx}" style="padding:4px 10px;font-size:12px;">View</button>`
+                                }
                             ],
-                            rows: d.sellPaymentReport || [], exportFilename: "okwesiwa-sell-payments.xlsx", printTitle: "Sell Payment Report"
+                            onAfterRender: (tbody, filtered) => {
+                                tbody.querySelectorAll(".sp-view-btn").forEach(btn => {
+                                    btn.addEventListener("click", () => {
+                                        const item = filtered[Number(btn.getAttribute("data-idx"))];
+                                        if (!item) return;
+                                        const html = `
+                                            <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;font-size:13px;">
+                                                <div><strong>Reference No:</strong> ${esc(item.reference_no || "")}</div>
+                                                <div><strong>Paid on:</strong> ${esc(shortDateFmt(item.paid_on))}</div>
+                                                <div><strong>Amount:</strong> ${esc(cediFmt(item.amount))}</div>
+                                                <div><strong>Age:</strong> ${esc(item.age || "")}</div>
+                                                <div><strong>Customer:</strong> ${esc(item.customer || "")}</div>
+                                                <div><strong>Contact ID:</strong> ${esc(item.contact_id || "—")}</div>
+                                                <div><strong>Customer Group:</strong> ${esc(item.customer_group || "")}</div>
+                                                <div><strong>Payment Method:</strong> ${esc(item.payment_method || "")}</div>
+                                                <div><strong>Sell:</strong> ${esc(item.sell || "")}</div>
+                                                <div><strong>User:</strong> ${esc(item.user || "")}</div>
+                                            </div>
+                                        `;
+                                        if (OkwUI.modal) OkwUI.modal({ title: "Sell Payment Details", bodyHtml: html, confirmLabel: "Close", hideCancel: true });
+                                    });
+                                });
+                            }
                         });
                     } else if (reportType === "payment_by_age") {
                         OkwUI.dataTable(host, {
