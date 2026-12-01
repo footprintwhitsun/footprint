@@ -48,7 +48,7 @@ router.get('/api/reports/all', authenticateToken, async (req, res) => {
                        WHERE COALESCE(t.tenant_id, 1) = $3 AND t.created_at >= $1 AND t.created_at <= $2${branch ? ` AND LOWER(COALESCE(t.store_location, '')) = LOWER($4)` : ''} ORDER BY t.created_at DESC`, branchParams),
             () => safeQuery(`SELECT * FROM pos_quotations WHERE COALESCE(tenant_id, 1) = $3 AND created_at >= $1 AND created_at <= $2${branchClause}`, branchParams),
             () => safeQuery(`SELECT * FROM delivery_notes WHERE COALESCE(tenant_id, 1) = $3 AND created_at >= $1 AND created_at <= $2${branchClause}`, branchParams),
-            () => safeQuery(`SELECT id, name, phone, COALESCE(customer_type,'Walk-in') AS customer_type, COALESCE(current_balance,0) AS current_balance, created_at FROM customers WHERE COALESCE(tenant_id, 1) = $1`, [tenantId]),
+            () => safeQuery(`SELECT id, name, COALESCE(phone,'') AS phone, COALESCE(email,'') AS email, COALESCE(account_number,'') AS account_number, COALESCE(customer_type,'Walk-in') AS customer_type, COALESCE(current_balance,0) AS current_balance, created_at FROM customers WHERE COALESCE(tenant_id, 1) = $1`, [tenantId]),
             () => safeQuery(`SELECT id, name, 0::numeric AS balance_owed FROM suppliers WHERE COALESCE(tenant_id, 1) = $1 AND deleted_at IS NULL`, [tenantId]),
             () => safeQuery(`SELECT * FROM expenses WHERE COALESCE(tenant_id, 1) = $3 AND created_at >= $1 AND created_at <= $2${branchClause} ORDER BY created_at DESC`, branchParams),
             () => safeQuery(`SELECT sa.*, COALESCE(b.name, '') AS branch_name, COALESCE(u.name, u.username, 'Staff') AS added_by_name
@@ -384,9 +384,46 @@ router.get('/api/reports/all', authenticateToken, async (req, res) => {
             return row;
         });
 
+        const custMap = new Map(customers.map(c => [c.id, c]));
+        const catStockMap = new Map();
+        const brandStockMap = new Map();
+        for (const p of products) {
+            const stk = Math.max(0, Number(p.stock || 0));
+            const cat = p.category || 'General';
+            const br = p.brand || 'Unbranded';
+            catStockMap.set(cat, Number(((catStockMap.get(cat) || 0) + stk).toFixed(3)));
+            brandStockMap.set(br, Number(((brandStockMap.get(br) || 0) + stk).toFixed(3)));
+        }
+
+        const extractTxTax = (tb) => {
+            if (!tb) return 0;
+            try {
+                const obj = typeof tb === 'string' ? JSON.parse(tb) : tb;
+                if (typeof obj === 'number') return obj;
+                if (Array.isArray(obj)) {
+                    return obj.reduce((s, item) => s + (item && typeof item === 'object' ? (Number(item.amount ?? item.value ?? item.tax ?? 0) || 0) : (Number(item) || 0)), 0);
+                }
+                if (obj && typeof obj === 'object') {
+                    if (obj.total != null) return Number(obj.total) || 0;
+                    if (obj.totalTax != null) return Number(obj.totalTax) || 0;
+                    return Object.values(obj).reduce((s, v) => s + (Number(v) || 0), 0);
+                }
+            } catch (_) {}
+            return 0;
+        };
+
         const productSellReport = [];
         const itemsReport = [];
         const dailySalesByProductMap = new Map();
+        const psGroupedByDateMap = new Map();
+        const psByCatMap = new Map();
+        const psByBrandMap = new Map();
+        const dsSummaryMap = new Map();
+        const dsByDayMap = new Map();
+        const dsAllInvoices = new Set();
+        let dsTotalQty = 0;
+        let dsTotalSales = 0;
+
         const purchMap = new Map();
         for (const it of poItems) {
             const k = it.product_barcode;
@@ -399,43 +436,153 @@ router.get('/api/reports/all', authenticateToken, async (req, res) => {
             if (tx.is_return) continue;
             const day = new Date(tx.created_at).toISOString().slice(0, 10);
             const items = Array.isArray(tx.items) ? tx.items : (typeof tx.items === 'string' ? JSON.parse(tx.items || '[]') : []);
+            const cust = tx.customer_id ? custMap.get(tx.customer_id) : null;
+            const invNo = tx.receipt_number || ('#' + tx.id);
+            const txTaxTotal = extractTxTax(tx.tax_breakdown);
+            const txDiscTotal = Number(tx.discount_amount || 0);
+            const itemsGrossSum = items.reduce((s, it) => s + (Number(it.qty || 0) * Number(it.price || 0)), 0);
+
+            if (items.length) dsAllInvoices.add(invNo);
+
             for (const it of items) {
                 const qty = Number(it.qty || 0);
                 const price = Number(it.price || 0);
-                const lineTotal = Number((qty * price).toFixed(2));
+                const grossLine = qty * price;
+                const share = itemsGrossSum > 0 ? (grossLine / itemsGrossSum) : 0;
+                const lineDisc = Number(it.discount || 0) || Number((txDiscTotal * share).toFixed(2));
+                const lineTax = Number((txTaxTotal * share).toFixed(2));
+                const lineTotal = Number(Math.max(0, grossLine - lineDisc).toFixed(2));
+                const priceIncTax = qty > 0 ? Number(((lineTotal + lineTax) / qty).toFixed(2)) : Number(price.toFixed(2));
                 const p = prodMap.get(it.barcode) || {};
                 const po = latestPoByBarcode.get(it.barcode) || null;
+                const prodName = it.name || p.name || it.barcode || 'Item';
+                const sku = it.barcode || p.barcode || '';
+                const category = p.category || 'General';
+                const brand = p.brand || 'Unbranded';
+                const curStock = Number(p.stock || 0);
+                const custName = tx.customer_name || 'Walk-in Customer';
+                const loc = tx.store_location || DEFAULT_BRANCH_NAME;
+                const cashier = tx.teller_name || 'Staff';
+
+                dsTotalQty += qty;
+                dsTotalSales += lineTotal;
+
                 productSellReport.push({
-                    date: new Date(tx.created_at).toLocaleDateString(),
-                    receipt: tx.receipt_number || ('#' + tx.id),
-                    customer: tx.customer_name || 'Walk-in',
-                    barcode: it.barcode || '',
-                    name: it.name || it.barcode,
-                    qty, unit_price: price, total: lineTotal
+                    product: prodName,
+                    sku,
+                    category,
+                    brand,
+                    current_stock: curStock,
+                    customer_name: custName,
+                    contact_id: cust ? (cust.account_number || ('CUST-' + cust.id)) : '—',
+                    contact_number: (cust && cust.phone) || '—',
+                    email: (cust && cust.email) || '—',
+                    invoice_no: invNo,
+                    date: tx.created_at,
+                    day,
+                    location: loc,
+                    cashier,
+                    purchase_ref_no: po ? po.reference_no : '—',
+                    supplier_name: po ? po.supplier : '—',
+                    quantity: qty,
+                    unit_price: Number(price.toFixed(2)),
+                    discount: Number(lineDisc.toFixed(2)),
+                    tax: lineTax,
+                    price_inc_tax: priceIncTax,
+                    total: lineTotal,
+                    payment_method: tx.payment_method || 'Cash',
+                    // backward-compatible aliases
+                    receipt: invNo,
+                    customer: custName,
+                    barcode: sku,
+                    name: prodName,
+                    qty
                 });
                 itemsReport.push({
-                    product: it.name || p.name || it.barcode || 'Item',
-                    sku: it.barcode || p.barcode || '',
-                    description: p.description || p.category || '',
+                    product: prodName,
+                    sku,
+                    description: p.description || category,
                     purchase_date: po ? po.date : '',
                     purchase: po ? po.reference_no : '—',
                     lot_number: it.batch_number || it.lot_number || '—',
                     supplier: po ? po.supplier : '—',
                     purchase_price: Number((po ? po.unit_purchase_price : Number(p.cost_price || 0)).toFixed(2)),
                     sell_date: tx.created_at,
-                    sale: tx.receipt_number || ('#' + tx.id),
-                    customer: tx.customer_name || 'Walk-in Customer',
-                    location: tx.store_location || DEFAULT_BRANCH_NAME,
+                    sale: invNo,
+                    customer: custName,
+                    location: loc,
                     sell_quantity: qty,
                     selling_price: Number(price.toFixed(2)),
                     subtotal: lineTotal
                 });
-                const dk = `${day}|${it.barcode || it.name}`;
-                const dp = dailySalesByProductMap.get(dk) || { day, barcode: it.barcode || '', name: it.name || it.barcode, qty: 0, sales: 0 };
+
+                const dk = `${day}|${sku || prodName}`;
+                const dp = dailySalesByProductMap.get(dk) || { day, barcode: sku, name: prodName, qty: 0, sales: 0 };
                 dp.qty += qty; dp.sales = Number((dp.sales + lineTotal).toFixed(2));
                 dailySalesByProductMap.set(dk, dp);
+
+                // Product Sell -> Grouped (By Date)
+                const gd = psGroupedByDateMap.get(dk) || { product: prodName, sku, date: day, current_stock: curStock, total_unit_sold: 0, total: 0 };
+                gd.total_unit_sold = Number((gd.total_unit_sold + qty).toFixed(3));
+                gd.total = Number((gd.total + lineTotal).toFixed(2));
+                psGroupedByDateMap.set(dk, gd);
+
+                // Product Sell -> By Category
+                const pc = psByCatMap.get(category) || { category, current_stock: catStockMap.get(category) || 0, total_unit_sold: 0, total: 0 };
+                pc.total_unit_sold = Number((pc.total_unit_sold + qty).toFixed(3));
+                pc.total = Number((pc.total + lineTotal).toFixed(2));
+                psByCatMap.set(category, pc);
+
+                // Product Sell -> By Brand
+                const pb = psByBrandMap.get(brand) || { brand, current_stock: brandStockMap.get(brand) || 0, total_unit_sold: 0, total: 0 };
+                pb.total_unit_sold = Number((pb.total_unit_sold + qty).toFixed(3));
+                pb.total = Number((pb.total + lineTotal).toFixed(2));
+                psByBrandMap.set(brand, pb);
+
+                // Daily Sales by Product -> Summary
+                const sk = sku || prodName;
+                const ds = dsSummaryMap.get(sk) || { product: prodName, sku, category, qty_sold: 0, sales_value: 0, invoicesSet: new Set() };
+                ds.qty_sold = Number((ds.qty_sold + qty).toFixed(3));
+                ds.sales_value = Number((ds.sales_value + lineTotal).toFixed(2));
+                ds.invoicesSet.add(invNo);
+                dsSummaryMap.set(sk, ds);
+
+                // Daily Sales by Product -> By day
+                const dd = dsByDayMap.get(dk) || { date: day, product: prodName, sku, category, qty_sold: 0, sales_value: 0, invoicesSet: new Set() };
+                dd.qty_sold = Number((dd.qty_sold + qty).toFixed(3));
+                dd.sales_value = Number((dd.sales_value + lineTotal).toFixed(2));
+                dd.invoicesSet.add(invNo);
+                dsByDayMap.set(dk, dd);
             }
         }
+
+        const productSellGroupedByDate = Array.from(psGroupedByDateMap.values()).sort((a, b) => b.date.localeCompare(a.date));
+        const productSellByCategory = Array.from(psByCatMap.values()).sort((a, b) => b.total - a.total);
+        const productSellByBrand = Array.from(psByBrandMap.values()).sort((a, b) => b.total - a.total);
+        const dailySalesProductSummary = Array.from(dsSummaryMap.values()).map(r => ({
+            product: r.product,
+            sku: r.sku,
+            category: r.category,
+            qty_sold: r.qty_sold,
+            sales_value: r.sales_value,
+            avg_price: r.qty_sold > 0 ? Number((r.sales_value / r.qty_sold).toFixed(2)) : 0,
+            invoices: r.invoicesSet.size
+        })).sort((a, b) => b.sales_value - a.sales_value);
+        const dailySalesProductByDay = Array.from(dsByDayMap.values()).map(r => ({
+            date: r.date,
+            product: r.product,
+            sku: r.sku,
+            category: r.category,
+            qty_sold: r.qty_sold,
+            sales_value: r.sales_value,
+            avg_price: r.qty_sold > 0 ? Number((r.sales_value / r.qty_sold).toFixed(2)) : 0,
+            invoices: r.invoicesSet.size
+        })).sort((a, b) => b.date.localeCompare(a.date));
+        const dailySalesProductKpis = {
+            quantity_sold: Number(dsTotalQty.toFixed(2)),
+            sales_value: Number(dsTotalSales.toFixed(2)),
+            invoices: dsAllInvoices.size
+        };
 
         const purchaseSaleProduct = products.map(p => {
             const pInfo = purchMap.get(p.barcode) || { qty: 0, val: 0 };
@@ -505,7 +652,13 @@ router.get('/api/reports/all', authenticateToken, async (req, res) => {
             itemsReport,
             productPurchaseReport,
             productSellReport,
+            productSellGroupedByDate,
+            productSellByCategory,
+            productSellByBrand,
             dailySalesByProduct: Array.from(dailySalesByProductMap.values()),
+            dailySalesProductSummary,
+            dailySalesProductByDay,
+            dailySalesProductKpis,
             purchaseSaleProduct,
             purchasePaymentReport: supplierPays,
             sellPaymentReport,

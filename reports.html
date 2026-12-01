@@ -2093,30 +2093,201 @@
                             ]
                         });
                     } else if (reportType === "product_sell") {
-                        OkwUI.dataTable(host, {
-                            columns: [
-                                { key: "date", label: "Date" },
-                                { key: "receipt", label: "Receipt #" },
-                                { key: "customer", label: "Customer" },
-                                { key: "barcode", label: "Barcode" },
-                                { key: "name", label: "Item" },
-                                { key: "qty", label: "Qty", numeric: true },
-                                { key: "unit_price", label: "Unit Price", numeric: true, render: fmt },
-                                { key: "total", label: "Total", numeric: true, render: fmt }
-                            ],
-                            rows: d.productSellReport || [], exportFilename: "okwesiwa-product-sell.xlsx", printTitle: "Product Sell Report"
+                        const psTabs = [
+                            {
+                                id: "detailed",
+                                label: "Detailed",
+                                rows: d.productSellReport || [],
+                                showTotalFooter: true,
+                                columns: [
+                                    { key: "product", label: "Product" },
+                                    { key: "sku", label: "SKU" },
+                                    { key: "customer_name", label: "Customer name" },
+                                    { key: "contact_id", label: "Contact ID" },
+                                    { key: "contact_number", label: "Contact Number" },
+                                    { key: "email", label: "Email" },
+                                    { key: "invoice_no", label: "Invoice No." },
+                                    { key: "date", label: "Date", format: shortDateFmt },
+                                    { key: "quantity", label: "Quantity", numeric: true, sum: true, sumType: "qty", format: v => Number(v || 0).toLocaleString() },
+                                    { key: "unit_price", label: "Unit Price", numeric: true, format: cediFmt },
+                                    { key: "discount", label: "Discount", numeric: true, sum: true, format: cediFmt },
+                                    { key: "tax", label: "Tax", numeric: true, sum: true, format: cediFmt },
+                                    { key: "price_inc_tax", label: "Price inc. tax", numeric: true, format: cediFmt },
+                                    { key: "total", label: "Total", numeric: true, sum: true, format: cediFmt },
+                                    { key: "payment_method", label: "Payment Method" }
+                                ]
+                            },
+                            {
+                                id: "detailed_purchase",
+                                label: "Detailed (With purchase)",
+                                rows: d.productSellReport || [],
+                                showTotalFooter: false,
+                                columns: [
+                                    { key: "product", label: "Product" },
+                                    { key: "sku", label: "SKU" },
+                                    { key: "customer_name", label: "Customer name" },
+                                    { key: "contact_number", label: "Contact Number" },
+                                    { key: "email", label: "Email" },
+                                    { key: "invoice_no", label: "Invoice No." },
+                                    { key: "date", label: "Date", format: shortDateFmt },
+                                    { key: "purchase_ref_no", label: "Purchase ref no." },
+                                    { key: "supplier_name", label: "Supplier Name" },
+                                    { key: "quantity", label: "Quantity", numeric: true, format: v => Number(v || 0).toLocaleString() }
+                                ]
+                            },
+                            {
+                                id: "grouped_date",
+                                label: "Grouped (By Date)",
+                                rows: d.productSellGroupedByDate || [],
+                                showTotalFooter: true,
+                                columns: [
+                                    { key: "product", label: "Product" },
+                                    { key: "sku", label: "SKU" },
+                                    { key: "date", label: "Date", format: shortDateFmt },
+                                    { key: "current_stock", label: "Current stock", numeric: true, format: v => Number(v || 0).toLocaleString() },
+                                    { key: "total_unit_sold", label: "Total unit sold", numeric: true, sum: true, sumType: "qty", format: v => Number(v || 0).toLocaleString() },
+                                    { key: "total", label: "Total", numeric: true, sum: true, format: cediFmt }
+                                ]
+                            },
+                            {
+                                id: "by_category",
+                                label: "By Category",
+                                rows: d.productSellByCategory || [],
+                                showTotalFooter: true,
+                                columns: [
+                                    { key: "category", label: "Category" },
+                                    { key: "current_stock", label: "Current stock", numeric: true, format: v => Number(v || 0).toLocaleString() },
+                                    { key: "total_unit_sold", label: "Total unit sold", numeric: true, sum: true, sumType: "qty", format: v => Number(v || 0).toLocaleString() },
+                                    { key: "total", label: "Total", numeric: true, sum: true, format: cediFmt }
+                                ]
+                            },
+                            {
+                                id: "by_brand",
+                                label: "By Brand",
+                                rows: d.productSellByBrand || [],
+                                showTotalFooter: true,
+                                columns: [
+                                    { key: "brand", label: "Brand" },
+                                    { key: "current_stock", label: "Current stock", numeric: true, format: v => Number(v || 0).toLocaleString() },
+                                    { key: "total_unit_sold", label: "Total unit sold", numeric: true, sum: true, sumType: "qty", format: v => Number(v || 0).toLocaleString() },
+                                    { key: "total", label: "Total", numeric: true, sum: true, format: cediFmt }
+                                ]
+                            }
+                        ];
+                        host.innerHTML = `
+                            <div id="psTabBar" style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px;">
+                                ${psTabs.map((t, i) => `<button type="button" class="okw-btn ${i === 0 ? "okw-btn-primary" : "okw-btn-secondary"} ps-tab-btn" data-tab="${esc(t.id)}">${esc(t.label)}</button>`).join("")}
+                            </div>
+                            <div id="psTabBody"></div>
+                        `;
+                        const psBody = document.getElementById("psTabBody");
+                        const renderPsTab = (tabId) => {
+                            const cfg = psTabs.find(t => t.id === tabId) || psTabs[0];
+                            host.querySelectorAll(".ps-tab-btn").forEach(b => {
+                                const active = b.getAttribute("data-tab") === cfg.id;
+                                b.className = "okw-btn " + (active ? "okw-btn-primary" : "okw-btn-secondary") + " ps-tab-btn";
+                            });
+                            renderStyledReportTable(psBody, {
+                                title: "Product Sell Report — " + cfg.label,
+                                printTitle: "OKWESIWA CO LTD — Product Sell Report (" + cfg.label + ")",
+                                rows: cfg.rows,
+                                columns: cfg.columns,
+                                showTotalFooter: cfg.showTotalFooter
+                            });
+                        };
+                        host.querySelectorAll(".ps-tab-btn").forEach(b => {
+                            b.addEventListener("click", () => renderPsTab(b.getAttribute("data-tab")));
                         });
+                        renderPsTab("detailed");
                     } else if (reportType === "daily_sales_product") {
-                        OkwUI.dataTable(host, {
-                            columns: [
-                                { key: "day", label: "Date" },
-                                { key: "barcode", label: "Barcode" },
-                                { key: "name", label: "Item" },
-                                { key: "qty", label: "Qty Sold", numeric: true },
-                                { key: "sales", label: "Total Sales", numeric: true, render: fmt }
-                            ],
-                            rows: d.dailySalesByProduct || [], exportFilename: "okwesiwa-daily-sales-product.xlsx", printTitle: "Daily Sales by Product"
+                        const dsKpis = d.dailySalesProductKpis || { quantity_sold: 0, sales_value: 0, invoices: 0 };
+                        if (ctx && ctx.kpis) {
+                            ctx.kpis.innerHTML = [
+                                OkwUI.kpiCard({ label: "QUANTITY SOLD", value: Number(dsKpis.quantity_sold || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }), tone: "primary" }),
+                                OkwUI.kpiCard({ label: "SALES VALUE", value: cediFmt(dsKpis.sales_value), tone: "success" }),
+                                OkwUI.kpiCard({ label: "INVOICES", value: Number(dsKpis.invoices || 0).toLocaleString(), tone: "info" })
+                            ].join("");
+                            ctx.kpis.style.display = "";
+                            if (ctx.syncBarVisibility) ctx.syncBarVisibility();
+                        }
+                        const dsTabs = [
+                            {
+                                id: "summary",
+                                label: "Summary",
+                                rows: d.dailySalesProductSummary || [],
+                                columns: [
+                                    { key: "product", label: "Product" },
+                                    { key: "sku", label: "SKU" },
+                                    { key: "category", label: "Category" },
+                                    { key: "qty_sold", label: "Qty sold", numeric: true, format: v => Number(v || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) },
+                                    { key: "sales_value", label: "Sales value", numeric: true, format: cediFmt },
+                                    { key: "avg_price", label: "Avg price", numeric: true, format: cediFmt },
+                                    { key: "invoices", label: "Invoices", numeric: true, format: v => Number(v || 0).toLocaleString() }
+                                ]
+                            },
+                            {
+                                id: "by_day",
+                                label: "By day",
+                                rows: d.dailySalesProductByDay || [],
+                                columns: [
+                                    { key: "date", label: "Date", format: shortDateFmt },
+                                    { key: "product", label: "Product" },
+                                    { key: "sku", label: "SKU" },
+                                    { key: "category", label: "Category" },
+                                    { key: "qty_sold", label: "Qty sold", numeric: true, format: v => Number(v || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) },
+                                    { key: "sales_value", label: "Sales value", numeric: true, format: cediFmt },
+                                    { key: "avg_price", label: "Avg price", numeric: true, format: cediFmt },
+                                    { key: "invoices", label: "Invoices", numeric: true, format: v => Number(v || 0).toLocaleString() }
+                                ]
+                            },
+                            {
+                                id: "detailed",
+                                label: "Detailed",
+                                rows: d.productSellReport || [],
+                                columns: [
+                                    { key: "date", label: "Date", format: shortDateFmt },
+                                    { key: "invoice_no", label: "Invoice No." },
+                                    { key: "customer_name", label: "Customer" },
+                                    { key: "location", label: "Location" },
+                                    { key: "product", label: "Product" },
+                                    { key: "sku", label: "SKU" },
+                                    { key: "quantity", label: "Qty", numeric: true, format: v => Number(v || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) },
+                                    { key: "unit_price", label: "Unit price", numeric: true, format: cediFmt },
+                                    { key: "total", label: "Total", numeric: true, format: cediFmt },
+                                    { key: "cashier", label: "Cashier" }
+                                ]
+                            }
+                        ];
+                        host.innerHTML = `
+                            <div id="dsTabBar" style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px;">
+                                ${dsTabs.map((t, i) => `<button type="button" class="okw-btn ${i === 0 ? "okw-btn-primary" : "okw-btn-secondary"} ds-tab-btn" data-tab="${esc(t.id)}">${esc(t.label)}</button>`).join("")}
+                            </div>
+                            <div id="dsTabBody"></div>
+                        `;
+                        const dsBody = document.getElementById("dsTabBody");
+                        const renderDsTab = (tabId) => {
+                            const cfg = dsTabs.find(t => t.id === tabId) || dsTabs[0];
+                            host.querySelectorAll(".ds-tab-btn").forEach(b => {
+                                const active = b.getAttribute("data-tab") === cfg.id;
+                                b.className = "okw-btn " + (active ? "okw-btn-primary" : "okw-btn-secondary") + " ds-tab-btn";
+                            });
+                            renderStyledReportTable(dsBody, {
+                                title: "Daily Sales by Product — " + cfg.label,
+                                printTitle: "OKWESIWA CO LTD — Daily Sales by Product (" + cfg.label + ")",
+                                printKpis: [
+                                    { label: "Quantity Sold", value: Number(dsKpis.quantity_sold || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) },
+                                    { label: "Sales Value", value: cediFmt(dsKpis.sales_value) },
+                                    { label: "Invoices", value: Number(dsKpis.invoices || 0).toLocaleString() }
+                                ],
+                                showTotalFooter: false,
+                                rows: cfg.rows,
+                                columns: cfg.columns
+                            });
+                        };
+                        host.querySelectorAll(".ds-tab-btn").forEach(b => {
+                            b.addEventListener("click", () => renderDsTab(b.getAttribute("data-tab")));
                         });
+                        renderDsTab("summary");
                     } else if (reportType === "purchase_sale_product") {
                         OkwUI.dataTable(host, {
                             columns: [
