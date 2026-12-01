@@ -575,14 +575,21 @@
         const SEEN_KEY = 'okw_notif_seen_ts';
         let latestTs = 0;
 
-        function updateBadge(list) {
+        function updateBadge(list, forceSeen = false) {
             if (!badge) return;
+            const total = Array.isArray(list) ? list.length : 0;
+            if (total === 0) {
+                badge.style.display = 'none';
+                return;
+            }
             const seenTs = Number(localStorage.getItem(SEEN_KEY) || 0);
-            const unread = seenTs > 0
-                ? list.filter(it => Number(it.ts || 0) > seenTs).length
-                : list.length;
-            badge.textContent = unread > 99 ? '99+' : String(unread);
-            badge.style.display = unread > 0 ? 'inline-block' : 'none';
+            const unread = forceSeen
+                ? 0
+                : (seenTs > 0 ? list.filter(it => Number(it.ts || 0) > seenTs).length : total);
+            const count = unread > 0 ? unread : total;
+            badge.textContent = count > 99 ? '99+' : String(count);
+            badge.style.background = unread > 0 ? '#dc2626' : '#1F3A60';
+            badge.style.display = 'inline-flex';
         }
 
         async function loadFeed(markSeen = false) {
@@ -608,9 +615,9 @@
                 if (markSeen) {
                     const seenVal = Math.max(Date.now(), latestTs);
                     try { localStorage.setItem(SEEN_KEY, String(seenVal)); } catch (_) { }
-                    if (badge) badge.style.display = 'none';
+                    updateBadge(list, true);
                 } else {
-                    updateBadge(list);
+                    updateBadge(list, false);
                 }
                 if (!list.length) {
                     body.innerHTML = '<div style="padding:16px;text-align:center;font-size:12px;color:var(--muted);">No recent alerts.</div>';
@@ -649,7 +656,6 @@
                 dd.classList.add('open');
                 dd.style.display = 'flex';
                 btn.setAttribute('aria-expanded', 'true');
-                if (badge) badge.style.display = 'none';
                 loadFeed(true);
             }
         });
