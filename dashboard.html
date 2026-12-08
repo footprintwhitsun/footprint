@@ -257,21 +257,20 @@
         <!-- Cash Drop Alert Banner -->
         <div id="ceoCashAlertBanner" class="cash-alert-banner"></div>
 
-        <!-- 1. EXECUTIVE & RETAIL SALES KPIs -->
-        <section class="kpi-group" aria-label="Executive and Retail Sales">
+        <!-- 1. EXECUTIVE & RETAIL SALES KPIs (8 CLEAN TILES IN 2 ROWS OF 4) -->
+        <section class="kpi-group" aria-label="Sales and Profit">
             <div class="kpi-group-head">
-                <h2 class="kpi-group-title">Executive &amp; Retail Performance</h2>
+                <h2 class="kpi-group-title">Sales &amp; Profit</h2>
+                <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                    <button type="button" class="super-btn" data-onclick="setCeoBranchTarget()"><i class="fas fa-bullseye"></i> Set Branch Target</button>
+                    <a href="/ceo-portal?tab=approvals-pending" class="super-btn"><i class="fas fa-clock"></i> Approvals (<span id="pendingApprovalsBadge">0</span>)</a>
+                </div>
             </div>
-            <div class="kpi-strip" style="grid-template-columns: 1.5fr 1fr 1fr 1fr 1fr;">
+            <div class="kpi-strip" style="grid-template-columns: repeat(4, 1fr);">
                 <div class="kpi-cell lead" data-onclick="window.location.href='/reports?tab=overview'">
                     <p class="kpi-label">Total Sales</p>
                     <p class="kpi-figure" id="totalSales">--</p>
-                    <div class="kpi-sub" id="ceoRevSub">Executive revenue</div>
-                </div>
-                <div class="kpi-cell" data-onclick="window.location.href='/reports?tab=detailed&report=pnl'">
-                    <p class="kpi-label">Net Sales</p>
-                    <p class="kpi-figure" id="netSales">--</p>
-                    <div class="kpi-sub">After returns</div>
+                    <div class="kpi-sub" id="ceoRevSub">Net sales: --</div>
                 </div>
                 <div class="kpi-cell" data-onclick="window.location.href='/reports?tab=detailed&report=pnl'">
                     <p class="kpi-label">Net Profit</p>
@@ -283,113 +282,42 @@
                     <p class="kpi-figure" id="totalTxns">--</p>
                     <div class="kpi-sub" id="kpiAvgTxnSub">Avg: --</div>
                 </div>
-                <div class="kpi-cell" data-onclick="window.location.href='/reports?tab=detailed&report=branches'">
-                    <p class="kpi-label">Active Branches</p>
-                    <p class="kpi-figure" id="kpiBranches">--</p>
-                    <div class="kpi-sub" id="kpiReturnsSub">Returns: --</div>
+                <div class="kpi-cell" data-onclick="window.location.href='/reports?tab=detailed&report=daily'">
+                    <p class="kpi-label">Today's Live Sales</p>
+                    <p class="kpi-figure" id="liveTodaySales">--</p>
+                    <div class="kpi-sub" id="livePaceSub">Yesterday: -- · Last wk: --</div>
                 </div>
             </div>
         </section>
 
-        <!-- 2. PURCHASING, PAYABLES & EXPENSES KPIs -->
-        <section class="kpi-group" aria-label="Purchasing and Costs">
+        <!-- 2. CASH, PAYABLES & ALERTS KPIs -->
+        <section class="kpi-group" id="ceoLiveSection" aria-label="Cash, Payables and Alerts">
             <div class="kpi-group-head">
-                <h2 class="kpi-group-title">Purchasing, Cash &amp; Costs</h2>
+                <h2 class="kpi-group-title">Cash, Payables &amp; Alerts</h2>
             </div>
-            <div class="kpi-strip" style="grid-template-columns: repeat(5, 1fr);">
-                <div class="kpi-cell" data-onclick="window.location.href='/inventory?tab=orders'">
-                    <p class="kpi-label">Purchases</p>
-                    <p class="kpi-figure" id="totalPurchase">--</p>
-                </div>
-                <div class="kpi-cell" data-onclick="window.location.href='/inventory?tab=suppliers'">
-                    <p class="kpi-label">Owed to Suppliers</p>
-                    <p class="kpi-figure danger" id="purchaseDue">--</p>
-                </div>
-                <div class="kpi-cell" data-onclick="window.location.href='/credit-customers?tab=clients'">
-                    <p class="kpi-label">Invoices Due</p>
-                    <p class="kpi-figure due" id="invoiceDue">--</p>
-                </div>
+            <div class="kpi-strip" style="grid-template-columns: repeat(4, 1fr);">
                 <div class="kpi-cell" data-onclick="window.location.href='/expenses?tab=list'">
                     <p class="kpi-label">Expenses</p>
                     <p class="kpi-figure" id="totalExpense">--</p>
-                </div>
-                <div class="kpi-cell" data-onclick="window.location.href='/inventory?tab=returns'">
-                    <p class="kpi-label">Sale Returns</p>
-                    <p class="kpi-figure" id="totalSellReturn">--</p>
-                </div>
-            </div>
-        </section>
-
-        <!-- 3. COMPANY PORTAL & B2B CREDIT KPIs -->
-        <section class="kpi-group" id="companyKpiSection" aria-label="Company Portal and Credit">
-            <div class="kpi-group-head">
-                <h2 class="kpi-group-title">Company Portal &amp; B2B Credit</h2>
-                <div style="display:flex;gap:8px;">
-                    <a href="/company-portal?tab=proforma" class="super-btn" style="height:26px;font-size:11.5px;"><i class="fas fa-file-invoice"></i> Proforma Invoices</a>
-                    <a href="/company-portal?tab=quick-sale" class="super-btn" style="height:26px;font-size:11.5px;"><i class="fas fa-bolt"></i> Company Quick Sale</a>
-                </div>
-            </div>
-            <div class="kpi-strip" style="grid-template-columns: repeat(5, 1fr);">
-                <div class="kpi-cell" data-onclick="window.location.href='/company-portal?tab=transactions'">
-                    <p class="kpi-label">Company Revenue</p>
-                    <p class="kpi-figure" id="compTotalRevenue">--</p>
+                    <div class="kpi-sub">Operating expenses</div>
                 </div>
                 <div class="kpi-cell" data-onclick="window.location.href='/credit-customers?tab=clients'">
-                    <p class="kpi-label">Credit Owed</p>
-                    <p class="kpi-figure due" id="compCreditOwed">--</p>
-                    <div class="usage-bar-track"><div class="usage-bar-fill" id="creditUsageBar"></div></div>
-                    <div class="kpi-sub">Credit utilization: <strong id="creditUsageLabel">0%</strong></div>
-                </div>
-                <div class="kpi-cell" data-onclick="window.location.href='/credit-customers?tab=clients'">
-                    <p class="kpi-label">Active Debtors</p>
-                    <p class="kpi-figure" id="compActiveDebtors">--</p>
-                </div>
-                <div class="kpi-cell" data-onclick="window.location.href='/company-portal?tab=proforma'">
-                    <p class="kpi-label">Proforma Invoices</p>
-                    <p class="kpi-figure" id="compTotalProforma">--</p>
-                </div>
-                <div class="kpi-cell" data-onclick="window.location.href='/company-portal?tab=transactions'">
-                    <p class="kpi-label">Pending Payments</p>
-                    <p class="kpi-figure due" id="compPendingPayments">--</p>
-                </div>
-            </div>
-        </section>
-
-        <!-- 4. LIVE PACE & CONTROLS -->
-        <section class="controls-panel" id="ceoLiveSection">
-            <div class="controls-head">
-                <div>
-                    <div class="controls-title">Live Pace &amp; Controls</div>
-                    <div class="controls-sub">Today vs yesterday &amp; last week, receivables/payables, blind close variances, and staff flags</div>
-                </div>
-                <div style="display:flex;gap:8px;flex-wrap:wrap;">
-                    <button type="button" class="super-btn" data-onclick="setCeoBranchTarget()"><i class="fas fa-bullseye"></i> Set Branch Target</button>
-                    <a href="/ceo-portal?tab=approvals-pending" class="super-btn"><i class="fas fa-clock"></i> Approvals (<span id="pendingApprovalsBadge"></span>)</a>
-                </div>
-            </div>
-            <div class="pulse-grid">
-                <div class="pulse-card">
-                    <div class="kpi-label">Today's Live Sales</div>
-                    <div id="liveTodaySales" class="kpi-figure">--</div>
-                    <div id="livePaceSub" class="kpi-sub">Yesterday: -- · Last wk: --</div>
-                </div>
-                <div class="pulse-card">
-                    <div class="kpi-label">Owed to OKWESIWA (Receivables)</div>
-                    <div id="liveReceivables" class="kpi-figure due">--</div>
+                    <p class="kpi-label">Owed to OKWESIWA</p>
+                    <p class="kpi-figure due" id="liveReceivables">--</p>
                     <div class="kpi-sub">Open customer balances</div>
                 </div>
-                <div class="pulse-card">
-                    <div class="kpi-label">Owed to Suppliers (Payables)</div>
-                    <div id="livePayables" class="kpi-figure danger">--</div>
+                <div class="kpi-cell" data-onclick="window.location.href='/inventory?tab=suppliers'">
+                    <p class="kpi-label">Owed to Suppliers</p>
+                    <p class="kpi-figure danger" id="livePayables">--</p>
                     <div class="kpi-sub">Unpaid purchase orders</div>
                 </div>
-                <div class="pulse-card">
-                    <div class="kpi-label">Stock Alerts</div>
-                    <div id="liveStockAlerts" class="kpi-figure">--</div>
-                    <div id="liveStockSub" class="kpi-sub">Out of stock / Low stock</div>
+                <div class="kpi-cell" data-onclick="window.location.href='/stock-report'">
+                    <p class="kpi-label">Stock Alerts</p>
+                    <p class="kpi-figure" id="liveStockAlerts">--</p>
+                    <div class="kpi-sub" id="liveStockSub">Out of stock / Low stock</div>
                 </div>
             </div>
-            <div id="ceoLiveControlsSummary" class="pulse-summary">
+            <div id="ceoLiveControlsSummary" class="pulse-summary" style="margin-top:10px;">
                 <span>Loading theft &amp; cash controls...</span>
             </div>
         </section>
@@ -778,20 +706,19 @@
             const avgTxnVal = totalTxnsVal > 0 ? Number(totalSalesVal) / Number(totalTxnsVal) : 0;
 
             setEl('totalSales', fmtC(totalSalesVal));
-            setEl('ceoRevSub', ceoFin && ceoFin.revenue ? `All-branch exec: ${fmtC(ceoFin.revenue)}` : 'Selected period');
-            setEl('netSales', fmtC(netSalesVal));
+            setEl('ceoRevSub', `Net sales: ${fmtC(netSalesVal)}`);
             setEl('kpiProfit', fmtC(netProfitVal));
             setEl('totalTxns', Number(totalTxnsVal || 0).toLocaleString());
             setEl('kpiAvgTxnSub', `Avg ticket: ${fmtC(avgTxnVal)}`);
-            setEl('kpiBranches', ceoFin && ceoFin.branchCount != null ? ceoFin.branchCount : (branchList.length || 1));
-            setEl('kpiReturnsSub', `Returns: ${fmtC(stats.totalSellReturn || 0)}`);
 
-            // 2. Purchasing & Costs KPIs
-            setEl('totalPurchase', fmtC(stats.totalPurchase || 0));
-            setEl('purchaseDue', fmtC(stats.purchaseDue ?? (ceoLive ? ceoLive.payables : 0) ?? 0));
-            setEl('invoiceDue', fmtC(stats.invoiceDue ?? (ceoLive ? ceoLive.receivables : 0) ?? 0));
+            // 2. Cash, Payables & Alerts KPIs (fallback values before ceoLive loads)
             setEl('totalExpense', fmtC(stats.totalExpense ?? (ceoFin ? ceoFin.opex : 0) ?? 0));
-            setEl('totalSellReturn', fmtC(stats.totalSellReturn || 0));
+            setEl('liveReceivables', fmtC((ceoLive && ceoLive.receivables != null) ? ceoLive.receivables : (stats.invoiceDue || 0)));
+            setEl('livePayables', fmtC((ceoLive && ceoLive.payables != null) ? ceoLive.payables : (stats.purchaseDue || 0)));
+            if (!ceoLive) {
+                setEl('liveTodaySales', fmtC(0));
+                setEl('livePaceSub', 'Live pace unavailable');
+            }
 
             // Stock Alert Notice
             const outCount = Number(stats.outOfStockCount || 0);
