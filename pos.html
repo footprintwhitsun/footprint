@@ -2010,6 +2010,10 @@
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
             </button>
             <img src="/okwesiwa-logo.svg" alt="OKWESIWA CO LTD" style="width: auto; max-width: 140px; height: 36px; border-radius: 6px; object-fit: contain; background: #ffffff; padding: 3px 8px; border: 2px solid #F9A51A;">
+            <a href="/dashboard" id="posBackToPortalBtn" style="display:none; align-items:center; gap:6px; margin-left:8px; padding:6px 12px; border-radius:8px; background:#273990; color:#ffffff; text-decoration:none; font-size:12.5px; font-weight:600; white-space:nowrap; border:1px solid rgba(255,255,255,0.2);">
+                <i class="fas fa-arrow-left" style="font-size:11px;"></i>
+                <span id="posBackToPortalLabel">Back to Dashboard</span>
+            </a>
         </div>
 
         <nav id="okw-pos-view-nav" aria-label="POS views" style="display:inline-flex; align-items:center; gap:4px; background:var(--sheet, #ffffff); padding:3px; border-radius:10px; border:1px solid var(--edge-strong, #cbd5e1);">
@@ -4601,14 +4605,26 @@
                 if (sp) sp.textContent = user.role || 'staff';
             }
             const roleNorm = String(user.role || '').toLowerCase().replace(/[\s-]+/g, '_');
-            const isMgrRole = ['manager', 'store_manager', 'ceo', 'admin'].includes(roleNorm);
+            const isMgrRole = ['super_admin', 'super_profile', 'ceo', 'admin', 'manager', 'store_manager'].includes(roleNorm);
+            const portalLabel = (roleNorm === 'super_admin' || roleNorm === 'super_profile')
+                ? 'Super Profile'
+                : (['ceo', 'admin'].includes(roleNorm) ? 'CEO Dashboard' : 'Manager Portal');
+            const backBtn = document.getElementById('posBackToPortalBtn');
+            if (backBtn) {
+                if (isMgrRole) {
+                    backBtn.href = '/dashboard';
+                    const bl = document.getElementById('posBackToPortalLabel');
+                    if (bl) bl.textContent = portalLabel;
+                    backBtn.style.display = 'inline-flex';
+                } else {
+                    backBtn.style.display = 'none';
+                }
+            }
             const mgrLink = document.getElementById('posManagerPortalLink');
             if (mgrLink) {
                 if (isMgrRole) {
-                    mgrLink.href = ['ceo', 'admin'].includes(roleNorm) ? '/ceo-portal' : '/dashboard';
-                    mgrLink.innerHTML = ['ceo', 'admin'].includes(roleNorm)
-                        ? '<i class="fas fa-th-large"></i> CEO Portal'
-                        : '<i class="fas fa-th-large"></i> Manager Portal';
+                    mgrLink.href = '/dashboard';
+                    mgrLink.innerHTML = `<i class="fas fa-th-large"></i> ${portalLabel}`;
                     mgrLink.style.display = 'flex';
                 } else {
                     mgrLink.style.display = 'none';
@@ -4617,9 +4633,9 @@
             const sbDash = document.getElementById('posSidebarDashboardLink');
             if (sbDash) {
                 if (isMgrRole) {
-                    sbDash.href = ['ceo', 'admin'].includes(roleNorm) ? '/ceo-portal' : '/dashboard';
+                    sbDash.href = '/dashboard';
                     const lbl = sbDash.querySelector('span');
-                    if (lbl) lbl.textContent = ['ceo', 'admin'].includes(roleNorm) ? 'CEO Portal' : 'Dashboard';
+                    if (lbl) lbl.textContent = portalLabel;
                     sbDash.style.display = 'flex';
                 } else {
                     sbDash.style.display = 'none';
