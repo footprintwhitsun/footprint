@@ -1164,7 +1164,7 @@
                 const userName = l.user_name || l.user_email || (parsed && parsed.actor_name) || 'System';
                 return {
                     id: l.id || idx,
-                    time: new Date(l.created_at).toLocaleString(),
+                    time: new Date(l.created_at).toLocaleString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }),
                     user: userName,
                     userKey: String(userName).toLowerCase(),
                     role: roleRaw.replace(/_/g, ' ').toUpperCase(),
@@ -1244,7 +1244,7 @@
             const latest = list[0];
             panel.querySelector('#bk-kpis').innerHTML = [
                 OkwUI.kpiCard({ label: 'Stored backups', value: String(list.length), subtext: '30-day rolling retention', tone: 'primary' }),
-                OkwUI.kpiCard({ label: 'Latest backup', value: latest ? new Date(latest.created_at).toLocaleDateString() : 'None', subtext: latest ? String(latest.backup_type || '').toUpperCase() : 'Run one manually', tone: latest ? 'success' : 'warning' }),
+                OkwUI.kpiCard({ label: 'Latest backup', value: latest ? new Date(latest.created_at).toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' }) : 'None', subtext: latest ? String(latest.backup_type || '').toUpperCase() : 'Run one manually', tone: latest ? 'success' : 'warning' }),
                 OkwUI.kpiCard({ label: 'Auto schedule', value: 'Nightly', subtext: 'Runs automatically every night', tone: 'info' })
             ].join('');
             if (!list.length) { host.innerHTML = '<div class="okw-empty">No backups yet.</div>'; return; }
@@ -1264,7 +1264,7 @@
                 ],
                 rows: list.map(b => ({
                     id: b.id,
-                    created: new Date(b.created_at).toLocaleString(),
+                    created: new Date(b.created_at).toLocaleString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }),
                     type: b.backup_type,
                     filename: b.filename,
                     summary: b.summary ? `${b.summary.products || 0} products · ${b.summary.customers || 0} customers · ${b.summary.transactions || 0} sales` : '',

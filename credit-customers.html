@@ -834,7 +834,7 @@
             doc.setFontSize(16);
             doc.text("CUSTOMER STATEMENT", 14, 20);
             doc.setFontSize(10);
-            doc.text(`Statement Date: ${new Date().toLocaleDateString()}`, 14, 28);
+            doc.text(`Statement Date: ${new Date().toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' })}`, 14, 28);
 
             // Account Details
             doc.setFontSize(12);
@@ -857,7 +857,7 @@
             const vatRate = 0; // Frontend uses 0 as server handles VAT calculation
 
             customerTxns.forEach(t => {
-                const date = new Date(t.created_at || t.date).toLocaleDateString();
+                const date = new Date(t.created_at || t.date).toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' });
                 const txnTotal = parseFloat(t.total_amount || t.total || 0);
                 
                 let items = t.items;

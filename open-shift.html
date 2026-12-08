@@ -272,7 +272,7 @@
                     );
                     if (hasRegisteredCash) {
                         const rawStart = sd.shift.start_time || sd.shift.opened_at;
-                        const since = rawStart && !isNaN(new Date(rawStart)) ? `Started at ${new Date(rawStart).toLocaleString()}.` : 'You already have an active register shift.';
+                        const since = rawStart && !isNaN(new Date(rawStart)) ? `Started at ${new Date(rawStart).toLocaleString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })}.` : 'You already have an active register shift.';
                         document.getElementById('osActiveSince').textContent = since;
                         document.getElementById('osMain').style.display = 'none';
                         document.getElementById('osAlreadyOpen').style.display = 'block';

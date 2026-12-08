@@ -119,7 +119,7 @@
 
                     <div class="doc-footer">
                         <span>${esc(profile.name || 'OKWESIWA CO LTD')} — Confidential Payroll Document</span>
-                        <span>Printed: ${esc(new Date().toLocaleString())}</span>
+                        <span>Printed: ${esc(new Date().toLocaleString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }))}</span>
                     </div>
                 </section>`;
         }).join('');

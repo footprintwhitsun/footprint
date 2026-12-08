@@ -396,7 +396,7 @@
                 
                 // Populate Data
                 const date = new Date(data.created_at);
-                document.getElementById('rDate').textContent = date.toLocaleString();
+                document.getElementById('rDate').textContent = date.toLocaleString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
                 const receiptNumber = data.receipt_number || data.id;
                 const rawCashier = String(data.cashier_name || 'Staff').replace(/\s*\(@[^)]*\)\s*/g, '').trim();
                 const cashierName = rawCashier.split(/\s+/)[0] || 'Staff';
@@ -468,7 +468,7 @@
                     const itemTax = finalTotal - netTotal;
                     
                     const wName = item.warranty_name || '';
-                    const wExp = item.warranty_expires_at ? new Date(item.warranty_expires_at).toLocaleDateString() : '';
+                    const wExp = item.warranty_expires_at ? new Date(item.warranty_expires_at).toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' }) : '';
                     const wSerial = item.serial_no ? ` · S/N: ${escHtml(item.serial_no)}` : '';
                     const warrantyLine = wName
                         ? `<div style="font-size:10px; color:#111; font-weight:600; margin-top:3px; padding-left:6px; border-left:2px solid #111;">Warranty: ${escHtml(wName)}${wExp ? ` · Valid until ${escHtml(wExp)}` : ''}${wSerial}</div>`

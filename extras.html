@@ -205,8 +205,8 @@
         OkwUI.dataTable('#att-tbl', {
             columns: [
                 { key: 'staff_name', label: 'Staff' },
-                { key: 'clock_in', label: 'Clock In', render: v => new Date(v).toLocaleString() },
-                { key: 'clock_out', label: 'Clock Out', render: v => v ? new Date(v).toLocaleString() : 'Active' },
+                { key: 'clock_in', label: 'Clock In', render: v => new Date(v).toLocaleString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) },
+                { key: 'clock_out', label: 'Clock Out', render: v => v ? new Date(v).toLocaleString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : 'Active' },
                 { key: 'hours_worked', label: 'Hours', numeric: true },
                 { key: 'is_late', label: 'Status', render: v => v ? OkwUI.badge('Late', 'warning') : OkwUI.badge('On Time', 'success') },
                 { key: 'id', label: 'Action', render: (id, r) => r.clock_out ? '—' : `<button type="button" class="okw-btn okw-btn-outline" data-onclick="window.__clockOut(${id})">Clock Out</button>` }

@@ -281,7 +281,7 @@
                     if (data.active && data.shift) {
                         currentShift = data.shift;
                         const rawStart = data.shift.start_time || data.shift.opened_at;
-                        const startTime = rawStart && !isNaN(new Date(rawStart)) ? new Date(rawStart).toLocaleString() : 'earlier today';
+                        const startTime = rawStart && !isNaN(new Date(rawStart)) ? new Date(rawStart).toLocaleString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : 'earlier today';
                         text.textContent = `Active Shift · Started ${startTime}`;
                         pill.className = 'tx-shift-pill';
                         pill.style.display = 'inline-flex';
@@ -359,7 +359,7 @@
             const slice = list.slice(start, start + effSize);
 
             tbody.innerHTML = slice.map((trx) => {
-                const dateStr = trx.created_at ? new Date(trx.created_at).toLocaleString() : '—';
+                const dateStr = trx.created_at ? new Date(trx.created_at).toLocaleString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—';
                 const pm = String(trx.payment_method || 'cash').toLowerCase();
                 const badgeCls = pm === 'cash' ? 'tx-badge-cash' : (pm === 'momo' ? 'tx-badge-momo' : (pm === 'card' ? 'tx-badge-card' : 'tx-badge-other'));
                 const ref = trx.receipt_number || trx.id;
@@ -377,7 +377,7 @@
                         const label = isActive
                             ? `Warranty: ${first.warranty_name || 'Covered'}${daysLeft !== null ? ` · ${daysLeft}d left` : ''}`
                             : `Warranty Expired`;
-                        const tip = wItems.map(it => `${it.name || 'Item'}: ${it.warranty_name || 'Warranty'}${it.warranty_expires_at ? ' (Valid until ' + new Date(it.warranty_expires_at).toLocaleDateString() + ')' : ''}${it.serial_no ? ' · S/N ' + it.serial_no : ''}`).join(' | ');
+                        const tip = wItems.map(it => `${it.name || 'Item'}: ${it.warranty_name || 'Warranty'}${it.warranty_expires_at ? ' (Valid until ' + new Date(it.warranty_expires_at).toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' }) + ')' : ''}${it.serial_no ? ' · S/N ' + it.serial_no : ''}`).join(' | ');
                         const iconSvg = `<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>`;
                         warrantyBadge = `<div style="margin-top:3px;"><span title="${esc(tip)}" style="display:inline-flex;align-items:center;gap:4px;font-size:11px;font-weight:600;padding:2px 8px;border-radius:999px;background:${isActive ? '#dcfce7' : '#fee2e2'};color:${isActive ? '#166534' : '#991b1b'};">${iconSvg}${esc(label)}</span></div>`;
                     }

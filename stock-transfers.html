@@ -129,7 +129,7 @@
             return {
                 ...r,
                 _items: items,
-                date_str: r.transfer_date ? new Date(r.transfer_date).toLocaleString() : '—',
+                date_str: r.transfer_date ? new Date(r.transfer_date).toLocaleString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—',
                 reference_no: r.reference_no || (`ST-${r.id}`),
                 from_location: r.from_location || '—',
                 to_location: r.to_location || '—',

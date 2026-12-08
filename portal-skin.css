@@ -2646,3 +2646,236 @@ td .okw-btn-danger:hover, tbody .okw-btn-danger:hover { background: #FDE8E8 !imp
 
 /* Prevent flash of default tab before ?tab=... activates on any multi-tab page */
 html.okw-tab-booting .tab-content { display: none !important; }
+
+/* ---- 16. Global Mobile & Tablet Responsiveness Overhaul ------------------ */
+html, body {
+    max-width: 100%;
+    overflow-x: clip;
+}
+
+.app-shell,
+.main-content,
+.page-wrap,
+.container,
+.panel-card,
+.okw-card,
+.card,
+.inventory-card,
+.kpi-group,
+.table-card {
+    max-width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+}
+
+@media (max-width: 992px) {
+    /* Off-canvas sidebar drawer + tap-outside backdrop */
+    .sidebar {
+        position: fixed !important;
+        top: 0 !important;
+        left: 0 !important;
+        bottom: 0 !important;
+        height: 100dvh !important;
+        width: min(288px, 84vw) !important;
+        transform: translateX(-100%) !important;
+        transition: transform 0.22s ease !important;
+        z-index: 10020 !important;
+    }
+
+    .sidebar.active {
+        transform: translateX(0) !important;
+        box-shadow: 4px 0 28px rgba(15, 23, 42, 0.28) !important;
+    }
+
+    .overlay,
+    .sidebar-overlay {
+        display: none;
+        position: fixed !important;
+        inset: 0 !important;
+        background: rgba(15, 23, 42, 0.45) !important;
+        z-index: 10010 !important;
+    }
+
+    .overlay.active,
+    .sidebar-overlay.active {
+        display: block !important;
+    }
+
+    /* Compact mobile topbar: never squeeze or overflow */
+    .okw-topbar {
+        display: flex !important;
+        align-items: center !important;
+        justify-content: space-between !important;
+        gap: 6px !important;
+        left: 0 !important;
+        right: 0 !important;
+        padding: 0 10px !important;
+        width: 100% !important;
+        box-sizing: border-box !important;
+    }
+
+    .okw-topbar-left {
+        flex: 1 1 auto !important;
+        min-width: 0 !important;
+        overflow: hidden !important;
+    }
+
+    .okw-topbar-heading {
+        min-width: 0 !important;
+        overflow: hidden !important;
+    }
+
+    .okw-topbar-title {
+        font-size: 13.5px !important;
+        max-width: 100% !important;
+    }
+
+    .okw-topbar-center {
+        flex: 0 0 auto !important;
+    }
+
+    .okw-topbar-right {
+        flex: 0 0 auto !important;
+        gap: 4px !important;
+    }
+
+    .okw-search-trigger {
+        width: 34px !important;
+        min-width: 34px !important;
+        padding: 0 !important;
+        justify-content: center !important;
+    }
+
+    .okw-search-trigger .label,
+    .okw-search-trigger .okw-kbd,
+    #okw-today-profit-btn span {
+        display: none !important;
+    }
+
+    #okw-today-profit-btn {
+        min-width: 34px !important;
+        padding: 0 8px !important;
+        justify-content: center !important;
+    }
+
+    /* Dashboard & page grids collapse cleanly */
+    .kpi-strip {
+        grid-template-columns: repeat(2, 1fr) !important;
+    }
+
+    .charts-grid-3,
+    .charts-grid-2,
+    .charts-grid,
+    .two-col,
+    .three-col,
+    .pulse-grid,
+    .dashboard-grid {
+        grid-template-columns: 1fr !important;
+    }
+
+    .kpi-group-head,
+    .controls-head,
+    .page-header,
+    .okw-hub-head,
+    .okw-toolbar,
+    .okw-date-row,
+    .filter-bar {
+        flex-wrap: wrap !important;
+        gap: 8px !important;
+    }
+
+    .okw-table-wrap,
+    .table-wrap,
+    .table-scroll-wrapper,
+    .table-card,
+    .card-table,
+    .inventory-card,
+    .panel-card {
+        overflow-x: auto !important;
+        -webkit-overflow-scrolling: touch !important;
+    }
+
+    .okw-filter-popover {
+        min-width: 0 !important;
+        width: min(320px, calc(100vw - 24px)) !important;
+        max-width: calc(100vw - 24px) !important;
+    }
+}
+
+@media (max-width: 640px) {
+    .main-content,
+    body.sidebar-collapsed .main-content {
+        padding: 12px !important;
+    }
+
+    .okw-topbar-center {
+        display: none !important;
+    }
+
+    .okw-notif-dropdown {
+        position: fixed !important;
+        top: calc(var(--topbar-height, 56px) + 6px) !important;
+        left: 8px !important;
+        right: 8px !important;
+        width: auto !important;
+        max-width: none !important;
+        max-height: 72dvh !important;
+    }
+
+    .okw-user-dropdown {
+        position: fixed !important;
+        top: calc(var(--topbar-height, 56px) + 6px) !important;
+        right: 8px !important;
+        left: auto !important;
+        max-width: calc(100vw - 16px) !important;
+    }
+
+    .form-grid,
+    .filter-grid,
+    .okw-grid-2,
+    .okw-grid-3 {
+        grid-template-columns: 1fr !important;
+    }
+
+    .kpi-strip {
+        grid-template-columns: 1fr 1fr !important;
+    }
+
+    .modal-content,
+    .modal-box,
+    .modal-container,
+    .okw-modal {
+        width: calc(100vw - 20px) !important;
+        max-width: calc(100vw - 20px) !important;
+        max-height: 90dvh !important;
+        overflow-y: auto !important;
+        padding: 16px !important;
+        box-sizing: border-box !important;
+    }
+
+    /* Prevent iOS Safari auto-zoom on input focus */
+    input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+    select,
+    textarea {
+        font-size: 16px !important;
+        max-width: 100%;
+        box-sizing: border-box;
+    }
+
+    .okw-date-row {
+        display: flex !important;
+        flex-direction: column !important;
+        align-items: stretch !important;
+    }
+
+    .okw-date-row > * {
+        width: 100% !important;
+    }
+}
+
+@media (max-width: 420px) {
+    .kpi-strip,
+    .okw-kpi-row {
+        grid-template-columns: 1fr !important;
+    }
+}

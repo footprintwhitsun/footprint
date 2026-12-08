@@ -2433,8 +2433,8 @@ function renderTable(tabType) {
             <tr>
                 <td data-label="Proforma #">${inv.invoice_number}</td>
                 <td data-label="Client">${inv.client_name || (inv.notes && inv.notes.includes('Quick Document for') ? inv.notes.split('for ')[1] : 'N/A')}</td>
-                <td data-label="Issue Date">${new Date(inv.issue_date).toLocaleDateString()}</td>
-                <td data-label="Expiry Date">${new Date(inv.expiry_date).toLocaleDateString()}</td>
+                <td data-label="Issue Date">${new Date(inv.issue_date).toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' })}</td>
+                <td data-label="Expiry Date">${new Date(inv.expiry_date).toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' })}</td>
                 <td data-label="Amount">${formatCurrency(inv.total_amount)}</td>
                 <td data-label="Status"><span class="status-badge status-${(inv.status || 'sent').toLowerCase()}">${inv.status || 'Sent'}</span></td>
                 <td data-label="Actions">
@@ -2463,7 +2463,7 @@ function renderTable(tabType) {
         nextBtnId = 'transactionsNextBtn';
         renderRowFn = (trx) => `
             <tr>
-                <td data-label="Date">${new Date(trx.created_at).toLocaleString()}</td>
+                <td data-label="Date">${new Date(trx.created_at).toLocaleString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })}</td>
                 <td data-label="Description">Invoice #${trx.invoice_number || 'N/A'}</td>
                 <td data-label="Type">${trx.transaction_type}</td>
                 <td data-label="Amount">${formatCurrency(trx.amount)}</td>
@@ -2681,7 +2681,7 @@ async function loadDashboard() {
                     analyticBody.innerHTML = data.recentActivity.map(act => `
                         <tr>
                             <td data-label="Timestamp" style="color: #64748b;">
-                                ${act.date ? new Date(act.date).toLocaleDateString('en-GB') : '—'}
+                                ${act.date ? new Date(act.date).toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' }) : '—'}
                                 <span style="font-size:10px; opacity:0.6; display:block;">${act.date ? new Date(act.date).toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'}) : ''}</span>
                             </td>
                             <td data-label="Reference" style="font-family: inherit; font-variant-numeric: tabular-nums; font-size:12px; font-weight:600;">${act.invoice_number ? '#' + act.invoice_number : '—'}</td>
@@ -3323,14 +3323,14 @@ async function printDocument(data, type, terms = '..............................
 
     const items = data.items || [];
     const issueDateObj = new Date(data.issue_date);
-    const dateStr = issueDateObj.toLocaleDateString('en-GB');
+    const dateStr = issueDateObj.toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' });
     
     // Default to +7 days if no expiry date was provided
     let expiryDateObj = data.expiry_date ? new Date(data.expiry_date) : new Date(issueDateObj);
     if (!data.expiry_date) {
         expiryDateObj.setDate(expiryDateObj.getDate() + 7);
     }
-    const expiryStr = expiryDateObj.toLocaleDateString('en-GB');
+    const expiryStr = expiryDateObj.toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' });
     
     const customerInfo = data.client_name || (data.notes && data.notes.includes('for ') ? data.notes.split('for ')[1] : 'N/A');
 
@@ -4592,7 +4592,7 @@ function viewTransaction(trx) {
     
     if (!modal || !body) return;
     
-    const dateStr = new Date(trx.created_at).toLocaleString();
+    const dateStr = new Date(trx.created_at).toLocaleString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
     const amount = parseFloat(trx.amount).toFixed(2);
     
     body.innerHTML = `

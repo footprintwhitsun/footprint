@@ -586,7 +586,7 @@
                                 <button type="button" id="pnl-print-btn" class="okw-btn okw-btn-primary" style="height:34px;padding:0 14px;font-size:12.5px;">Print Profit / Loss Report</button>
                             </div>
 
-                            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:18px;margin-bottom:18px;">
+                            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%, 320px), 1fr));gap:18px;margin-bottom:18px;">
                                 <div class="okw-card" style="padding:18px;">
                                     <h3 style="margin:0 0 10px;font-size:13px;font-weight:800;letter-spacing:0.05em;text-transform:uppercase;color:#b91c1c;border-bottom:2px solid #fecaca;padding-bottom:8px;">COSTS &amp; DEDUCTIONS</h3>
                                     ${renderStmtList(costRows)}
@@ -865,7 +865,7 @@
                         OkwUI.warnIfPartial(d);
                         const s = d.summary || {};
                         const cedi = (n) => "¢ " + Number(n || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-                        const fmtDt = (v) => v ? new Date(v).toLocaleDateString() : "—";
+                        const fmtDt = (v) => v ? new Date(v).toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' }) : "—";
 
                         if (ctx.kpis) {
                             ctx.kpis.innerHTML = `<div class="okw-kpi-row">${[
@@ -1110,7 +1110,7 @@
                                 </div>
                             </div>
                             <div style="font-size:12px;color:var(--color-text-muted,#64748b);margin-bottom:12px;">
-                                Audit Period: <strong>${esc(s.period_from || dateRange.from)}</strong> to <strong>${esc(s.period_to || dateRange.to)}</strong> · Scope: <strong>${esc(s.branch_filter || "All Branches")}</strong> · Generated: ${s.generated_at ? esc(new Date(s.generated_at).toLocaleString()) : ""}
+                                Audit Period: <strong>${esc(s.period_from || dateRange.from)}</strong> to <strong>${esc(s.period_to || dateRange.to)}</strong> · Scope: <strong>${esc(s.branch_filter || "All Branches")}</strong> · Generated: ${s.generated_at ? esc(new Date(s.generated_at).toLocaleString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })) : ""}
                             </div>
                             <div id="br-table-host"></div>
                         `;
@@ -1182,7 +1182,7 @@
                             setActiveTabBtn("txns");
                             OkwUI.dataTable(tblHost, {
                                 columns: [
-                                    { key: "created_at", label: "Date / Time", render: v => v ? esc(new Date(v).toLocaleString()) : "—" },
+                                    { key: "created_at", label: "Date / Time", render: v => v ? esc(new Date(v).toLocaleString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })) : "—" },
                                     { key: "receipt_number", label: "Receipt #", render: v => `<span style="font-family:monospace;font-weight:600;">${esc(v || "—")}</span>` },
                                     { key: "branch", label: "Branch", render: v => esc(v || "Main Branch") },
                                     { key: "cashier_name", label: "Cashier", render: v => esc(v || "Staff") },
@@ -1210,7 +1210,7 @@
                             setActiveTabBtn("audit");
                             OkwUI.dataTable(tblHost, {
                                 columns: [
-                                    { key: "created_at", label: "Timestamp", render: v => v ? esc(new Date(v).toLocaleString()) : "—" },
+                                    { key: "created_at", label: "Timestamp", render: v => v ? esc(new Date(v).toLocaleString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })) : "—" },
                                     { key: "username", label: "User", render: v => esc(v || "System") },
                                     { key: "role", label: "Role", render: v => esc(v || "—") },
                                     { key: "action", label: "Action", render: v => `<span style="font-family:monospace;font-size:12px;">${esc(v || "")}</span>` },
@@ -1284,7 +1284,7 @@
                                         title: "3. Transaction Audit Ledger",
                                         note: txnRows.length > 200 ? `Showing latest 200 of ${txnRows.length} transactions` : `${txnRows.length} transaction(s)`,
                                         columns: [
-                                            { key: "created_at", label: "Date / Time", exportValue: r => r.created_at ? new Date(r.created_at).toLocaleString() : "—" },
+                                            { key: "created_at", label: "Date / Time", exportValue: r => r.created_at ? new Date(r.created_at).toLocaleString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : "—" },
                                             { key: "receipt_number", label: "Receipt #" },
                                             { key: "branch", label: "Branch" },
                                             { key: "cashier_name", label: "Cashier" },
@@ -1302,7 +1302,7 @@
                                         title: "4. System Activity Audit Trail",
                                         note: auditRows.length > 100 ? `Showing latest 100 of ${auditRows.length} entries` : `${auditRows.length} entry(s)`,
                                         columns: [
-                                            { key: "created_at", label: "Timestamp", exportValue: r => r.created_at ? new Date(r.created_at).toLocaleString() : "—" },
+                                            { key: "created_at", label: "Timestamp", exportValue: r => r.created_at ? new Date(r.created_at).toLocaleString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : "—" },
                                             { key: "username", label: "User" },
                                             { key: "role", label: "Role" },
                                             { key: "action", label: "Action" },
@@ -1321,7 +1321,7 @@
                             const summarySheet = window.XLSX.utils.json_to_sheet([
                                 { Metric: "Audit Period", Value: `${s.period_from || dateRange.from} to ${s.period_to || dateRange.to}` },
                                 { Metric: "Branch Scope", Value: s.branch_filter || "All Branches" },
-                                { Metric: "Generated At", Value: s.generated_at ? new Date(s.generated_at).toLocaleString() : new Date().toLocaleString() },
+                                { Metric: "Generated At", Value: s.generated_at ? new Date(s.generated_at).toLocaleString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : new Date().toLocaleString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) },
                                 { Metric: "Total Branches", Value: s.total_branches || 0 },
                                 { Metric: "Total Transactions", Value: s.total_txns || 0 },
                                 { Metric: "Gross Revenue (GH₵)", Value: s.gross_revenue || 0 },
@@ -1426,14 +1426,14 @@
                             btnPlans.style.border = "none";
                             OkwUI.dataTable(tblHost, {
                                 columns: [
-                                    { key: "sale_date", label: "Sale Date", render: (v) => v ? esc(new Date(v).toLocaleDateString()) : "—" },
+                                    { key: "sale_date", label: "Sale Date", render: (v) => v ? esc(new Date(v).toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' })) : "—" },
                                     { key: "receipt_number", label: "Receipt #" },
                                     { key: "customer_name", label: "Customer" },
                                     { key: "store_location", label: "Branch" },
                                     { key: "product_name", label: "Product" },
                                     { key: "warranty_name", label: "Warranty" },
                                     { key: "serial_no", label: "Serial / IMEI", render: (v) => esc(v || "—") },
-                                    { key: "expires_at", label: "Valid Until", render: (v) => v ? esc(new Date(v).toLocaleDateString()) : "—" },
+                                    { key: "expires_at", label: "Valid Until", render: (v) => v ? esc(new Date(v).toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' })) : "—" },
                                     {
                                         key: "status",
                                         label: "Coverage",
@@ -1468,7 +1468,7 @@
                             const newP = Number(r.new_price || 0);
                             const diff = Number((newP - oldP).toFixed(2));
                             return {
-                                date: r.created_at ? new Date(r.created_at).toLocaleString() : "—",
+                                date: r.created_at ? new Date(r.created_at).toLocaleString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : "—",
                                 product_name: r.product_name || "—",
                                 product_barcode: r.product_barcode || "—",
                                 brand: r.brand || "—",
@@ -1533,7 +1533,7 @@
                             const branchOk = selectedBranch === "All Branches" || String(t.store_location || "").toLowerCase() === selectedBranch.toLowerCase();
                             return dateOk && branchOk;
                         }).map(t => ({
-                            date: new Date(t.created_at).toLocaleString(),
+                            date: new Date(t.created_at).toLocaleString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }),
                             receipt: t.receipt_number || ("#" + t.id),
                             items: Array.isArray(t.items) ? t.items.map(i => i.name + " (" + i.qty + ")").join(", ") : "—",
                             cashier: t.cashier_name || t.seller_name || "Staff",
@@ -1565,8 +1565,8 @@
                             return (!dateRange.from || d >= dateRange.from) && (!dateRange.to || d <= dateRange.to);
                         }).map(s => ({
                             staff: s.user_name || "Staff",
-                            start: s.start_time ? new Date(s.start_time).toLocaleString() : "—",
-                            end: s.end_time ? new Date(s.end_time).toLocaleString() : "Active",
+                            start: s.start_time ? new Date(s.start_time).toLocaleString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : "—",
+                            end: s.end_time ? new Date(s.end_time).toLocaleString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : "Active",
                             start_cash: Number(s.start_cash || 0),
                             end_cash: s.end_cash !== null && s.end_cash !== undefined ? Number(s.end_cash) : 0,
                             sales: Number(s.total_sales || 0),
@@ -1604,8 +1604,11 @@
                     const cediFmt = (v) => "¢ " + Number(v || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
                     const shortDateFmt = (v) => {
                         if (!v) return "—";
+                        const s = String(v).trim();
+                        const isoDay = s.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+                        if (isoDay) return `${isoDay[3]}/${isoDay[2]}/${isoDay[1]}`;
                         const dt = new Date(v);
-                        return Number.isNaN(dt.getTime()) ? String(v) : dt.toLocaleDateString(undefined, { year: "numeric", month: "short", day: "2-digit" });
+                        return Number.isNaN(dt.getTime()) ? s : dt.toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' });
                     };
                     const renderStyledReportTable = (container, cfg) => {
                         const allRows = Array.isArray(cfg.rows) ? cfg.rows : [];
@@ -1816,7 +1819,7 @@
                         const fmRows = d.fastMovers || [];
                         const dailyProd = d.dailySalesByProduct || [];
                         host.innerHTML = `
-                            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(360px,1fr));gap:16px;margin-bottom:18px;">
+                            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%, 360px), 1fr));gap:16px;margin-bottom:18px;">
                                 <div style="background:var(--color-surface);border:1px solid var(--color-border);border-radius:10px;padding:16px;">
                                     <h3 style="margin:0 0 12px;font-size:15px;font-weight:700;">Top Trending Products — Units Sold &amp; Revenue</h3>
                                     <div style="position:relative;height:280px;"><canvas id="trendingTopLineChart"></canvas></div>
@@ -1968,7 +1971,7 @@
                                 </div>
                                 <button type="button" id="ps-print-btn" class="okw-btn okw-btn-primary" style="height:34px;padding:0 14px;font-size:12.5px;">Print Purchase &amp; Sale</button>
                             </div>
-                            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:18px;margin-bottom:18px;">
+                            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%, 300px), 1fr));gap:18px;margin-bottom:18px;">
                                 <div class="okw-card" style="padding:18px;">
                                     <h3 style="margin:0 0 10px;font-size:14px;font-weight:800;text-transform:uppercase;letter-spacing:0.04em;color:#b45309;border-bottom:2px solid #fde68a;padding-bottom:8px;">Purchases</h3>
                                     ${renderPairs(purchasePairs)}
@@ -2487,7 +2490,7 @@
                     } else if (reportType === "expense") {
                         OkwUI.dataTable(host, {
                             columns: [
-                                { key: "created_at", label: "Date", render: v => new Date(v).toLocaleDateString() },
+                                { key: "created_at", label: "Date", render: v => new Date(v).toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' }) },
                                 { key: "category", label: "Category" },
                                 { key: "description", label: "Description" },
                                 { key: "store_location", label: "Branch" },
@@ -2499,7 +2502,7 @@
                         const alRows = (d.activityLogReport || []).map(r => ({
                             id: r.id,
                             created_at: r.created_at,
-                            time: r.created_at ? new Date(r.created_at).toLocaleString() : '—',
+                            time: r.created_at ? new Date(r.created_at).toLocaleString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—',
                             user: r.user_name || (r.details && r.details.actor_name) || 'Staff',
                             role: String((r.details && r.details.actor_role) || r.user_role || 'Staff').replace(/_/g, ' ').toUpperCase(),
                             action: r.action,
@@ -2523,12 +2526,12 @@
                     } else if (reportType === "deleted_transactions") {
                         const delRows = (d.deletedTransactions || []).map(r => ({
                             id: r.id,
-                            deleted_on: r.deleted_on ? new Date(r.deleted_on).toLocaleString() : (r.created_at ? new Date(r.created_at).toLocaleString() : '—'),
+                            deleted_on: r.deleted_on ? new Date(r.deleted_on).toLocaleString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : (r.created_at ? new Date(r.created_at).toLocaleString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—'),
                             txn_type: r.txn_type || 'Sell',
                             receipt_number: r.receipt_number || ('#' + r.id),
                             customer_name: r.customer_name || 'Walk-in',
                             store_location: r.store_location || '—',
-                            created_at: r.created_at ? new Date(r.created_at).toLocaleString() : '—',
+                            created_at: r.created_at ? new Date(r.created_at).toLocaleString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—',
                             status: String(r.status || 'Deleted').toUpperCase(),
                             total_amount: Number(r.total_amount || 0),
                             created_by_name: r.created_by_name || 'Staff',
@@ -2645,7 +2648,7 @@
                             total_amount_recovered: adjRows.reduce((s, a) => s + Number(a.total_amount_recovered || 0), 0)
                         };
                         host.innerHTML = `
-                            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:16px;margin-bottom:18px;">
+                            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%, 320px), 1fr));gap:16px;margin-bottom:18px;">
                                 <div style="background:var(--color-surface);border:1px solid var(--color-border);border-radius:10px;padding:16px;">
                                     <table style="width:100%;border-collapse:collapse;font-size:14px;">
                                         <tbody>
@@ -2749,7 +2752,7 @@
                         "</div><div id=\"rep-var-tbl\"></div>";
                         OkwUI.dataTable("#rep-var-tbl", {
                             columns: [
-                                { key: "created_at", label: "Date", render: v => new Date(v).toLocaleString() },
+                                { key: "created_at", label: "Date", render: v => new Date(v).toLocaleString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) },
                                 { key: "product_name", label: "Item" },
                                 { key: "product_barcode", label: "Barcode" },
                                 { key: "qty_adjusted", label: "Qty Variance", numeric: true, render: v => Number(v || 0) < 0 ? OkwUI.badge(String(v), "danger") : OkwUI.badge("+" + Number(v || 0), "success") },
@@ -2846,7 +2849,7 @@
 
                 OkwUI.dataTable(tblHost, {
                     columns: [
-                        { key: 'date', label: 'Date', render: v => v ? new Date(v).toLocaleString() : '' },
+                        { key: 'date', label: 'Date', render: v => v ? new Date(v).toLocaleString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '' },
                         { key: 'invoice_no', label: 'Invoice No.' },
                         { key: 'customer_name', label: 'Customer name' },
                         { key: 'location', label: 'Location' },
@@ -2878,7 +2881,7 @@
                 const totExp = rows.reduce((a, r) => a + Number(r.total_amount || 0), 0);
                 OkwUI.dataTable(tblHost, {
                     columns: [
-                        { key: 'date', label: 'Date', render: v => v ? new Date(v).toLocaleDateString() : '' },
+                        { key: 'date', label: 'Date', render: v => v ? new Date(v).toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' }) : '' },
                         { key: 'reference_no', label: 'Reference No' },
                         { key: 'category', label: 'Expense Category' },
                         { key: 'location', label: 'Location' },

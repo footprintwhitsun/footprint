@@ -124,7 +124,7 @@
         if (!v) return '—';
         const d = new Date(v);
         if (Number.isNaN(d.getTime())) return String(v).slice(0, 10);
-        return d.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: '2-digit' });
+        return d.toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' });
     };
     const currentUser = (() => {
         try { return JSON.parse(localStorage.getItem('currentUser') || localStorage.getItem('companyUser') || '{}'); }

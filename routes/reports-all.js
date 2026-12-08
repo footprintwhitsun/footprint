@@ -666,7 +666,7 @@ router.get('/api/reports/all', authenticateToken, async (req, res) => {
                 user: t.teller_name || 'Staff',
                 balance_due: Number(t.balance_due || 0),
                 // backward-compatible aliases
-                date: new Date(t.created_at).toLocaleDateString(),
+                date: new Date(t.created_at).toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' }),
                 receipt: invNo,
                 method: t.payment_method || 'Cash',
                 paid_amount: Number(paidAmt.toFixed(2))
@@ -1415,7 +1415,7 @@ router.get('/api/notifications/feed', authenticateToken, async (req, res) => {
                 title: `${p.product_name || 'Product'}: GH₵ ${oldP.toFixed(2)} → GH₵ ${newP.toFixed(2)}`,
                 detail: `${p.change_reason || 'Price update'} by ${p.changed_by_name || 'Manager'}`.replace(/[{}[\]()]/g, ''),
                 link: '/catalog-ops',
-                time: p.created_at ? new Date(p.created_at).toLocaleString() : '',
+                time: p.created_at ? new Date(p.created_at).toLocaleString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '',
                 ts: p.created_at ? new Date(p.created_at).getTime() : 0
             });
         }
@@ -1456,7 +1456,7 @@ router.get('/api/notifications/feed', authenticateToken, async (req, res) => {
                 title: `${formatActionTitle(a.action)} by ${a.user_name}`,
                 detail: plain,
                 link: '/reports?tab=detailed&report=activity_log',
-                time: a.created_at ? new Date(a.created_at).toLocaleString() : '',
+                time: a.created_at ? new Date(a.created_at).toLocaleString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '',
                 ts: a.created_at ? new Date(a.created_at).getTime() : 0
             });
         }

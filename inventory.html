@@ -2513,7 +2513,7 @@
                     <tr>
                         <td data-label="Category" style="font-weight:600; color:var(--primary-color);">${OkwUI.escapeHtml(c.name)}</td>
                         <td data-label="Description">${OkwUI.escapeHtml(c.description || '-')}</td>
-                        <td data-label="Created At">${new Date(c.created_at).toLocaleDateString()}</td>
+                        <td data-label="Created At">${new Date(c.created_at).toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' })}</td>
                         <td data-label="Actions">
                             <button class="action-btn btn-delete" data-onclick="deleteCategory(${c.id})" title="Delete"><i class="fas fa-trash"></i></button>
                         </td>
@@ -2691,7 +2691,7 @@
 
                 // Format batch number and expiry date
                 const batchNumber = p.batch_number || '-';
-                const expiryDate = p.expiry_date ? new Date(p.expiry_date).toLocaleDateString() : '-';
+                const expiryDate = p.expiry_date ? new Date(p.expiry_date).toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' }) : '-';
                 
                 rowsHtml += `
                     <tr class="prod-view-row" data-prod-id="${p.id}" style="cursor:pointer;">
@@ -2944,7 +2944,7 @@
             OkwUI.openPrintableRecord({
                 title: 'Product Details',
                 refNumber: p.barcode,
-                date: p.created_at ? new Date(p.created_at).toLocaleDateString() : '',
+                date: p.created_at ? new Date(p.created_at).toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' }) : '',
                 partyLabel: 'Product Name',
                 partyName: p.name,
                 branch: p.business_locations || window.currentUserBranch || 'All Locations',
@@ -3067,7 +3067,7 @@
                 const res = await fetch(`/api/products/${encodeURIComponent(barcode)}/stock-history`, { headers: { Authorization: `Bearer ${token}` } });
                 const data = await res.json().catch(() => ({}));
                 const rows = (data.history || []).map(h => ({
-                    date: h.date ? new Date(h.date).toLocaleString() : '—',
+                    date: h.date ? new Date(h.date).toLocaleString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—',
                     type: h.type || 'Movement',
                     qty_change: h.qty_change !== null && h.qty_change !== undefined ? (Number(h.qty_change) > 0 ? '+' + h.qty_change : String(h.qty_change)) : '—',
                     qty_after: h.qty_after !== null && h.qty_after !== undefined ? String(h.qty_after) : '—',
@@ -3645,7 +3645,7 @@
             doc.setFontSize(11);
             const branchName = window.branchStockKey || window.currentUserBranch || 'All Branches';
             doc.text(`Branch: ${branchName}`, 14, 28);
-            doc.text(`Generated: ${new Date().toLocaleString()}`, 14, 35);
+            doc.text(`Generated: ${new Date().toLocaleString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })}`, 14, 35);
 
             const tableData = dataToExport.map(item => [
                 item.name,
@@ -3863,13 +3863,13 @@
                 if (!d) return '-';
                 const dt = new Date(d);
                 if (isNaN(dt.getTime())) return String(d);
-                return dt.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: '2-digit' });
+                return dt.toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' });
             };
             const supDateTime = (d) => {
                 if (!d) return '-';
                 const dt = new Date(d);
                 if (isNaN(dt.getTime())) return String(d);
-                return dt.toLocaleString(undefined, { year: 'numeric', month: 'short', day: '2-digit', hour: '2-digit', minute: '2-digit' });
+                return dt.toLocaleString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
             };
             const supShortRef = (ref) => {
                 const raw = String(ref || '').trim();
@@ -4580,7 +4580,7 @@ document.getElementById('btnCloseSupStmt').addEventListener('click', function(){
                 const id = p.PO_ID || p.id;
                 const refNo = p.reference_no || (`PO-${id}`);
                 const dateRaw = p.purchase_date || p.created_at;
-                const dateStr = dateRaw ? new Date(dateRaw).toLocaleDateString() : '—';
+                const dateStr = dateRaw ? new Date(dateRaw).toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' }) : '—';
                 const location = p.branch_name || 'Main';
                 const supplierName = p.supplier_name || 'Unknown';
                 const total = Number(p.TotalValue ?? p.total_amount ?? 0);
@@ -4754,7 +4754,7 @@ document.getElementById('btnCloseSupStmt').addEventListener('click', function(){
             
             // Set Date
             const dateEl = document.getElementById('poDateDisplay');
-            if(dateEl) dateEl.textContent = new Date().toLocaleDateString();
+            if(dateEl) dateEl.textContent = new Date().toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' });
 
             // Populate products dropdown & reset new fields
             const prodSelect = document.getElementById('poProduct');
@@ -4791,14 +4791,14 @@ document.getElementById('btnCloseSupStmt').addEventListener('click', function(){
                     if (po.pay_term_number) metaRows.push(['Pay Term', `${po.pay_term_number} ${po.pay_term_type || 'Days'}`]);
                     if (po.shipping_details) metaRows.push(['Shipping Details', po.shipping_details]);
                     if (po.payment_method) metaRows.push(['Payment Method', po.payment_method]);
-                    if (po.paid_on) metaRows.push(['Paid On', new Date(po.paid_on).toLocaleString()]);
+                    if (po.paid_on) metaRows.push(['Paid On', new Date(po.paid_on).toLocaleString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })]);
                     if (po.payment_note) metaRows.push(['Payment Note', po.payment_note]);
                     if (po.document_name) metaRows.push(['Attached Document', po.document_name]);
 
                     OkwUI.openPrintableRecord({
                         title: 'Purchase Order',
                         refNumber: po.reference_no || ('PO-' + po.id),
-                        date: po.purchase_date ? String(po.purchase_date).slice(0, 10) : new Date(po.created_at).toLocaleString(),
+                        date: po.purchase_date ? String(po.purchase_date).slice(0, 10) : new Date(po.created_at).toLocaleString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }),
                         partyLabel: 'Supplier',
                         partyName: po.supplier_name || 'Unknown Supplier',
                         branch: po.branch_name || '',
@@ -5817,7 +5817,7 @@ document.getElementById('btnCloseSupStmt').addEventListener('click', function(){
             doc.setFontSize(18);
             doc.text("Product Performance Report (YTD)", 14, 20);
             doc.setFontSize(11);
-            doc.text(`Generated: ${new Date().toLocaleString()}`, 14, 30);
+            doc.text(`Generated: ${new Date().toLocaleString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })}`, 14, 30);
 
             const tableData = dataToExport.map(item => [
                 item.name,
@@ -5991,7 +5991,7 @@ document.getElementById('btnCloseSupStmt').addEventListener('click', function(){
                     .text-right { text-align: right; }
                 </style></head><body>
                 <h2>Physical Stock Count Sheet</h2>
-                <p>Date: ${new Date().toLocaleString()}</p>
+                <p>Date: ${new Date().toLocaleString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })}</p>
                 <table><thead><tr><th>Product</th><th>Barcode</th><th>Category</th><th class="text-right">System Stock</th><th style="width:150px;">Physical Count</th></tr></thead><tbody>`;
             
             products.forEach(p => {
@@ -6137,7 +6137,7 @@ document.getElementById('btnCloseSupStmt').addEventListener('click', function(){
                 <tr>
                     <td data-label="Product">${OkwUI.escapeHtml(i.name)}</td>
                     <td data-label="Batch" style="font-family: inherit; font-variant-numeric: tabular-nums; color:#555;">${i.batch_number || '-'}</td>
-                    <td data-label="Expiry" style="${getExpiryColor(i.expiry_date)}">${i.expiry_date ? new Date(i.expiry_date).toLocaleDateString() : 'N/A'}</td>
+                    <td data-label="Expiry" style="${getExpiryColor(i.expiry_date)}">${i.expiry_date ? new Date(i.expiry_date).toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' }) : 'N/A'}</td>
                     <td data-label="Stock" style="font-weight:600;">${currentStock}</td>
                     <td data-label="Quantity" style="font-weight:bold; color:var(--primary-color);">${i.quantity} ${OkwUI.escapeHtml(i.selling_unit || 'Units')}</td>
                     <td data-label="Status"><span class="stock-badge ${statusClass}">${status}</span></td>
@@ -6621,7 +6621,7 @@ document.getElementById('btnCloseSupStmt').addEventListener('click', function(){
                 if (window.OkwUI && OkwUI.dataTable) {
                     OkwUI.dataTable('#purchaseReturnsHost', {
                         columns: [
-                            { key: 'created_at', label: 'Date', render: (v) => v ? esc(new Date(v).toLocaleDateString()) : '—' },
+                            { key: 'created_at', label: 'Date', render: (v) => v ? esc(new Date(v).toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' })) : '—' },
                             { key: 'return_ref', label: 'Reference #' },
                             { key: 'product_name', label: 'Product' },
                             { key: 'product_barcode', label: 'SKU' },
@@ -6828,7 +6828,7 @@ document.getElementById('btnCloseSupStmt').addEventListener('click', function(){
             document.getElementById('kpi-total-returns').textContent = totalReturns.toLocaleString();
             document.getElementById('kpi-return-amount').textContent = formatCurrency(returnAmount);
             if (itemsElement) {
-                itemsElement.textContent = itemsReturned.toLocaleString();
+                itemsElement.textContent = itemsReturned.toLocaleString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
             } else {
                 console.error('Element kpi-items-returned not found');
             }
@@ -6848,7 +6848,7 @@ document.getElementById('btnCloseSupStmt').addEventListener('click', function(){
             }
 
             tbody.innerHTML = pageData.map(r => {
-                const date = new Date(r.created_at).toLocaleDateString();
+                const date = new Date(r.created_at).toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' });
                 const itemsList = r.return_items ? r.return_items.map(item => {
                     const qty = item.returned_qty || item.qty || item.quantity || 1;
                     return `${item.name} (${qty})`;
@@ -6979,7 +6979,7 @@ document.getElementById('btnCloseSupStmt').addEventListener('click', function(){
                         y = 20;
                     }
                     doc.text(r.receipt_number, 14, y);
-                    doc.text(new Date(r.created_at).toLocaleDateString(), 50, y);
+                    doc.text(new Date(r.created_at).toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' }), 50, y);
                     doc.text(r.customer_name || 'Walk-in', 80, y);
                     doc.text(formatCurrency(r.total_amount || 0), 130, y);
                     y += 6;

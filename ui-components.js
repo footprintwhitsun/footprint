@@ -264,7 +264,7 @@
         const detailsLine = formatCompanyDetailsLine(profile);
         const bannerRow1 = [`★  ${String(profile.name || 'OKWESIWA CO LTD').toUpperCase()}`];
         const bannerRow2 = [detailsLine || 'Official Business Report'];
-        const bannerRow3 = [`Report: ${title}   |   Generated: ${new Date().toLocaleString()}   |   Total Records: ${rows.length}`];
+        const bannerRow3 = [`Report: ${title}   |   Generated: ${new Date().toLocaleString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })}   |   Total Records: ${rows.length}`];
         const sheetRows = [bannerRow1, bannerRow2, bannerRow3, [], headers, ...data];
 
         if (global.XLSX) {
@@ -356,13 +356,13 @@
                 </div>
                 <div class="report-meta">
                     <p class="report-title">${escapeHtml(title)}</p>
-                    <span class="meta-pill">${rows.length} Record(s) &bull; ${escapeHtml(new Date().toLocaleString())}</span>
+                    <span class="meta-pill">${rows.length} Record(s) &bull; ${escapeHtml(new Date().toLocaleString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }))}</span>
                 </div>
             </div>
             <table><thead><tr>${headerHtml}</tr></thead><tbody>${bodyHtml}</tbody></table>
             <div class="doc-footer">
                 <span>${escapeHtml(profile.name)} — Official Document</span>
-                <span>Printed: ${escapeHtml(new Date().toLocaleString())}</span>
+                <span>Printed: ${escapeHtml(new Date().toLocaleString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }))}</span>
             </div>
         </body></html>`;
 
@@ -454,14 +454,14 @@
                 </div>
                 <div class="report-meta">
                     <p class="report-title">${escapeHtml(title)}</p>
-                    <span class="meta-pill">${escapeHtml(meta || new Date().toLocaleString())}</span>
+                    <span class="meta-pill">${escapeHtml(meta || new Date().toLocaleString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }))}</span>
                 </div>
             </div>
             ${kpiHtml}
             ${sectionsHtml}
             <div class="doc-footer">
                 <span>${escapeHtml(profile.name)} — Official Audit Report</span>
-                <span>Printed: ${escapeHtml(new Date().toLocaleString())}</span>
+                <span>Printed: ${escapeHtml(new Date().toLocaleString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }))}</span>
             </div>
         </body></html>`;
 
@@ -618,7 +618,7 @@
         }
 
         if (!resolvedDate) {
-            resolvedDate = date || new Date().toLocaleString();
+            resolvedDate = date || new Date().toLocaleString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
         }
 
         // 2. Render Document Summary as ONE clean 2-pair specification table (Field | Value | Field | Value), never injecting table-tools
@@ -834,7 +834,7 @@
                 .pr-print-foot{margin-top:18px;padding-top:8px;border-top:1px solid #CBD5E1;display:flex;justify-content:space-between;font-size:10px;color:#64748b;}
             </style></head><body>${bodyHtml}
                 <div class="sig-row"><div class="sig-box">Prepared By / Signature</div><div class="sig-box">Approved / Received By</div></div>
-                <div class="pr-print-foot"><span>${escapeHtml(profile.name)} — Official Document</span><span>Printed: ${escapeHtml(new Date().toLocaleString())}</span></div>
+                <div class="pr-print-foot"><span>${escapeHtml(profile.name)} — Official Document</span><span>Printed: ${escapeHtml(new Date().toLocaleString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }))}</span></div>
             </body></html>`;
             let iframe = document.getElementById('okw-print-frame');
             if (iframe) iframe.remove();
@@ -952,7 +952,7 @@
         const payments = Array.isArray(d.payments) ? d.payments : [];
         const staffName = log.user || log.user_name || d.actor_name || 'Staff';
         const roleLabel = String(log.role || log.user_role || d.actor_role || 'Staff').replace(/_/g, ' ').toUpperCase();
-        const timeStr = log.time || (log.created_at ? new Date(log.created_at).toLocaleString() : '—');
+        const timeStr = log.time || (log.created_at ? new Date(log.created_at).toLocaleString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—');
         const branchStr = d.store_location || d.branch || '—';
         const refNo = d.receipt_number || d.receiptNumber || d.return_receipt || d.quote_number || d.reference_no || (d.po_id ? `PO-${d.po_id}` : '');
         const totalVal = d.total ?? d.total_amount ?? d.refund_total ?? d.amount ?? null;

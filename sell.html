@@ -257,7 +257,7 @@
                 id: t.id,
                 _items: items,
                 _discount: Number(t.discount_amount || 0),
-                date: t.created_at ? new Date(t.created_at).toLocaleString() : '—',
+                date: t.created_at ? new Date(t.created_at).toLocaleString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—',
                 invoice_no: dInfo.invoice_no || t.receipt_number || (`#${t.id}`),
                 customer: t.customer_name || 'Walk-In Customer',
                 contact: t.customer_phone || dInfo.customer_phone || '—',
@@ -945,7 +945,7 @@
             OkwUI.openPrintableRecord({
                 title: 'Draft Sale',
                 refNumber: h.reference_no,
-                date: h.display_date ? new Date(h.display_date).toLocaleString() : '',
+                date: h.display_date ? new Date(h.display_date).toLocaleString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '',
                 partyLabel: 'Customer',
                 partyName: h.customer_name || 'Walk-In Customer',
                 branch: h.location,
@@ -1018,7 +1018,7 @@
             <div id="sell-tbl"></div>`;
         OkwUI.dataTable('#sell-tbl', {
             columns: [
-                { key: 'display_date', label: 'Date', render: v => v ? new Date(v).toLocaleString() : '—' },
+                { key: 'display_date', label: 'Date', render: v => v ? new Date(v).toLocaleString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—' },
                 { key: 'reference_no', label: 'Reference No' },
                 { key: 'customer_name', label: 'Customer name', render: v => OkwUI.escapeHtml(v || 'Walk-In Customer') },
                 { key: 'contact_number', label: 'Contact Number' },
@@ -1063,7 +1063,7 @@
             return {
                 ...q,
                 _items: items,
-                date_str: q.created_at ? new Date(q.created_at).toLocaleString() : '—',
+                date_str: q.created_at ? new Date(q.created_at).toLocaleString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—',
                 reference_no: q.quote_number || (`QT-${q.id}`),
                 contact_number: q.contact_number || q.customer_phone || '—',
                 location: q.store_location || 'Main Shop',
@@ -1246,7 +1246,7 @@
 
         OkwUI.dataTable('#sell-tbl', {
             columns: [
-                { key: 'created_at', label: 'Date', render: v => v ? new Date(v).toLocaleDateString() : '—' },
+                { key: 'created_at', label: 'Date', render: v => v ? new Date(v).toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' }) : '—' },
                 { key: 'delivery_number', label: 'Waybill #' },
                 { key: 'receipt_number', label: 'Invoice #' },
                 { key: 'customer_name', label: 'Customer' },
@@ -1359,7 +1359,7 @@
                     { key: 'code', label: 'Code' },
                     { key: 'discount_percentage', label: 'Discount', numeric: true, render: (v, r) => `${Number(v ?? r.discount_percent ?? r.discount_value ?? 0).toFixed(2)}%` },
                     { key: 'total_discounted', label: 'Total Discounted', numeric: true, render: fmt },
-                    { key: 'created_at', label: 'Created At', render: v => v ? new Date(v).toLocaleDateString() : '—' },
+                    { key: 'created_at', label: 'Created At', render: v => v ? new Date(v).toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' }) : '—' },
                     {
                         key: 'code',
                         label: 'Action',
@@ -1388,7 +1388,7 @@
             document.getElementById('discTabHist').className = 'okw-btn okw-btn-primary';
             OkwUI.dataTable('#sell-tbl', {
                 columns: [
-                    { key: 'created_at', label: 'Date', render: v => v ? new Date(v).toLocaleString() : '' },
+                    { key: 'created_at', label: 'Date', render: v => v ? new Date(v).toLocaleString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '' },
                     { key: 'receipt_number', label: 'Receipt #' },
                     { key: 'customer_name', label: 'Customer' },
                     { key: 'discount_amount', label: 'Discount', numeric: true, render: fmt },

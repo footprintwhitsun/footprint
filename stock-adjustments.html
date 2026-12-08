@@ -144,7 +144,7 @@
             const totAmt = Number(r.total_amount || Math.abs(qty) * uPrice || 0);
             return {
                 ...r,
-                date_str: (r.adjustment_date || r.created_at) ? new Date(r.adjustment_date || r.created_at).toLocaleString() : '—',
+                date_str: (r.adjustment_date || r.created_at) ? new Date(r.adjustment_date || r.created_at).toLocaleString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—',
                 reference_no: r.reference_no || (`SA-${r.id}`),
                 location: r.location_name || 'Main Shop',
                 adjustment_type: r.adjustment_type || 'Correction',

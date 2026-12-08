@@ -175,7 +175,7 @@
                         <td style="font-weight:600; color:var(--primary-color);">${OkwUI.escapeHtml(c.name)}</td>
                         <td><span style="font-family:ui-monospace,monospace; font-size:12.5px; color:#475569;">${OkwUI.escapeHtml(c.code || '—')}</span></td>
                         <td>${OkwUI.escapeHtml(c.description || '—')}</td>
-                        <td>${c.created_at ? new Date(c.created_at).toLocaleDateString() : '—'}</td>
+                        <td>${c.created_at ? new Date(c.created_at).toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' }) : '—'}</td>
                         <td style="white-space:nowrap;">
                             <button type="button" class="action-btn" data-cat-edit="${Number(c.id)}" title="Edit"><i class="fas fa-edit"></i> Edit</button>
                             <button type="button" class="action-btn btn-delete" data-cat-del="${Number(c.id)}" title="Delete"><i class="fas fa-trash"></i> Delete</button>

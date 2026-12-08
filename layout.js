@@ -400,8 +400,17 @@
         if (!sidebar) return;
         if (window.matchMedia('(max-width: 992px)').matches) {
             const open = sidebar.classList.toggle('active');
-            const overlay = document.querySelector('.overlay, .sidebar-overlay');
-            if (overlay) overlay.classList.toggle('active', open);
+            let overlay = document.querySelector('.overlay, .sidebar-overlay');
+            if (!overlay) {
+                overlay = document.createElement('div');
+                overlay.className = 'sidebar-overlay';
+                overlay.addEventListener('click', () => {
+                    sidebar.classList.remove('active');
+                    overlay.classList.remove('active');
+                });
+                document.body.appendChild(overlay);
+            }
+            overlay.classList.toggle('active', open);
             return;
         }
         setSidebarCollapsed(!sidebar.classList.contains('collapsed'));

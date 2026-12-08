@@ -764,7 +764,7 @@
                     actBody.innerHTML = acts.length
                         ? acts.slice(0, 8).map(act => `
                             <tr>
-                                <td>${act.date ? new Date(act.date).toLocaleDateString('en-GB') : '—'}</td>
+                                <td>${act.date ? new Date(act.date).toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' }) : '—'}</td>
                                 <td><strong>${act.invoice_number ? '#' + esc(act.invoice_number) : '—'}</strong></td>
                                 <td>${esc(act.type || 'Invoice')}</td>
                                 <td class="numeric"><strong>${fmtC(act.amount || 0)}</strong></td>
@@ -871,7 +871,7 @@
                     <td class="numeric"><strong>${fmtC(t.total_amount || t.amount || 0)}</strong></td>
                     <td>${esc(t.store_location || t.branch || '—')}</td>
                     <td>${esc(t.cashier_name || t.cashier || '—')}</td>
-                    <td>${t.created_at ? new Date(t.created_at).toLocaleDateString('en-GB') : '—'}</td>
+                    <td>${t.created_at ? new Date(t.created_at).toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' }) : '—'}</td>
                 </tr>`).join('');
         }
 

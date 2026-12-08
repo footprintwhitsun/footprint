@@ -663,7 +663,7 @@
                     <div style="display:flex;justify-content:space-between;align-items:center;padding:10px 0;border-bottom:1px solid var(--color-border);">
                         <div>
                             <div class="mono" style="font-weight:600;">${OkwUI.escapeHtml(o.receipt_number || ('Order #' + o.id))}</div>
-                            <div style="font-size:12px;color:var(--color-text-muted);">${new Date(o.created_at).toLocaleDateString()} · ${(o.items || []).length} items · ${fmt(o.total_amount)}</div>
+                            <div style="font-size:12px;color:var(--color-text-muted);">${new Date(o.created_at).toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' })} · ${(o.items || []).length} items · ${fmt(o.total_amount)}</div>
                         </div>
                         <button type="button" class="okw-btn okw-btn-primary" data-repeat="${idx}">Buy Again</button>
                     </div>
@@ -925,7 +925,7 @@
                     <div style="display:flex;justify-content:space-between;align-items:center;padding:10px 0;border-bottom:1px solid var(--color-border);">
                         <div>
                             <strong>${OkwUI.escapeHtml(h.label)}</strong>
-                            <div style="font-size:12px;color:var(--color-text-muted);">${(h.items || []).length} items · ${new Date(h.created_at).toLocaleString()}</div>
+                            <div style="font-size:12px;color:var(--color-text-muted);">${(h.items || []).length} items · ${new Date(h.created_at).toLocaleString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })}</div>
                         </div>
                         <button type="button" class="okw-btn okw-btn-primary" data-resume="${h.id}">Resume</button>
                     </div>
@@ -1082,7 +1082,7 @@
         const rows = quotes.map(q => ({
             id: q.id,
             quote_number: q.quote_number,
-            date: new Date(q.created_at).toLocaleString(),
+            date: new Date(q.created_at).toLocaleString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }),
             customer: q.customer_name || 'Walk-in',
             tier: (q.price_group || 'retail').toUpperCase(),
             items_count: Array.isArray(q.items) ? q.items.length : 0,
@@ -1221,7 +1221,7 @@
 
         const discRows = discounts.map(d => ({
             receipt: d.receipt_number || ('#' + d.id),
-            date: new Date(d.created_at).toLocaleString(),
+            date: new Date(d.created_at).toLocaleString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }),
             customer: d.customer_name || 'Walk-in',
             seller: d.seller_name || 'Staff',
             store: d.store_location || '—',
@@ -1249,7 +1249,7 @@
         });
 
         const appRows = approvals.map(a => ({
-            date: new Date(a.created_at).toLocaleString(),
+            date: new Date(a.created_at).toLocaleString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }),
             approver: a.approver_name || 'Manager',
             role: (a.approver_role || 'manager').toUpperCase(),
             reason: a.reason || 'POS Override',
@@ -1333,7 +1333,7 @@
             return {
                 id: s.id,
                 receipt: s.receipt_number || ('#' + s.id),
-                date: new Date(s.created_at).toLocaleString(),
+                date: new Date(s.created_at).toLocaleString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }),
                 customer: s.customer_name || 'Walk-in',
                 seller: s.seller_name || 'Staff',
                 store: s.store_location || '—',

@@ -237,7 +237,7 @@
                                                 <td style="text-align:right;">${Number(sup.po_count || 0)}</td>
                                                 <td style="text-align:right;">${esc(fmtQty(sup.purchased_qty || 0))}</td>
                                                 <td style="text-align:right;font-weight:600;">${fmt(sup.total_spend || 0)}</td>
-                                                <td>${sup.last_purchase_date ? esc(new Date(sup.last_purchase_date).toLocaleDateString()) : '—'}</td>
+                                                <td>${sup.last_purchase_date ? esc(new Date(sup.last_purchase_date).toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' })) : '—'}</td>
                                             </tr>
                                         `).join('')}
                                     </tbody>
@@ -255,7 +255,7 @@
                                     <tbody>
                                         ${purchases.map(p => `
                                             <tr>
-                                                <td>${p.po_date ? esc(new Date(p.po_date).toLocaleDateString()) : '—'}</td>
+                                                <td>${p.po_date ? esc(new Date(p.po_date).toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' })) : '—'}</td>
                                                 <td><strong>${esc(p.po_number || '')}</strong></td>
                                                 <td>${esc(p.supplier_name || 'Unknown')}</td>
                                                 <td>${esc(p.product_name || p.product_barcode || '')}</td>

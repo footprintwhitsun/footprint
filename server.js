@@ -10548,7 +10548,7 @@ app.post('/api/customers/:id/email-statement', authenticateToken, requireRole(PA
 
                     ledgerRes.rows.forEach((t) => {
                         const txnDate = new Date(t.date); // Ledger date
-                        const formattedDate = txnDate.toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: '2-digit' });
+                        const formattedDate = txnDate.toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' });
 
                         if (t.type === 'PAYMENT') {
                             // Handle Payments

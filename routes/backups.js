@@ -378,7 +378,7 @@ router.get('/api/backups/export-pdf', authenticateToken, async (req, res) => {
         doc.pipe(res);
 
         doc.fontSize(18).fillColor('#273990').text('OKWESIWA CO LTD — Full Data Export', { align: 'left' });
-        doc.fontSize(10).fillColor('#475569').text(`Generated: ${new Date().toLocaleString()}   |   Products: ${products.length}   |   Customers: ${customers.length}   |   Sales: ${sales.length}   |   Suppliers: ${suppliers.length}`);
+        doc.fontSize(10).fillColor('#475569').text(`Generated: ${new Date().toLocaleString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })}   |   Products: ${products.length}   |   Customers: ${customers.length}   |   Sales: ${sales.length}   |   Suppliers: ${suppliers.length}`);
         doc.moveDown(1);
 
         const drawSection = (title, lines) => {
