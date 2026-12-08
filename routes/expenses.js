@@ -1,7 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const { pool, adminPool } = require('../db/pool');
-const { mainBranchId } = require('../services/branches');
+const { mainBranchId, resolveScopedBranch } = require('../services/branches');
 const { authenticateToken, requireRole, requirePermission, MANAGER_ROLES } = require('../middleware/auth');
 const { logActivity } = require('../services/audit');
 
@@ -175,7 +175,7 @@ router.get('/api/expenses', authenticateToken, async (req, res) => {
     const from = req.query.from ? String(req.query.from).trim() : '';
     const to = req.query.to ? String(req.query.to).trim() : '';
     const category = req.query.category ? String(req.query.category).trim() : '';
-    const location = req.query.location ? String(req.query.location).trim() : '';
+    const location = (await resolveScopedBranch(pool, req.user, req.query.location)) || '';
     const paymentStatus = req.query.payment_status ? String(req.query.payment_status).trim() : '';
     try {
         const params = [tenantId];

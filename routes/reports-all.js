@@ -4,7 +4,7 @@ const { safeQuery, withWarnings, warnings } = require('../services/safe-query');
 router.use(withWarnings);
 const { pool } = require('../db/pool');
 const { authenticateToken, MANAGER_ROLES } = require('../middleware/auth');
-const { DEFAULT_BRANCH_NAME } = require('../services/branches');
+const { DEFAULT_BRANCH_NAME, resolveScopedBranch } = require('../services/branches');
 
 
 router.get('/api/reports/all', authenticateToken, async (req, res) => {
@@ -16,7 +16,7 @@ router.get('/api/reports/all', authenticateToken, async (req, res) => {
         const today = new Date().toISOString().slice(0, 10);
         const from = req.query.from || today.slice(0, 8) + '01';
         const to = req.query.to || today;
-        const branch = req.query.branch && req.query.branch !== 'All Branches' ? String(req.query.branch).trim() : null;
+        const branch = await resolveScopedBranch(pool, req.user, req.query.branch);
         const fromTs = `${from} 00:00:00`;
         const toTs = `${to} 23:59:59.999`;
 
@@ -883,12 +883,12 @@ router.get('/api/reports/profit-loss', authenticateToken, async (req, res) => {
         return res.status(403).json({ message: 'Manager or CEO access required' });
     }
     try {
-        const { DEFAULT_BRANCH_NAME } = require('../services/branches');
+        const { DEFAULT_BRANCH_NAME, resolveScopedBranch } = require('../services/branches');
         const tenantId = req.user.tenant_id || 1;
         const today = new Date().toISOString().slice(0, 10);
         const from = (req.query.from && /^\d{4}-\d{2}-\d{2}$/.test(req.query.from)) ? req.query.from : (today.slice(0, 8) + '01');
         const to = (req.query.to && /^\d{4}-\d{2}-\d{2}$/.test(req.query.to)) ? req.query.to : today;
-        const branch = req.query.branch && req.query.branch !== 'All Branches' ? String(req.query.branch).trim() : '';
+        const branch = (await resolveScopedBranch(pool, req.user, req.query.branch)) || '';
         const fromTs = `${from} 00:00:00`;
         const toTs = `${to} 23:59:59.999`;
 
@@ -1173,7 +1173,7 @@ router.get('/api/reports/tax-detailed', authenticateToken, async (req, res) => {
         const today = new Date().toISOString().slice(0, 10);
         const from = (req.query.from && /^\d{4}-\d{2}-\d{2}$/.test(req.query.from)) ? req.query.from : (today.slice(0, 8) + '01');
         const to = (req.query.to && /^\d{4}-\d{2}-\d{2}$/.test(req.query.to)) ? req.query.to : today;
-        const branch = req.query.branch && req.query.branch !== 'All Branches' ? String(req.query.branch).trim() : '';
+        const branch = (await resolveScopedBranch(pool, req.user, req.query.branch)) || '';
         const fromTs = `${from} 00:00:00`;
         const toTs = `${to} 23:59:59.999`;
 
@@ -1505,7 +1505,7 @@ router.get('/api/reports/sales-representative', authenticateToken, async (req, r
     const today = new Date().toISOString().slice(0, 10);
     const from = req.query.from || (today.slice(0, 8) + '01');
     const to = req.query.to || today;
-    const branch = req.query.branch && req.query.branch !== 'All Branches' ? String(req.query.branch).trim() : '';
+    const branch = (await resolveScopedBranch(pool, req.user, req.query.branch)) || '';
     const userId = req.query.user_id && req.query.user_id !== 'all' ? Number(req.query.user_id) : null;
     const fromTs = `${from} 00:00:00`;
     const toTs = `${to} 23:59:59.999`;

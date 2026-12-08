@@ -1729,6 +1729,74 @@
         }).catch(() => { });
     }
 
+    function isExecutiveRole() {
+        const u = getCurrentUser();
+        const role = String((u && u.role) || '').toLowerCase().trim().replace(/[\s-]+/g, '_');
+        return ['super_admin', 'super_profile', 'ceo', 'admin'].includes(role);
+    }
+
+    function getAssignedBranch() {
+        const u = getCurrentUser();
+        return String((u && (u.store_location || u.branch_name || u.location)) || '').trim();
+    }
+
+    const BRANCH_FILTER_SELECTOR = [
+        '#superBranchSelect',
+        '#branchFilter',
+        '#ov-branch',
+        '#rep-branch',
+        '#pspBranch',
+        '#srLocation',
+        '#sr-branch',
+        '#exp-filter-loc',
+        '#f-branch',
+        'select[aria-label="Branch"]',
+        'select[aria-label="Business Location"]',
+        'select[aria-label="Filter by Branch"]'
+    ].join(', ');
+
+    function enforceBranchManagerScope() {
+        if (isExecutiveRole()) return;
+        const assigned = getAssignedBranch();
+        if (!assigned) return;
+        document.querySelectorAll(BRANCH_FILTER_SELECTOR).forEach((sel) => {
+            if (sel.tagName !== 'SELECT') return;
+            const currentOpts = sel.options.length;
+            if (currentOpts !== 1 || sel.value !== assigned) {
+                sel.innerHTML = '';
+                const opt = document.createElement('option');
+                opt.value = assigned;
+                opt.textContent = assigned;
+                opt.selected = true;
+                sel.appendChild(opt);
+                sel.value = assigned;
+            }
+            sel.style.display = 'none';
+            sel.setAttribute('aria-hidden', 'true');
+            const parent = sel.parentElement;
+            if (parent && !parent.querySelector('.okw-locked-branch-pill')) {
+                const pill = document.createElement('span');
+                pill.className = 'okw-locked-branch-pill';
+                pill.style.cssText = 'display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border-radius:8px;background:var(--sheet-2,#f1f5f9);border:1px solid var(--edge,#cbd5e1);font-size:12.5px;font-weight:600;color:var(--ink,#0f172a);white-space:nowrap;';
+                pill.textContent = 'Branch: ' + assigned;
+                sel.insertAdjacentElement('afterend', pill);
+            }
+        });
+    }
+
+    function initBranchScopeObserver() {
+        if (isExecutiveRole()) return;
+        enforceBranchManagerScope();
+        let timer = null;
+        new MutationObserver(() => {
+            if (timer) return;
+            timer = setTimeout(() => {
+                timer = null;
+                enforceBranchManagerScope();
+            }, 60);
+        }).observe(document.body, { childList: true, subtree: true });
+    }
+
     function ensureFooter() {
         if (!document.querySelector('.sidebar')) return;
         if (document.querySelector('footer.pos-live-footer')) return;
@@ -1778,8 +1846,10 @@
         safeRun(ensurePageHeading);
         safeRun(ensureStructure);
         safeRun(ensureFooter);
+        safeRun(initBranchScopeObserver);
         setTimeout(() => safeRun(labelOrphans), 1500);
         setTimeout(() => safeRun(ensureStructure), 1500);
+        setTimeout(() => safeRun(enforceBranchManagerScope), 800);
     }
 
     if (document.readyState === 'loading') {
@@ -1793,7 +1863,10 @@
         applyTheme,
         toggleTheme,
         openCommandPalette,
-        toggleSidebar
+        toggleSidebar,
+        isExecutiveRole,
+        getAssignedBranch,
+        enforceBranchManagerScope
     };
     // Pages without their own mobile menu handler use the shared one.
     if (typeof global.toggleSidebar !== 'function') global.toggleSidebar = toggleSidebar;

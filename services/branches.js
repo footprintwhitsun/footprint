@@ -98,4 +98,47 @@ async function resolveStockKey(db, { tenantId, branchId, barcode, fallbackName }
     return pickStockKey(levels, [branch && branch.name, branch && branch.location, fallbackName, legacy, DEFAULT_BRANCH_NAME]);
 }
 
-module.exports = { DEFAULT_BRANCH_NAME, LEGACY_BRANCH_ALIASES, toQty, pickStockKey, loadBranch, mainBranchId, mainBranchName, resolveStockKey };
+const EXECUTIVE_ROLES = ['super_admin', 'super_profile', 'ceo', 'admin'];
+
+function isExecutiveUser(user) {
+    const r = String((user && user.role) || '').toLowerCase().trim().replace(/[\s-]+/g, '_');
+    return EXECUTIVE_ROLES.includes(r);
+}
+
+/**
+ * Returns the effective branch name for a request.
+ * - Executives (super_admin, super_profile, ceo, admin): honors requestedBranch (null for All Branches / empty).
+ * - Branch-scoped roles (manager, store_manager, etc.): ALWAYS locks to the user's assigned branch.
+ */
+async function resolveScopedBranch(db, user, requestedBranch) {
+    if (isExecutiveUser(user)) {
+        const raw = requestedBranch ? String(requestedBranch).trim() : '';
+        if (!raw || raw.toLowerCase() === 'all branches' || raw.toLowerCase() === 'all locations' || raw.toLowerCase() === 'all') {
+            return null;
+        }
+        return raw;
+    }
+    const assigned = user && (user.store_location || user.branch_name || user.location);
+    if (assigned && String(assigned).trim()) return String(assigned).trim();
+    const tenantId = (user && user.tenant_id) || 1;
+    const branchId = user && (user.store_id || user.branch_id);
+    try {
+        const b = await loadBranch(db, tenantId, branchId || null);
+        if (b && b.name) return b.name;
+    } catch (_) {}
+    return DEFAULT_BRANCH_NAME;
+}
+
+module.exports = {
+    DEFAULT_BRANCH_NAME,
+    LEGACY_BRANCH_ALIASES,
+    EXECUTIVE_ROLES,
+    isExecutiveUser,
+    resolveScopedBranch,
+    toQty,
+    pickStockKey,
+    loadBranch,
+    mainBranchId,
+    mainBranchName,
+    resolveStockKey
+};

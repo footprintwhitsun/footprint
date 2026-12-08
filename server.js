@@ -7388,7 +7388,8 @@ app.get('/api/reports/branches-audit', authenticateToken, requireRole(MANAGER_RO
     const today = new Date().toISOString().slice(0, 10);
     const from = (req.query.from && /^\d{4}-\d{2}-\d{2}$/.test(req.query.from)) ? req.query.from : (today.slice(0, 8) + '01');
     const to = (req.query.to && /^\d{4}-\d{2}-\d{2}$/.test(req.query.to)) ? req.query.to : today;
-    const branchFilter = req.query.branch && req.query.branch !== 'All Branches' ? String(req.query.branch).trim() : '';
+    const { resolveScopedBranch } = require('./services/branches');
+    const branchFilter = (await resolveScopedBranch(pool, req.user, req.query.branch)) || '';
     const tenantScope = userTenantScope(req);
 
     try {

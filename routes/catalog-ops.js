@@ -3,6 +3,7 @@ const router = express.Router();
 const { pool, adminPool } = require('../db/pool');
 const { authenticateToken, requireRole, requirePermission, MANAGER_ROLES } = require('../middleware/auth');
 const { logActivity } = require('../services/audit');
+const { resolveScopedBranch } = require('../services/branches');
 
 let schemaReady = false;
 async function ensurePhase4Schema() {
@@ -1251,7 +1252,7 @@ router.post('/api/purchase-returns', authenticateToken, requireRole(MANAGER_ROLE
 // --- STOCK REPORT & PRODUCT STOCK HISTORY ---
 router.get('/api/products/stock-report', authenticateToken, requireRole(MANAGER_ROLES), async (req, res) => {
     const tenantId = req.user.tenant_id || 1;
-    const locationFilter = String(req.query.location || '').trim();
+    const locationFilter = (await resolveScopedBranch(pool, req.user, req.query.location)) || '';
     try {
         const [prodRes, branchRes] = await Promise.all([
             pool.query(
