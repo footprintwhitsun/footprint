@@ -1652,6 +1652,7 @@
                                         <tfoot id="${uid}_foot"></tfoot>
                                     </table>
                                 </div>
+                                <div id="${uid}_summary" style="display:none;margin-top:14px;"></div>
                                 <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-top:12px;font-size:13px;color:var(--color-text-muted);">
                                     <span id="${uid}_info">Showing 0 to 0 of 0 entries</span>
                                     <div style="display:flex;gap:6px;">
@@ -1663,6 +1664,7 @@
                         `;
                         const tbody = container.querySelector("#" + uid + "_body");
                         const tfoot = container.querySelector("#" + uid + "_foot");
+                        const summaryEl = container.querySelector("#" + uid + "_summary");
                         const infoEl = container.querySelector("#" + uid + "_info");
                         const prevBtn = container.querySelector("#" + uid + "_prev");
                         const nextBtn = container.querySelector("#" + uid + "_next");
@@ -1700,7 +1702,27 @@
                                 }).join("");
                             }
 
-                            if (cfg.showTotalFooter !== false) {
+                            if (cfg.bottomMiniKpis && cfg.showTotalFooter !== false) {
+                                const sumCols = cols.filter(c => c.sum);
+                                tfoot.innerHTML = "";
+                                if (summaryEl && sumCols.length) {
+                                    summaryEl.style.display = "grid";
+                                    summaryEl.style.gridTemplateColumns = "repeat(auto-fit, minmax(150px, 1fr))";
+                                    summaryEl.style.gap = "10px";
+                                    summaryEl.innerHTML = sumCols.map((c, idx) => {
+                                        const sumVal = filtered.reduce((s, r) => s + Number(r[c.key] || 0), 0);
+                                        const disp = c.sumType === "qty"
+                                            ? Number(sumVal.toFixed(2)).toLocaleString()
+                                            : cediFmt(sumVal);
+                                        const isLast = idx === sumCols.length - 1;
+                                        return `<div style="padding:10px 14px;border-radius:8px;border:1px solid ${isLast ? "#1F3A60" : "var(--color-border)"};background:${isLast ? "#1F3A60" : "var(--color-surface-subtle, rgba(0,0,0,0.02))"};color:${isLast ? "#ffffff" : "inherit"};">
+                                            <div style="font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:0.04em;opacity:${isLast ? "0.85" : "0.7"};margin-bottom:4px;">Total ${esc(c.label)}</div>
+                                            <div style="font-size:17px;font-weight:800;font-variant-numeric:tabular-nums;">${esc(disp)}</div>
+                                        </div>`;
+                                    }).join("");
+                                }
+                            } else if (cfg.showTotalFooter !== false) {
+                                if (summaryEl) summaryEl.style.display = "none";
                                 const firstSumIdx = cols.findIndex(c => c.sum);
                                 const labelIdx = firstSumIdx > 0 ? firstSumIdx - 1 : 0;
                                 tfoot.innerHTML = `<tr style="border-top:2px solid var(--color-border);font-weight:700;background:var(--color-surface-subtle, rgba(0,0,0,0.03));">` +
@@ -2195,7 +2217,8 @@
                                 printTitle: "OKWESIWA CO LTD — Product Sell Report (" + cfg.label + ")",
                                 rows: cfg.rows,
                                 columns: cfg.columns,
-                                showTotalFooter: cfg.showTotalFooter
+                                showTotalFooter: cfg.showTotalFooter,
+                                bottomMiniKpis: true
                             });
                         };
                         host.querySelectorAll(".ps-tab-btn").forEach(b => {
