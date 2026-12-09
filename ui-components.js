@@ -1079,10 +1079,11 @@
             .okw-expand-btn:hover { border-color: #273990; background: #EFF4FB; }
             .okw-expand-btn-primary { background: #1F3A60; border-color: #1F3A60; color: #FFFFFF; }
             .okw-expand-btn-primary:hover { background: #273990; color: #FFFFFF; }
-            .okw-expand-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px 16px; }
-            .okw-expand-item { background: #FFFFFF; border: 1px solid #E2E8F0; border-radius: 7px; padding: 8px 11px; min-width: 0; }
-            .okw-expand-lbl { font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: #64748B; margin-bottom: 3px; }
-            .okw-expand-val { font-size: 13px; font-weight: 600; color: #0F172A; word-break: break-word; }
+            .okw-expand-table-wrap { width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; background: var(--sheet, #FFFFFF); border: 1px solid var(--edge, #E2E8F0); border-radius: 8px; }
+            .okw-expand-table { width: 100%; border-collapse: collapse; font-size: 12.5px; display: table !important; }
+            .okw-expand-table th { text-align: left; padding: 8px 12px; font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted, #64748B); background: var(--sheet-2, #F1F5F9) !important; border-bottom: 1px solid var(--edge, #E2E8F0); border-right: 1px solid var(--edge, #E2E8F0); white-space: nowrap; }
+            .okw-expand-table th:last-child, .okw-expand-table td:last-child { border-right: 0; }
+            .okw-expand-table td { padding: 9px 12px !important; font-size: 13px; font-weight: 600; color: var(--ink, #0F172A); background: var(--sheet, #FFFFFF) !important; border-bottom: 0 !important; border-right: 1px solid var(--edge, #E2E8F0); max-width: 260px; white-space: normal; word-break: break-word; vertical-align: top; }
         `;
         document.head.appendChild(st);
     }
@@ -1112,12 +1113,15 @@
                         <button type="button" class="okw-expand-btn" data-exp-close>Collapse</button>
                     </div>
                 </div>
-                <div class="okw-expand-grid">
-                    ${safeFields.map(([k, v]) => `
-                        <div class="okw-expand-item">
-                            <div class="okw-expand-lbl">${escapeHtml(k)}</div>
-                            <div class="okw-expand-val">${escapeHtml(v === null || v === undefined || v === '' ? '—' : v)}</div>
-                        </div>`).join('')}
+                <div class="okw-expand-table-wrap">
+                    <table class="okw-expand-table" data-okw-managed="1" data-no-pagination="1">
+                        <thead>
+                            <tr>${safeFields.map(([k]) => `<th>${escapeHtml(k)}</th>`).join('')}</tr>
+                        </thead>
+                        <tbody>
+                            <tr>${safeFields.map(([, v]) => `<td>${escapeHtml(v === null || v === undefined || v === '' ? '—' : v)}</td>`).join('')}</tr>
+                        </tbody>
+                    </table>
                 </div>
             </div>
         `;
