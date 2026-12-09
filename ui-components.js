@@ -642,32 +642,19 @@
             resolvedDate = date || new Date().toLocaleString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
         }
 
-        // 2. Render Document Summary as ONE clean 2-pair specification table (Field | Value | Field | Value), never injecting table-tools
-        const summaryPairs = [];
-        for (let i = 0; i < summaryFields.length; i += 2) {
-            const left = summaryFields[i];
-            const right = summaryFields[i + 1];
-            if (right) {
-                summaryPairs.push(`
-                    <tr>
-                        <td class="pr-meta-lbl">${escapeHtml(left[0])}</td>
-                        <td class="pr-meta-val">${escapeHtml(left[1])}</td>
-                        <td class="pr-meta-lbl">${escapeHtml(right[0])}</td>
-                        <td class="pr-meta-val">${escapeHtml(right[1])}</td>
-                    </tr>`);
-            } else {
-                summaryPairs.push(`
-                    <tr>
-                        <td class="pr-meta-lbl">${escapeHtml(left[0])}</td>
-                        <td class="pr-meta-val" colspan="3">${escapeHtml(left[1])}</td>
-                    </tr>`);
-            }
-        }
-        const metaTableHtml = summaryPairs.length ? `
+        // 2. Render Document Summary as a clean horizontal table (headers across top, values in one row underneath)
+        const metaTableHtml = summaryFields.length ? `
             <div class="pr-section-bar">Document Summary</div>
-            <table class="pr-meta-tbl" data-no-table-tools="1">
-                <tbody>${summaryPairs.join('')}</tbody>
-            </table>` : '';
+            <div style="overflow-x:auto;-webkit-overflow-scrolling:touch;">
+                <table class="pr-col-tbl" data-no-table-tools="1" data-okw-managed="1" style="display:table !important;width:100%;">
+                    <thead>
+                        <tr>${summaryFields.map(([k]) => `<th style="white-space:nowrap;">${escapeHtml(k)}</th>`).join('')}</tr>
+                    </thead>
+                    <tbody>
+                        <tr>${summaryFields.map(([, v]) => `<td style="min-width:110px;">${escapeHtml(v)}</td>`).join('')}</tr>
+                    </tbody>
+                </table>
+            </div>` : '';
 
         const isStockTakeItems = items.length > 0 && items.some(it => it && (it.old_qty !== undefined || it.new_qty !== undefined || it.variance !== undefined));
         const itemsHtml = items.length ? (isStockTakeItems ? `
