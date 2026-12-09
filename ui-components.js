@@ -1925,8 +1925,8 @@
      * Section page: open, unboxed workspace shell (no iframes).
      * Layout order:
      *   1. Page heading (.okw-hub-head)
-     *   2. Top KPI strip (.okw-hub-kpis — optional, populated via ctx.kpis)
-     *   3. Right-aligned action & filter toolbar (.okw-hub-bar — shown only when populated)
+     *   2. Action & filter toolbar (.okw-hub-bar — shown only when populated)
+     *   3. Top KPI strip (.okw-hub-kpis — optional, populated via ctx.kpis)
      *   4. Open content workspace (.okw-hub-panel)
      */
     function tableSkeletonRows(cols = 6, rows = 6) {
@@ -1998,10 +1998,10 @@
                     ${subtitle ? `<p>${escapeHtml(subtitle)}</p>` : ''}
                 </div>
             </div>
-            <div class="okw-hub-kpis" style="display:none;"></div>
             <div class="okw-hub-bar" style="display:none;">
                 <div class="okw-hub-toolbar"></div>
             </div>
+            <div class="okw-hub-kpis" style="display:none;"></div>
             <div class="okw-hub-panel"><div class="okw-hub-render">Loading...</div></div>
         `;
 
