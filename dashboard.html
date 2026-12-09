@@ -173,6 +173,34 @@
             .kpi-cell { border-left: 0; border-top: 1px solid var(--edge, #e2e8f0); }
             .kpi-cell.lead { grid-column: 1 / -1; border-top: 0; }
         }
+        @media (max-width: 768px) {
+            .okw-page-header {
+                flex-direction: column !important;
+                align-items: stretch !important;
+                gap: 12px !important;
+            }
+            .okw-page-header-actions.super-controls {
+                display: grid !important;
+                grid-template-columns: 1fr 1fr !important;
+                gap: 8px !important;
+                width: 100% !important;
+                justify-content: stretch !important;
+            }
+            .okw-page-header-actions.super-controls > #superBranchSelect,
+            .okw-page-header-actions.super-controls > .okw-locked-branch-pill,
+            .okw-page-header-actions.super-controls > #dash-date-picker {
+                grid-column: 1 / -1 !important;
+                width: 100% !important;
+            }
+            .okw-page-header-actions.super-controls > #superBranchSelect {
+                height: 38px !important;
+            }
+            .okw-page-header-actions.super-controls > .super-btn {
+                width: 100% !important;
+                height: 38px !important;
+                justify-content: center !important;
+            }
+        }
     </style>
     <script src="/okw-events.js"></script>
 </head>
