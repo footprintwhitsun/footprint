@@ -665,7 +665,7 @@
                             const tblHost = host.querySelector("#pnl-breakdown-table");
                             tblHost.innerHTML = `
                                 <div style="overflow-x:auto;border:1px solid var(--color-border,#e2e8f0);border-radius:8px;">
-                                    <table class="okw-table" style="width:100%;border-collapse:collapse;">
+                                    <table class="okw-table" data-no-pagination="1" style="width:100%;border-collapse:collapse;">
                                         <thead>
                                             <tr>
                                                 <th style="text-align:left;">${esc(def.col)}</th>
@@ -806,7 +806,7 @@
                                     <button type="button" id="zrep-print-btn" class="okw-btn okw-btn-primary" style="height:34px;padding:0 14px;font-size:12.5px;">Print Z Report</button>
                                 </div>
                                 <div style="overflow-x:auto;border:1px solid var(--color-border,#e2e8f0);border-radius:10px;">
-                                    <table class="okw-table" style="width:100%;border-collapse:collapse;">
+                                    <table class="okw-table" data-no-pagination="1" style="width:100%;border-collapse:collapse;">
                                         <thead>
                                             <tr>
                                                 <th style="text-align:left;">Label</th>
@@ -988,7 +988,7 @@
                             const tHost = host.querySelector("#tax-table-host");
                             tHost.innerHTML = `
                                 <div style="overflow-x:auto;border:1px solid var(--color-border,#e2e8f0);border-radius:8px;">
-                                    <table class="okw-table" style="width:100%;border-collapse:collapse;">
+                                    <table class="okw-table" data-no-pagination="1" style="width:100%;border-collapse:collapse;">
                                         <thead>
                                             <tr>${tabDef.cols.map(c => `<th style="text-align:${c.num ? 'right' : 'left'};">${esc(c.label)}</th>`).join("")}</tr>
                                         </thead>
@@ -1642,7 +1642,7 @@
                                     <input type="search" id="${uid}_search" class="okw-input" placeholder="Search..." style="max-width:240px;">
                                 </div>
                                 <div style="overflow-x:auto;">
-                                    <table style="width:100%;border-collapse:collapse;font-size:13px;">
+                                    <table data-no-pagination="1" style="width:100%;border-collapse:collapse;font-size:13px;">
                                         <thead>
                                             <tr style="border-bottom:2px solid var(--color-border);background:var(--color-surface-subtle, rgba(0,0,0,0.02));">
                                                 ${cols.map(c => `<th style="padding:10px;text-align:${c.numeric ? "right" : "left"};white-space:nowrap;font-weight:700;">${esc(c.label)}</th>`).join("")}
@@ -2676,7 +2676,7 @@
                         host.innerHTML = `
                             <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%, 320px), 1fr));gap:16px;margin-bottom:18px;">
                                 <div style="background:var(--color-surface);border:1px solid var(--color-border);border-radius:10px;padding:16px;">
-                                    <table style="width:100%;border-collapse:collapse;font-size:14px;">
+                                    <table data-no-pagination="1" data-no-table-tools="1" style="width:100%;border-collapse:collapse;font-size:14px;">
                                         <tbody>
                                             <tr style="border-bottom:1px solid var(--color-border);">
                                                 <td style="padding:10px 8px;font-weight:600;">Total Normal:</td>
@@ -2694,7 +2694,7 @@
                                     </table>
                                 </div>
                                 <div style="background:var(--color-surface);border:1px solid var(--color-border);border-radius:10px;padding:16px;display:flex;align-items:center;">
-                                    <table style="width:100%;border-collapse:collapse;font-size:14px;">
+                                    <table data-no-pagination="1" data-no-table-tools="1" style="width:100%;border-collapse:collapse;font-size:14px;">
                                         <tbody>
                                             <tr>
                                                 <td style="padding:10px 8px;font-weight:700;">Total Amount Recovered:</td>
