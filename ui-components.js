@@ -509,6 +509,15 @@
         bindMenuOutsideClose();
     }
 
+    function closeAllMenusExcept(keepEl) {
+        document.querySelectorAll('details.okw-menu[open]').forEach(d => {
+            if (d !== keepEl) d.removeAttribute('open');
+        });
+        document.querySelectorAll('[data-col-menu], [data-t-colmenu]').forEach(m => {
+            if (m !== keepEl) m.style.display = 'none';
+        });
+    }
+
     function bindMenuOutsideClose() {
         if (document.documentElement.dataset.okwMenuClose) return;
         document.documentElement.dataset.okwMenuClose = '1';
@@ -516,7 +525,19 @@
             document.querySelectorAll('details.okw-menu[open]').forEach(d => {
                 if (!d.contains(e.target)) d.removeAttribute('open');
             });
+            document.querySelectorAll('[data-col-menu], [data-t-colmenu]').forEach(m => {
+                if (m.style.display !== 'none' && !m.contains(e.target)) {
+                    const wrap = m.parentElement;
+                    if (!wrap || !wrap.contains(e.target)) m.style.display = 'none';
+                }
+            });
         });
+        document.addEventListener('toggle', (e) => {
+            const target = e.target;
+            if (target && target.matches && target.matches('details.okw-menu') && target.open) {
+                closeAllMenusExcept(target);
+            }
+        }, true);
     }
 
     /**
@@ -1321,13 +1342,15 @@
 
         colBtn.addEventListener('click', (e) => {
             e.stopPropagation();
-            colMenu.style.display = colMenu.style.display === 'none' ? 'block' : 'none';
+            const willOpen = colMenu.style.display === 'none';
+            closeAllMenusExcept(willOpen ? colMenu : null);
+            colMenu.style.display = willOpen ? 'block' : 'none';
         });
         colMenu.addEventListener('click', (e) => e.stopPropagation());
         if (!document.documentElement.dataset.okwColMenuClose) {
             document.documentElement.dataset.okwColMenuClose = '1';
             document.addEventListener('click', () => {
-                document.querySelectorAll('[data-t-colmenu]').forEach(m => { m.style.display = 'none'; });
+                document.querySelectorAll('[data-col-menu], [data-t-colmenu]').forEach(m => { m.style.display = 'none'; });
             });
         }
         colMenu.querySelectorAll('[data-col-toggle]').forEach(cb => {
@@ -1648,13 +1671,15 @@
         const colMenu = bar.querySelector('[data-t-colmenu]');
         colBtn.addEventListener('click', (e) => {
             e.stopPropagation();
-            colMenu.style.display = colMenu.style.display === 'none' ? 'block' : 'none';
+            const willOpen = colMenu.style.display === 'none';
+            closeAllMenusExcept(willOpen ? colMenu : null);
+            colMenu.style.display = willOpen ? 'block' : 'none';
         });
         colMenu.addEventListener('click', (e) => e.stopPropagation());
         if (!document.documentElement.dataset.okwColMenuClose) {
             document.documentElement.dataset.okwColMenuClose = '1';
             document.addEventListener('click', () => {
-                document.querySelectorAll('[data-t-colmenu]').forEach(m => { m.style.display = 'none'; });
+                document.querySelectorAll('[data-col-menu], [data-t-colmenu]').forEach(m => { m.style.display = 'none'; });
             });
         }
         colMenu.querySelectorAll('[data-t-colidx]').forEach(cb => {
