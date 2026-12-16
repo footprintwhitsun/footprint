@@ -57,7 +57,7 @@ try {
             database: process.env.PGDATABASE || undefined,
             port: process.env.PGPORT ? parseInt(process.env.PGPORT, 10) : undefined,
             ssl,
-            statement_timeout: 8000,
+            query_timeout: 8000,
             idleTimeoutMillis: 30000,
             connectionTimeoutMillis: 8000
         });
@@ -68,7 +68,7 @@ try {
             .replace(/&&/g, '&')
             .replace(/[?&]$/, '');
 
-        if (cleanConnStr.includes(':6543')) {
+        if (cleanConnStr.includes(':6543') || cleanConnStr.includes(':6432')) {
             const separator = cleanConnStr.includes('?') ? '&' : '?';
             if (!cleanConnStr.includes('prepare_threshold')) {
                 cleanConnStr += `${separator}prepare_threshold=0`;
@@ -78,7 +78,7 @@ try {
         pool = new Pool({
             connectionString: cleanConnStr,
             ssl,
-            statement_timeout: 8000,
+            query_timeout: 8000,
             idleTimeoutMillis: 30000,
             connectionTimeoutMillis: 8000
         });
@@ -96,10 +96,10 @@ try {
         const adminRaw = process.env.DATABASE_URL_ADMIN && process.env.DATABASE_URL_ADMIN.trim().replace(/^["']|["']$/g, '');
         if (adminRaw) {
             let adminConn = adminRaw.replace(/sslmode=[^&]*/g, '').replace(/\?&/, '?').replace(/&&/g, '&').replace(/[?&]$/, '');
-            if (adminConn.includes(':6543') && !adminConn.includes('prepare_threshold')) {
+            if ((adminConn.includes(':6543') || adminConn.includes(':6432')) && !adminConn.includes('prepare_threshold')) {
                 adminConn += (adminConn.includes('?') ? '&' : '?') + 'prepare_threshold=0';
             }
-            adminPool = new Pool({ connectionString: adminConn, ssl, max: 5, statement_timeout: 30000, idleTimeoutMillis: 30000, connectionTimeoutMillis: 8000 });
+            adminPool = new Pool({ connectionString: adminConn, ssl, max: 5, query_timeout: 30000, idleTimeoutMillis: 30000, connectionTimeoutMillis: 8000 });
             adminPool.on('error', (err) => console.error('DATABASE ADMIN POOL ERROR:', err));
         }
 
