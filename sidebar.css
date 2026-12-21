@@ -2,7 +2,7 @@
 
 /* ==========================================================================
    OKWESIWA CO LTD - UNIFIED DESIGN SYSTEM (SIDEBAR, TOPBAR & TABLES)
-   Uses Steel Navy (#1F3A60) & Brick Orange (#E8772E) from tokens.css
+   Uses Deep Blue (#182888), Lighter Blue (#384898) & Orange (#F8A808) from tokens.css
    ========================================================================== */
 
 :root {
@@ -38,7 +38,7 @@
     border-radius: 4px;
 }
 .sidebar::-webkit-scrollbar-thumb:hover {
-    background: rgba(232, 119, 46, 0.4);
+    background: rgba(248, 168, 8, 0.45);
 }
 
 /* Base Sidebar Container */
@@ -87,14 +87,14 @@
     filter: none !important;
     background: #ffffff !important;
     padding: 4px 10px !important;
-    border: 1.5px solid rgba(232, 119, 46, 0.7) !important;
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35), 0 0 10px rgba(31, 58, 96, 0.3) !important;
+    border: 1.5px solid rgba(248, 168, 8, 0.7) !important;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35), 0 0 10px rgba(24, 40, 136, 0.3) !important;
     transition: transform 0.2s cubic-bezier(0.2, 0, 0, 1), box-shadow 0.2s ease !important;
 }
 
 .sidebar .brand img:hover {
     transform: scale(1.04) !important;
-    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45), 0 0 12px rgba(232, 119, 46, 0.5) !important;
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45), 0 0 12px rgba(248, 168, 8, 0.5) !important;
 }
 
 /* Portal Role Badge - Polaris Pill */
@@ -106,9 +106,9 @@
     font-weight: 600 !important;
     letter-spacing: 0.05em !important;
     text-transform: uppercase !important;
-    color: #E8772E !important;
+    color: var(--p-color-accent) !important;
     background: var(--p-color-accent-subdued) !important;
-    border: 1px solid rgba(232, 119, 46, 0.35) !important;
+    border: 1px solid rgba(248, 168, 8, 0.35) !important;
     display: inline-flex !important;
     align-items: center !important;
     gap: 6px !important;
@@ -141,7 +141,7 @@
     font-weight: 700 !important;
     letter-spacing: 0.06em !important;
     text-transform: uppercase !important;
-    color: #71717a !important;
+    color: var(--p-sidebar-text-muted) !important;
     opacity: 1 !important;
     background: transparent !important;
     border: none !important;
@@ -203,7 +203,7 @@
 .sidebar .nav-item:hover,
 .sidebar .nav-links a:hover {
     color: #ffffff !important;
-    background-color: rgba(31, 58, 96, 0.25) !important;
+    background-color: var(--p-sidebar-hover) !important;
     transform: none !important;
 }
 
@@ -219,7 +219,7 @@
 .sidebar .nav-item.active,
 .sidebar .nav-links a.active {
     color: #ffffff !important;
-    background-color: #172C49 !important;
+    background-color: #384898 !important;
     border: none !important;
     font-weight: 600 !important;
     box-shadow: inset 3.5px 0 0 var(--p-color-accent) !important;
@@ -240,8 +240,8 @@
 .sidebar > div:last-child {
     margin: 10px 10px 14px !important;
     padding: 10px 12px !important;
-    background: #121821 !important;
-    border: 1px solid #1C2533 !important;
+    background: rgba(0, 0, 0, 0.22) !important;
+    border: 1px solid rgba(255, 255, 255, 0.12) !important;
     border-radius: 10px !important;
     display: flex !important;
     align-items: center !important;
@@ -254,7 +254,7 @@
 
 .sidebar .user-profile:hover,
 .sidebar > div:last-child:hover {
-    border-color: rgba(232, 119, 46, 0.45) !important;
+    border-color: rgba(248, 168, 8, 0.45) !important;
 }
 
 .sidebar .user-profile-row {
@@ -270,8 +270,8 @@
     height: 34px !important;
     min-width: 34px !important;
     border-radius: 50% !important;
-    background: #1F3A60 !important;
-    border: 1px solid rgba(232, 119, 46, 0.6) !important;
+    background: #384898 !important;
+    border: 1px solid rgba(248, 168, 8, 0.6) !important;
     display: flex !important;
     align-items: center !important;
     justify-content: center !important;
@@ -279,7 +279,7 @@
     font-weight: 700 !important;
     color: #ffffff !important;
     margin-right: 0 !important;
-    box-shadow: 0 2px 6px rgba(31, 58, 96, 0.35) !important;
+    box-shadow: 0 2px 6px rgba(24, 40, 136, 0.35) !important;
 }
 
 .sidebar .user-avatar i {
@@ -339,9 +339,9 @@
 }
 
 .sidebar .sidebar-logout-btn:hover {
-    background: rgba(31, 58, 96, 0.25) !important;
-    border-color: rgba(232, 119, 46, 0.5) !important;
-    color: #E8772E !important;
+    background: rgba(56, 72, 152, 0.45) !important;
+    border-color: rgba(248, 168, 8, 0.5) !important;
+    color: var(--p-color-accent) !important;
     transform: scale(1.05) !important;
     box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2) !important;
 }

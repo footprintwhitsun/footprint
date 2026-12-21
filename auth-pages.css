@@ -2,10 +2,11 @@
    OKWESIWA CO LTD — Unified Responsive Auth Layout (Phone · Tablet · Desktop)
    ========================================================================== */
 :root {
-    --auth-navy: #273990;
-    --auth-navy-dark: #182661;
-    --auth-navy-deep: #0F1A45;
-    --auth-gold: #F9A51A;
+    --auth-navy: #182888;
+    --auth-navy-light: #384898;
+    --auth-navy-dark: #182888;
+    --auth-navy-deep: #0E1854;
+    --auth-gold: #F8A808;
     --auth-ink: #0F172A;
     --auth-muted: #64748B;
     --auth-edge: #CBD5E1;
@@ -38,7 +39,7 @@ html, body {
 /* Left Brand Panel (Desktop) */
 .auth-brand-panel {
     position: relative;
-    background: linear-gradient(150deg, var(--auth-navy-deep) 0%, var(--auth-navy-dark) 48%, var(--auth-navy) 100%);
+    background: linear-gradient(150deg, var(--auth-navy-deep) 0%, var(--auth-navy) 48%, var(--auth-navy-light) 100%);
     color: #FFFFFF;
     padding: 48px 44px;
     display: flex;
@@ -52,7 +53,7 @@ html, body {
     position: absolute;
     inset: 0;
     background:
-        radial-gradient(circle at 88% 18%, rgba(249, 165, 26, 0.22), transparent 46%),
+        radial-gradient(circle at 88% 18%, rgba(248, 168, 8, 0.22), transparent 46%),
         radial-gradient(circle at 12% 92%, rgba(255, 255, 255, 0.08), transparent 48%);
     pointer-events: none;
 }
@@ -64,7 +65,7 @@ html, body {
     right: 0;
     bottom: 0;
     width: 4px;
-    background: linear-gradient(180deg, var(--auth-gold) 0%, rgba(249, 165, 26, 0.35) 100%);
+    background: linear-gradient(180deg, var(--auth-gold) 0%, rgba(248, 168, 8, 0.35) 100%);
 }
 
 .auth-brand-top {
@@ -159,8 +160,8 @@ html, body {
     width: 24px;
     height: 24px;
     border-radius: 7px;
-    background: rgba(249, 165, 26, 0.16);
-    border: 1px solid rgba(249, 165, 26, 0.35);
+    background: rgba(248, 168, 8, 0.16);
+    border: 1px solid rgba(248, 168, 8, 0.35);
     color: var(--auth-gold);
     display: inline-flex;
     align-items: center;
@@ -325,7 +326,7 @@ html, body {
 
 .auth-input:focus {
     border-color: var(--auth-navy);
-    box-shadow: 0 0 0 3px rgba(39, 57, 144, 0.13);
+    box-shadow: 0 0 0 3px rgba(24, 40, 136, 0.13);
 }
 
 .auth-toggle-btn {
@@ -417,7 +418,7 @@ html, body {
 }
 
 .auth-submit:hover {
-    background: var(--auth-navy-dark);
+    background: var(--auth-navy-light);
 }
 
 .auth-submit:active {

@@ -7,19 +7,20 @@
 
 :root,
 [data-theme="light"] {
-    /* Brand & Palette — Favicon Royal Blue (#273990), Golden Yellow (#F9A51A), White (#FFFFFF) */
-    --color-primary: #273990;
-    --color-primary-hover: #1C2B70;
-    --color-primary-soft: rgba(39, 57, 144, 0.10);
-    --color-accent: #F9A51A;
+    /* Brand & Palette — Deep Blue (#182888), Lighter Blue (#384898), Orange (#F8A808), White (#FFFFFF) */
+    --color-primary: #182888;
+    --color-primary-hover: #384898;
+    --color-primary-light: #384898;
+    --color-primary-soft: rgba(24, 40, 136, 0.10);
+    --color-accent: #F8A808;
     --color-accent-text: #B45309;
-    --color-accent-hover: #D98A0F;
-    --color-accent-soft: rgba(249, 165, 26, 0.14);
+    --color-accent-hover: #D99206;
+    --color-accent-soft: rgba(248, 168, 8, 0.14);
 
     /* Surfaces */
-    --color-sidebar: #273990;
-    --color-sidebar-hover: #1C2B70;
-    --color-sidebar-active: rgba(249, 165, 26, 0.18);
+    --color-sidebar: #182888;
+    --color-sidebar-hover: #384898;
+    --color-sidebar-active: rgba(248, 168, 8, 0.18);
     --color-sidebar-text: #FFFFFF;
     --color-sidebar-muted: #CBD5E1;
     --color-bg: #F8FAFC;
@@ -69,17 +70,18 @@
 
 [data-theme="dark"] {
     /* Brand & Palette */
-    --color-primary: #7A9CC9;
-    --color-primary-hover: #93B1D8;
-    --color-primary-soft: rgba(122, 156, 201, 0.16);
-    --color-accent: #F2944F;
-    --color-accent-hover: #F5A76E;
-    --color-accent-soft: rgba(242, 148, 79, 0.16);
+    --color-primary: #7B8CE0;
+    --color-primary-hover: #96A4E8;
+    --color-primary-light: #384898;
+    --color-primary-soft: rgba(56, 72, 152, 0.22);
+    --color-accent: #F8A808;
+    --color-accent-hover: #FFBA2E;
+    --color-accent-soft: rgba(248, 168, 8, 0.16);
 
     /* Surfaces */
     --color-sidebar: #0B1017;
     --color-sidebar-hover: #151E2B;
-    --color-sidebar-active: rgba(242, 148, 79, 0.18);
+    --color-sidebar-active: rgba(248, 168, 8, 0.18);
     --color-sidebar-text: #D1D9E6;
     --color-sidebar-muted: #8E9CB2;
     --color-bg: #10151D;
