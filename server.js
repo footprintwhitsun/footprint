@@ -1793,15 +1793,21 @@ app.post('/forgot-password', authLimiter, async (req, res) => {
 
 // Login Route
 app.post('/login', loginLimiter, [
-    body('email').isEmail(),
+    // Accepts an email address or a username
+    body('email').trim().notEmpty().isLength({ max: 255 }),
     body('password').isLength({ min: 6 })
 ], security.validateInput, async (req, res) => {
     const { email, password } = req.body;
 
     try {
-        // Find user by email with branch/store and tenant information (Case Insensitive)
+        // Find user by email or username with branch/store and tenant information (Case Insensitive).
+        // An exact email match wins over a username match.
         const userResult = await pool.query(
-            'SELECT id, username, name, email, password, role, store_id, store_location, status, tenant_id FROM users WHERE LOWER(email) = LOWER($1) AND deleted_at IS NULL',
+            `SELECT id, username, name, email, password, role, store_id, store_location, status, tenant_id
+             FROM users
+             WHERE (LOWER(email) = LOWER($1) OR LOWER(username) = LOWER($1)) AND deleted_at IS NULL
+             ORDER BY (LOWER(email) = LOWER($1)) DESC, id ASC
+             LIMIT 1`,
             [email]
         );
 
