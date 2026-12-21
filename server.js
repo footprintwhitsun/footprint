@@ -851,6 +851,18 @@ async function initDb() {
                 updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
             );
             
+            -- system_settings.id was created as a plain INT with no default, and every insert
+            -- leaves it out, so saving a new location failed with "null value in column id".
+            -- Give it an auto-number that starts after the highest id already in the table.
+            DO $$ BEGIN
+                IF (SELECT column_default FROM information_schema.columns
+                    WHERE table_schema = 'public' AND table_name = 'system_settings' AND column_name = 'id') IS NULL THEN
+                    CREATE SEQUENCE IF NOT EXISTS system_settings_id_seq OWNED BY system_settings.id;
+                    PERFORM setval('system_settings_id_seq', GREATEST(COALESCE((SELECT MAX(id) FROM system_settings), 0), 0) + 1, false);
+                    ALTER TABLE system_settings ALTER COLUMN id SET DEFAULT nextval('system_settings_id_seq');
+                END IF;
+            END $$;
+
             -- Add branch_id to system_settings if not exists
             ALTER TABLE system_settings ADD COLUMN IF NOT EXISTS branch_id INT DEFAULT 1;
             ALTER TABLE system_settings ADD COLUMN IF NOT EXISTS tax_id VARCHAR(50);
