@@ -478,8 +478,23 @@ async function initDb() {
                 
                 -- If no duplicates, proceed with constraint change
                 IF dup_count = 0 THEN
-                    -- Drop the old barcode primary key constraint with CASCADE to remove dependencies
-                    ALTER TABLE products DROP CONSTRAINT IF EXISTS products_pkey CASCADE;
+                    -- Drop the old barcode primary key constraint only if it is NOT already on (id)
+                    IF EXISTS (
+                        SELECT 1
+                        FROM pg_constraint con
+                        JOIN pg_attribute att ON att.attrelid = con.conrelid AND att.attnum = ANY(con.conkey)
+                        WHERE con.conrelid = 'products'::regclass
+                          AND con.conname = 'products_pkey'
+                          AND att.attname <> 'id'
+                    ) THEN
+                        ALTER TABLE products DROP CONSTRAINT products_pkey CASCADE;
+                    END IF;
+                    IF NOT EXISTS (
+                        SELECT 1 FROM pg_constraint
+                        WHERE conrelid = 'products'::regclass AND contype = 'p'
+                    ) THEN
+                        ALTER TABLE products ADD CONSTRAINT products_pkey PRIMARY KEY (id);
+                    END IF;
                     ALTER TABLE products DROP CONSTRAINT IF EXISTS products_barcode_name_key CASCADE;
                     
                     -- Drop old hard constraint if it exists, replace with partial index
