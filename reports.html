@@ -108,7 +108,7 @@
         async function load() {
             const body = panel.querySelector('#ov-body');
             if (!body) return;
-            const qs = new URLSearchParams({ from: range.from, to: range.to });
+            const qs = new URLSearchParams({ from: range.from, to: range.to, only: 'profitAndLoss,dailySummary,fastMovers,salesByTeller,salesByCategory,salesByPaymentMethod,hourlySales,expenseReport' });
             if (branch !== 'All Branches') qs.set('branch', branch);
             let d;
             try {

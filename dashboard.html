@@ -699,7 +699,7 @@
 
             const [dashData, repData, ceoFin, ceoBranches, ceoLive, ceoTrend, peakHours, highValue, approvals, compData] = await Promise.all([
                 !isCompany ? fetchJsonSafe(`/api/dashboard?${qsDash}`, token) : noop,
-                !isCompany ? fetchJsonSafe(`/api/reports/all?${qsDash}`, token) : noop,
+                !isCompany ? fetchJsonSafe(`/api/reports/all?${qsDash}&only=salesByCategory,salesByPaymentMethod`, token) : noop,
                 isExec ? fetchJsonSafe(`/api/ceo/financials?${qsCeo}`, token) : noop,
                 isExec ? fetchJsonSafe(`/api/ceo/branches?${qsCeo}`, token) : noop,
                 isExec ? fetchJsonSafe('/api/ceo-live/overview', token) : noop,

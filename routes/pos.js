@@ -129,6 +129,8 @@ async function ensurePosPhase2Schema() {
             );
             -- Parked POS orders keep their discount rate and promo code here
             ALTER TABLE pos_holds ADD COLUMN IF NOT EXISTS meta JSONB DEFAULT '{}'::jsonb;
+            ALTER TABLE pos_holds ADD COLUMN IF NOT EXISTS total_amount DECIMAL(12,2) DEFAULT 0.00;
+            ALTER TABLE pos_holds ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ DEFAULT NOW();
 
             CREATE TABLE IF NOT EXISTS pos_quotations (
                 id SERIAL PRIMARY KEY,
@@ -1091,16 +1093,18 @@ router.post('/api/pos/checkout', authenticateToken, requirePermission('sales', '
         }
 
         await client.query('COMMIT');
-        await logActivity(req, 'POS_SALE_COMPLETED', {
+        // The sale is saved at this point: a failure while writing the activity log must not
+        // tell the till "Checkout failed", or the cashier rings the same sale up twice.
+        await Promise.resolve().then(() => logActivity(req, 'POS_SALE_COMPLETED', {
             receipt_number: receiptNumber,
             customer_name: customerName || 'Walk-in',
             store_location: storeLoc || '',
             price_group,
-            subtotal: Number(subtotal.toFixed(2)),
-            discount_amount: safeDiscount,
+            subtotal: Number(itemsSubtotal.toFixed(2)),
+            discount_amount: requestedDiscount,
             delivery_fee: deliveryFee,
             total: grandTotal,
-            paid_amount: paidTotal,
+            paid_amount: totalPaid,
             balance_due: balanceDue,
             change_amount: changeAmount,
             status,
@@ -1108,7 +1112,7 @@ router.post('/api/pos/checkout', authenticateToken, requirePermission('sales', '
             quotation_id: quotation_id || null,
             item_count: verifiedItems.length,
             items: verifiedItems.map(it => ({ barcode: it.barcode, name: it.name, qty: it.qty, unit_name: it.unit_name, price: it.price, line_total: Number((it.price * it.qty).toFixed(2)) }))
-        });
+        })).catch(e => console.error('POS_SALE_COMPLETED activity log failed:', e.message));
 
         res.status(201).json({
             success: true,

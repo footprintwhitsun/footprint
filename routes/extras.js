@@ -110,7 +110,7 @@ router.post('/api/layaways', authenticateToken, async (req, res) => {
                     await client.query('ROLLBACK');
                     return res.status(400).json({ message: 'Each lay-away item needs a barcode and positive quantity' });
                 }
-                const p = await client.query('SELECT barcode, name, price, stock FROM products WHERE barcode = $1 AND COALESCE(tenant_id, 1) = $2 FOR UPDATE', [it.barcode, tenantId]);
+                const p = await client.query('SELECT barcode, name, price, stock, stock_levels FROM products WHERE barcode = $1 AND COALESCE(tenant_id, 1) = $2 FOR UPDATE', [it.barcode, tenantId]);
                 if (!p.rows.length) {
                     await client.query('ROLLBACK');
                     return res.status(400).json({ message: `Product ${it.barcode} not found` });
@@ -120,10 +120,23 @@ router.post('/api/layaways', authenticateToken, async (req, res) => {
                     await client.query('ROLLBACK');
                     return res.status(400).json({ message: `Not enough stock to hold ${prod.name} (available: ${Number(prod.stock || 0)})` });
                 }
-                await client.query('UPDATE products SET stock = stock - $1 WHERE barcode = $2 AND COALESCE(tenant_id, 1) = $3', [qty, prod.barcode, tenantId]);
+                // Take the held quantity out of the branch as well as the total, so branch stock
+                // matches. Use the user's branch, or else the branch holding the most of it.
+                const levels = (prod.stock_levels && typeof prod.stock_levels === 'object') ? prod.stock_levels : {};
+                const userLoc = String(req.user.store_location || '');
+                const location = Object.prototype.hasOwnProperty.call(levels, userLoc) ? userLoc
+                    : (Object.keys(levels).sort((a, b) => Number(levels[b] || 0) - Number(levels[a] || 0))[0] || null);
+                await client.query(
+                    `UPDATE products SET stock = stock - $1,
+                        stock_levels = CASE WHEN $4::text IS NOT NULL AND stock_levels ? $4::text
+                            THEN jsonb_set(stock_levels, ARRAY[$4::text], to_jsonb(COALESCE((stock_levels->>$4::text)::numeric, 0) - $1))
+                            ELSE stock_levels END
+                     WHERE barcode = $2 AND COALESCE(tenant_id, 1) = $3`,
+                    [qty, prod.barcode, tenantId, location]
+                );
                 const price = Number(prod.price || 0);
                 totalAmount += price * qty;
-                heldItems.push({ barcode: prod.barcode, name: prod.name, qty, price });
+                heldItems.push({ barcode: prod.barcode, name: prod.name, qty, price, location });
             }
             totalAmount = Number(totalAmount.toFixed(2));
         }
@@ -182,7 +195,14 @@ router.post('/api/layaways/:id/cancel', authenticateToken, async (req, res) => {
         const its = Array.isArray(row.items) ? row.items : JSON.parse(row.items || '[]');
         for (const it of its) {
             if (it.barcode && Number(it.qty) > 0) {
-                await client.query('UPDATE products SET stock = stock + $1 WHERE barcode = $2 AND COALESCE(tenant_id, 1) = $3', [Number(it.qty), it.barcode, tenantId]);
+                await client.query(
+                    `UPDATE products SET stock = stock + $1,
+                        stock_levels = CASE WHEN $4::text IS NOT NULL AND stock_levels ? $4::text
+                            THEN jsonb_set(stock_levels, ARRAY[$4::text], to_jsonb(COALESCE((stock_levels->>$4::text)::numeric, 0) + $1))
+                            ELSE stock_levels END
+                     WHERE barcode = $2 AND COALESCE(tenant_id, 1) = $3`,
+                    [Number(it.qty), it.barcode, tenantId, it.location || null]
+                );
             }
         }
         const upd = await client.query(`UPDATE layaways SET status = 'cancelled' WHERE id = $1 AND COALESCE(tenant_id, 1) = $2 RETURNING *`, [row.id, tenantId]);

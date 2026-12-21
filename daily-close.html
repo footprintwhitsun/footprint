@@ -76,6 +76,7 @@
                         <div id="inv-sheet-meta" style="font-size:12px;color:var(--color-text-muted);"></div>
                     </div>
                     <div class="no-print" style="display:flex;gap:8px;align-items:center;">
+                        <input type="search" id="inv-search" class="okw-input" placeholder="Find product or barcode" style="max-width:220px;">
                         <select id="inv-filter" class="okw-select">
                             <option value="all">Show: Everything</option>
                             <option value="moved">Show: Moved Today</option>
@@ -207,9 +208,16 @@
         let rows = currentData.inventorySheet || [];
         if (filter === 'moved') rows = rows.filter(r => r.moved_today);
         if (filter === 'low') rows = rows.filter(r => r.low_stock);
+        const term = (document.getElementById('inv-search')?.value || '').trim().toLowerCase();
+        if (term) rows = rows.filter(r => `${r.name || ''} ${r.barcode || ''} ${r.brand || ''}`.toLowerCase().includes(term));
+        // A large catalogue would add hundreds of thousands of inputs and freeze the page,
+        // so show the first rows and point to search, the filters or the Excel export for the rest.
+        const MAX_ROWS = 500;
+        const totalRows = rows.length;
+        if (rows.length > MAX_ROWS) rows = rows.slice(0, MAX_ROWS);
 
         const body = document.getElementById('inv-sheet-body');
-        body.innerHTML = rows.length ? rows.map((r, idx) => `
+        body.innerHTML = (rows.length ? rows.map((r, idx) => `
             <tr>
                 <td><strong>${OkwUI.escapeHtml(r.name)}</strong><small>${OkwUI.escapeHtml(r.brand)} · ${OkwUI.escapeHtml(r.category)} · ${OkwUI.escapeHtml(r.unit)}</small></td>
                 <td class="numeric">${r.opening_stock}</td>
@@ -221,7 +229,8 @@
                 <td class="numeric" id="diff-${idx}">—</td>
                 <td class="numeric">${fmt(r.value_at_cost)}</td>
             </tr>
-        `).join('') : '<tr><td colspan="9" style="text-align:center;color:var(--color-text-muted);">No items match filter.</td></tr>';
+        `).join('') : '<tr><td colspan="9" style="text-align:center;color:var(--color-text-muted);">No items match filter.</td></tr>')
+            + (totalRows > MAX_ROWS ? `<tr><td colspan="9" style="text-align:center;color:var(--color-text-muted);">Showing the first ${MAX_ROWS} of ${totalRows.toLocaleString()} products. Search for a product, choose Moved Today or Low Stock, or export to Excel to see them all.</td></tr>` : '');
 
         body.querySelectorAll('[data-phys]').forEach(inp => {
             inp.oninput = () => {
@@ -282,6 +291,7 @@
     }
 
     document.getElementById('inv-filter').onchange = renderInventorySheet;
+    { let t = null; document.getElementById('inv-search').oninput = () => { clearTimeout(t); t = setTimeout(renderInventorySheet, 200); }; }
     dateIn.onchange = loadDailyClose;
     document.getElementById('dc-branch').onchange = loadDailyClose;
 

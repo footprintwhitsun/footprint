@@ -11,6 +11,18 @@ router.get('/api/reports/all', authenticateToken, async (req, res) => {
     if (!MANAGER_ROLES.includes((req.user.role || '').toLowerCase())) {
         return res.status(403).json({ message: 'Manager or CEO access required' });
     }
+    // ?only=key1,key2 returns just those parts of the report. The full payload is tens of MB
+    // with a large catalogue, and most pages (the dashboard, the overview) need two or three parts.
+    const only = String(req.query.only || '').split(',').map(k => k.trim()).filter(Boolean);
+    if (only.length) {
+        const sendJson = res.json.bind(res);
+        res.json = (body) => {
+            if (!body || typeof body !== 'object' || Array.isArray(body) || res.statusCode >= 400) return sendJson(body);
+            const picked = { warnings: body.warnings || [] };
+            for (const k of only) if (Object.prototype.hasOwnProperty.call(body, k)) picked[k] = body[k];
+            return sendJson(picked);
+        };
+    }
     try {
         const tenantId = req.user.tenant_id || 1;
         const today = new Date().toISOString().slice(0, 10);

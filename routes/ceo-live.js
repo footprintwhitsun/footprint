@@ -30,6 +30,7 @@ async function ensureCeoLiveSchema() {
                 created_at TIMESTAMPTZ DEFAULT NOW()
             );
             ALTER TABLE branch_targets ADD COLUMN IF NOT EXISTS target_month VARCHAR(7);
+            ALTER TABLE branch_targets ADD COLUMN IF NOT EXISTS period_month VARCHAR(7);
             ALTER TABLE branch_targets ADD COLUMN IF NOT EXISTS branch_name VARCHAR(120);
             ALTER TABLE branch_targets ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ DEFAULT NOW();
         `);

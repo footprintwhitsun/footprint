@@ -183,7 +183,7 @@ router.get('/api/brands', authenticateToken, async (req, res) => {
                    COALESCE(SUM(COALESCE(p.stock, 0) * COALESCE(p.cost_price, 0)), 0) AS stock_value
             FROM products p
             WHERE COALESCE(p.tenant_id, 1) = $1
-              AND COALESCE(p.is_deleted, FALSE) = FALSE
+              AND p.deleted_at IS NULL
               AND TRIM(COALESCE(p.brand, '')) <> ''
             GROUP BY LOWER(TRIM(COALESCE(p.brand, '')))
         `, [tenantId]),
@@ -285,7 +285,7 @@ router.get('/api/brands/:brandName/purchases', authenticateToken, async (req, re
                    COALESCE(p.stock, 0) * COALESCE(p.cost_price, 0) AS stock_value
             FROM products p
             WHERE COALESCE(p.tenant_id, 1) = $1
-              AND COALESCE(p.is_deleted, FALSE) = FALSE
+              AND p.deleted_at IS NULL
               AND LOWER(TRIM(COALESCE(p.brand, ''))) = LOWER(TRIM($2))
             ORDER BY p.name ASC
         `, [tenantId, brandName]),

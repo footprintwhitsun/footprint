@@ -273,6 +273,17 @@ async function initDb() {
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
             );
             INSERT INTO tenants (id, name) VALUES (1, 'Default System Business') ON CONFLICT (id) DO NOTHING;
+
+            -- users must exist before tables that reference it (proforma_invoices.created_by etc.),
+            -- otherwise startup fails on a brand-new database. Columns are added further down.
+            CREATE TABLE IF NOT EXISTS users (
+                id SERIAL PRIMARY KEY,
+                email VARCHAR(255) UNIQUE NOT NULL,
+                password VARCHAR(255) NOT NULL,
+                name VARCHAR(255),
+                role VARCHAR(50),
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            );
             
             -- Company Portal Core Tables
             CREATE TABLE IF NOT EXISTS companies (
@@ -1230,6 +1241,54 @@ async function initDb() {
 
 
         await ensureExtendedProductColumns();
+
+        // Columns and tables the code uses that older setup steps never created. Each runs on its
+        // own so one failure cannot skip the rest; all are no-ops when the column already exists.
+        for (const sql of [
+            `CREATE TABLE IF NOT EXISTS supplier_payments (
+                id SERIAL PRIMARY KEY,
+                tenant_id INTEGER NOT NULL DEFAULT 1,
+                supplier_id INTEGER NOT NULL,
+                purchase_order_id INTEGER NULL,
+                amount NUMERIC(12,2) NOT NULL,
+                payment_method VARCHAR(40) DEFAULT 'bank',
+                reference VARCHAR(120) DEFAULT '',
+                notes TEXT DEFAULT '',
+                paid_by INTEGER NULL,
+                created_at TIMESTAMPTZ DEFAULT NOW()
+            )`,
+            `ALTER TABLE IF EXISTS products ADD COLUMN IF NOT EXISTS group_barcode VARCHAR(100)`,
+            `ALTER TABLE IF EXISTS products ADD COLUMN IF NOT EXISTS branch_id INT`,
+            `ALTER TABLE IF EXISTS transactions ADD COLUMN IF NOT EXISTS tax_amount NUMERIC(12,2) DEFAULT 0`,
+            `ALTER TABLE IF EXISTS tax_rules ADD COLUMN IF NOT EXISTS tax_scope VARCHAR(20) DEFAULT 'both'`,
+            `ALTER TABLE IF EXISTS product_batches ADD COLUMN IF NOT EXISTS quantity_sold INTEGER DEFAULT 0`,
+            `ALTER TABLE IF EXISTS proforma_invoices ADD COLUMN IF NOT EXISTS company_snapshot JSONB`,
+            `ALTER TABLE IF EXISTS proforma_invoices ADD COLUMN IF NOT EXISTS client_email VARCHAR(255)`,
+            `ALTER TABLE IF EXISTS proforma_invoices ADD COLUMN IF NOT EXISTS client_phone VARCHAR(50)`,
+            `ALTER TABLE IF EXISTS proforma_invoices ADD COLUMN IF NOT EXISTS tax_rate NUMERIC(6,2) DEFAULT 0`,
+            `ALTER TABLE IF EXISTS companies ADD COLUMN IF NOT EXISTS company_name VARCHAR(255)`,
+            `ALTER TABLE IF EXISTS companies ADD COLUMN IF NOT EXISTS tin_number VARCHAR(100)`,
+            `ALTER TABLE IF EXISTS companies ADD COLUMN IF NOT EXISTS revenue_target NUMERIC(14,2) DEFAULT 50000`,
+            `ALTER TABLE IF EXISTS companies ADD COLUMN IF NOT EXISTS bank_name VARCHAR(255)`,
+            `ALTER TABLE IF EXISTS companies ADD COLUMN IF NOT EXISTS account_name VARCHAR(255)`,
+            `ALTER TABLE IF EXISTS companies ADD COLUMN IF NOT EXISTS account_number VARCHAR(100)`,
+            `ALTER TABLE IF EXISTS companies ADD COLUMN IF NOT EXISTS bank_branch VARCHAR(255)`,
+            `ALTER TABLE IF EXISTS companies ADD COLUMN IF NOT EXISTS momo_number VARCHAR(50)`,
+            `ALTER TABLE IF EXISTS companies ADD COLUMN IF NOT EXISTS momo_name VARCHAR(255)`,
+            `ALTER TABLE IF EXISTS companies ALTER COLUMN name DROP NOT NULL`,
+            // Indexes for large catalogues and sales history (from migrations/006, which a fresh
+            // database never ran) plus barcode and stock-history lookups.
+            `CREATE INDEX IF NOT EXISTS idx_products_tenant_name_active ON products (tenant_id, name) WHERE deleted_at IS NULL`,
+            `CREATE INDEX IF NOT EXISTS idx_products_tenant_barcode ON products (tenant_id, barcode)`,
+            `CREATE INDEX IF NOT EXISTS idx_product_batches_barcode_active ON product_batches (product_barcode) WHERE status = 'Active'`,
+            `CREATE INDEX IF NOT EXISTS idx_transactions_created_at ON transactions (created_at DESC)`,
+            `CREATE INDEX IF NOT EXISTS idx_transactions_store_created ON transactions (store_location, created_at DESC)`,
+            `CREATE INDEX IF NOT EXISTS idx_transactions_customer ON transactions (customer_id) WHERE customer_id IS NOT NULL`,
+            `CREATE INDEX IF NOT EXISTS idx_inventory_audit_barcode ON inventory_audit_log (product_barcode, created_at DESC)`,
+            `CREATE INDEX IF NOT EXISTS idx_stock_adjustments_tenant_created ON stock_adjustments (tenant_id, created_at DESC)`
+        ]) {
+            await pool.query(sql).catch(e => console.error('[schema backfill]', e.message, '|', sql.replace(/\s+/g, ' ').slice(0, 90)));
+        }
 
         // SaaS MULTI-TENANT ARCHITECTURE LOOP
         // Natively inject tenant_id global sandboxes across all operational tables
@@ -3239,7 +3298,11 @@ app.get('/api/products', authenticateToken, async (req, res) => {
         // Support Pagination & Search parameters (cap limit=all at 5000 to prevent OOM)
         const page = Math.max(1, parseInt(req.query.page) || 1);
         const limitParam = req.query.limit;
-        const limit = limitParam === 'all' ? 5000 : Math.min(5000, Math.max(1, parseInt(limitParam) || 20));
+        // limit=all feeds the product pickers (stock adjustments, transfers, purchases, labels, sell).
+        // It returns the whole catalogue, so it leaves out the heavy columns those pages never use;
+        // a 5000 cap here hid every product after the first 5000 from those pages.
+        const isAll = limitParam === 'all';
+        const limit = isAll ? 200000 : Math.min(5000, Math.max(1, parseInt(limitParam) || 20));
         const offset = (page - 1) * limit;
         const search = req.query.search ? req.query.search.trim() : null;
 
@@ -3259,9 +3322,15 @@ app.get('/api/products', authenticateToken, async (req, res) => {
             limitClause += ` OFFSET $${queryParams.length}`;
         }
 
+        const columns = isAll
+            ? `id, barcode, name, category, sub_category, brand, price, cost_price, stock, stock_levels, reorder_level,
+               selling_unit, packaging_unit, conversion_rate, units, price_groups, applicable_tax, applicable_tax_name, tax_type,
+               product_type, manage_stock, not_for_selling, track_batch, track_expiry, enable_sr_no,
+               warranty_id, warranty_name, warranty_duration, warranty_duration_type, business_locations, created_at`
+            : '*';
         const result = await pool.query(`
             SELECT 
-                *,
+                ${columns},
                 COUNT(*) OVER() AS total_count,
                 COALESCE(
                     (SELECT SUM(CAST(value AS NUMERIC)) 
@@ -6233,9 +6302,18 @@ app.post('/api/transfers/:id/receive', authenticateToken, requireRole(PAGE_ROLES
         for (const item of items) {
 
             // Get current stock before update
-            const currentStockRes = await client.query('SELECT stock, stock_levels FROM products WHERE id = $1 AND tenant_id = $2 FOR UPDATE', [item.product_id, req.user.tenant_id]);
+            // Transfers can be created by product id or by barcode, so resolve either here.
+            const currentStockRes = await client.query(
+                `SELECT id, stock, stock_levels FROM products
+                 WHERE COALESCE(tenant_id, 1) = $3 AND deleted_at IS NULL
+                   AND (($1::int IS NOT NULL AND id = $1::int) OR ($2::varchar IS NOT NULL AND barcode = $2::varchar))
+                 ORDER BY (id = $1::int) DESC NULLS LAST LIMIT 1 FOR UPDATE`,
+                [item.product_id ? Number(item.product_id) : null, item.barcode || item.product_barcode || null, req.user.tenant_id || 1]
+            );
             const currentStock = currentStockRes.rows[0];
-            if (!currentStock) throw new Error(`Product ${item.product_id} not found for this tenant`);
+            if (!currentStock) throw new Error(`Product ${item.product_id || item.barcode} not found for this tenant`);
+            item.product_id = currentStock.id;
+            item.qty = toQty(item.qty ?? item.quantity);
 
             let currentBranchStock = 0;
             if (currentStock.stock_levels) {
@@ -6535,117 +6613,70 @@ app.get('/api/inventory/negative-analysis', authenticateToken, async (req, res) 
 });
 
 // --- ANALYTICS & YTD ---
+// Year-to-date unit sales and revenue, all products or one barcode. Summed in the database: pulling
+// every sale of the year into Node took several seconds once a shop had a large catalogue.
+async function ytdSales(req, barcode) {
+    const params = [req.user.tenant_id || 1];
+    let where = `COALESCE(t.tenant_id, 1) = $1 AND LOWER(COALESCE(t.status, '')) = 'completed'
+                 AND t.created_at >= date_trunc('year', CURRENT_DATE)`;
+    if (req.user.role !== 'super_admin' && req.user.role !== 'admin' && req.user.role !== 'ceo' && req.user.store_location) {
+        params.push(req.user.store_location);
+        where += ` AND t.store_location = $${params.length}`;
+    }
+    if (barcode) {
+        params.push(barcode);
+        where += ` AND it->>'barcode' = $${params.length}`;
+    }
+    const num = (expr) => `CASE WHEN (${expr}) ~ '^\\s*-?[0-9]+(\\.[0-9]+)?\\s*$' THEN (${expr})::numeric ELSE 0 END`;
+    const result = await pool.query(`
+        SELECT EXTRACT(MONTH FROM t.created_at)::int AS month_no,
+               it->>'barcode' AS barcode,
+               MAX(it->>'name') AS name,
+               SUM(${num("it->>'qty'")} * CASE WHEN COALESCE(t.is_return, false) THEN -1 ELSE 1 END) AS qty,
+               SUM(${num("it->>'qty'")} * ${num("it->>'price'")} * CASE WHEN COALESCE(t.is_return, false) THEN -1 ELSE 1 END) AS revenue
+        FROM transactions t
+        CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(t.items::jsonb) = 'array' THEN t.items::jsonb ELSE '[]'::jsonb END) AS it
+        WHERE ${where}
+        GROUP BY 1, 2
+    `, params);
+
+    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    const monthlySales = {};
+    months.forEach(m => { monthlySales[m] = 0; });
+    const byProduct = {};
+    let totalUnits = 0;
+    let totalRevenue = 0;
+    for (const r of result.rows) {
+        const qty = Number(r.qty || 0);
+        const revenue = Number(r.revenue || 0);
+        totalUnits += qty;
+        totalRevenue += revenue;
+        monthlySales[months[r.month_no - 1]] += qty;
+        const p = byProduct[r.barcode] || (byProduct[r.barcode] = { name: r.name, barcode: r.barcode, qty: 0, revenue: 0 });
+        p.qty += qty;
+        p.revenue += revenue;
+    }
+    return { totalUnits, totalRevenue, monthlySales, breakdown: Object.values(byProduct).sort((a, b) => b.revenue - a.revenue) };
+}
+
 app.get('/api/analytics/ytd/all', authenticateToken, async (req, res) => {
     try {
-        let query = `
-            SELECT items, created_at 
-            FROM transactions 
-            WHERE status = 'completed' AND created_at >= date_trunc('year', CURRENT_DATE)
-        `;
-        let params = [];
-
-        if (req.user.role !== 'super_admin' && req.user.role !== 'admin' && req.user.role !== 'ceo' && req.user.store_location) {
-            query += ` AND store_location = $1`;
-            params.push(req.user.store_location);
-        }
-
-        const result = await pool.query(query, params);
-
-        let totalUnits = 0;
-        let totalRevenue = 0;
-        const monthlySales = {};
-        const productBreakdown = {};
-
-        // Initialize all months for a complete chart
-        const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-        months.forEach(m => monthlySales[m] = 0);
-
-        result.rows.forEach(row => {
-            const items = typeof row.items === 'string' ? JSON.parse(row.items) : row.items;
-            const date = new Date(row.created_at);
-            const month = date.toLocaleString('default', { month: 'short' });
-            const isReturn = row.is_return || false;
-
-            items.forEach(item => {
-                const qty = isReturn ? -toQty(item.qty) : toQty(item.qty);
-                const price = parseFloat(item.price);
-                totalUnits += qty;
-                totalRevenue += qty * price;
-                if (monthlySales[month] !== undefined) monthlySales[month] += qty;
-
-                // Breakdown logic
-                if (!productBreakdown[item.barcode]) {
-                    productBreakdown[item.barcode] = {
-                        name: item.name,
-                        barcode: item.barcode,
-                        qty: 0,
-                        revenue: 0
-                    };
-                }
-                productBreakdown[item.barcode].qty += qty;
-                productBreakdown[item.barcode].revenue += qty * price;
-            });
-        });
-
-        const breakdown = Object.values(productBreakdown).sort((a, b) => b.revenue - a.revenue);
-        res.json({ totalUnits, totalRevenue, monthlySales, breakdown });
+        res.json(await ytdSales(req, null));
     } catch (err) { console.error(err); res.status(500).json({ message: 'Server error' }); }
 });
 
 app.get('/api/analytics/ytd/:barcode', authenticateToken, async (req, res) => {
     const { barcode } = req.params;
     try {
-        let query = `
-            SELECT items, created_at 
-            FROM transactions 
-            WHERE status = 'completed' AND created_at >= date_trunc('year', CURRENT_DATE)
-        `;
-        let params = [];
-
-        if (req.user.role !== 'super_admin' && req.user.role !== 'admin' && req.user.role !== 'ceo' && req.user.store_location) {
-            query += ` AND store_location = $1`;
-            params.push(req.user.store_location);
-        }
-
-        // Fetch all transactions for this year containing the product
-        const result = await pool.query(query, params);
-
-        let totalUnits = 0;
-        let totalRevenue = 0;
-        const monthlySales = {};
-
-        // Initialize months for chart consistency
-        const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-        months.forEach(m => monthlySales[m] = 0);
-
-        let productName = '';
-
-        result.rows.forEach(row => {
-            const items = typeof row.items === 'string' ? JSON.parse(row.items) : row.items;
-            const date = new Date(row.created_at);
-            const month = date.toLocaleString('default', { month: 'short' });
-            const isReturn = row.is_return || false;
-
-            items.forEach(item => {
-                if (item.barcode === barcode) {
-                    const qty = isReturn ? -toQty(item.qty) : toQty(item.qty);
-                    const price = parseFloat(item.price);
-                    totalUnits += qty;
-                    totalRevenue += qty * price;
-                    if (monthlySales[month] !== undefined) monthlySales[month] += qty;
-                    if (!productName) productName = item.name;
-                }
-            });
+        const data = await ytdSales(req, barcode);
+        const row = data.breakdown[0];
+        res.json({
+            barcode,
+            totalUnits: data.totalUnits,
+            totalRevenue: data.totalRevenue,
+            monthlySales: data.monthlySales,
+            breakdown: [{ name: (row && row.name) || 'Unknown', barcode, qty: data.totalUnits, revenue: data.totalRevenue }]
         });
-
-        const breakdown = [{
-            name: productName || 'Unknown',
-            barcode: barcode,
-            qty: totalUnits,
-            revenue: totalRevenue
-        }];
-
-        res.json({ barcode, totalUnits, totalRevenue, monthlySales, breakdown });
     } catch (err) { console.error(err); res.status(500).json({ message: 'Server error' }); }
 });
 
@@ -8508,7 +8539,7 @@ app.get('/api/batches/expiring/:days', authenticateToken, requireRole(PAGE_ROLES
     try {
         let query = `
             SELECT pb.*, p.name, p.selling_unit,
-                EXTRACT(DAY FROM pb.expiry_date - CURRENT_DATE) as days_to_expiry
+                (pb.expiry_date - CURRENT_DATE) as days_to_expiry
             FROM product_batches pb
             JOIN products p ON pb.product_barcode = p.barcode
             WHERE pb.status = 'Active'
@@ -9177,7 +9208,7 @@ app.get('/api/reports/expiry/:branch_id', authenticateToken, requireRole(PAGE_RO
     try {
         const result = await pool.query(`
             SELECT pb.*, p.name, p.selling_unit,
-                EXTRACT(DAY FROM pb.expiry_date - CURRENT_DATE) as days_to_expiry,
+                (pb.expiry_date - CURRENT_DATE) as days_to_expiry,
                 CASE 
                     WHEN pb.expiry_date < CURRENT_DATE THEN 'Expired'
                     WHEN pb.expiry_date BETWEEN CURRENT_DATE AND CURRENT_DATE + INTERVAL '7 days' THEN 'Expiring Soon'
@@ -9209,9 +9240,8 @@ app.get('/api/reports/stock-summary/:branch_id', authenticateToken, async (req, 
                 COUNT(CASE WHEN stock = 0 THEN 1 END) as out_of_stock_count,
                 COUNT(CASE WHEN stock <= reorder_level THEN 1 END) as low_stock_count
             FROM products p
-            WHERE p.tenant_id = $1
-            ORDER BY p.name ASC
-        `, [req.user.tenant_id]);
+            WHERE COALESCE(p.tenant_id, 1) = $1 AND p.deleted_at IS NULL
+        `, [req.user.tenant_id || 1]);
         await logActivity(req, 'VIEW_REPORT_SUMMARY', { branch_id });
         res.json(result.rows[0]);
     } catch (err) {
@@ -11269,8 +11299,8 @@ app.post('/api/company/proforma-invoices', authenticateToken, requireRole(COMPAN
             if (!companyId) {
                 const snap = company_snapshot || {};
                 const ins = await client.query(
-                    `INSERT INTO companies (tenant_id, company_name, tin_number, phone, revenue_target, bank_name, account_name, account_number, bank_branch, momo_number, momo_name)
-                     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING id`,
+                    `INSERT INTO companies (tenant_id, company_name, tin_number, phone, revenue_target, bank_name, account_name, account_number, bank_branch, momo_number, momo_name, name)
+                     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $2) RETURNING id`,
                     [
                         tenantId,
                         snap.company_name || 'OKWESIWA CO LTD',
