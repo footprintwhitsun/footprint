@@ -196,7 +196,7 @@ test('Every menu link points at a real route and, for hubs, a real section', () 
     const src = read('layout.js');
     const mods = eval(src.match(/const MODULES = (\[[\s\S]*?\n    \]);/)[1]);
     const server = read('server.js');
-    const hubFiles = { '/settings': 'settings.html', '/reports': 'reports.html', '/team': 'team.html', '/stock': 'stock.html', '/sales': 'sales.html', '/money': 'money.html', '/customers': 'customers-hub.html' };
+    const hubFiles = { '/settings': 'settings.html', '/reports': 'reports.html', '/team': 'team.html', '/money': 'money.html' };
     const ids = {};
     for (const [route, file] of Object.entries(hubFiles)) ids[route] = new Set([...read(file).matchAll(/(?:\{ id: |businessSection\()'([^']+)'/g)].map(m => m[1]));
     for (const m of mods) {

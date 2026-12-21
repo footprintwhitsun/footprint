@@ -11974,7 +11974,6 @@ app.use((req, res, next) => {
             '/auth-guard.js',
             '/user-session.js',
             '/currency.js',
-            '/emulator.js',
             '/sw.js',
             '/instant-nav.js',
             '/telemetry-guard.js',
