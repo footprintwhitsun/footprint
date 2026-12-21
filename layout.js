@@ -1797,18 +1797,17 @@
         }).observe(document.body, { childList: true, subtree: true });
     }
 
+    const FOOTER_HTML = '©️ 2026 Footprint. All rights reserved. Developed with ❤️ by <a href="https://www.whitsun.io" target="_blank">Whitsun Systems </a>';
     function ensureFooter() {
         if (!document.querySelector('.sidebar')) return;
         if (document.querySelector('footer.pos-live-footer')) return;
         let footer = document.querySelector('footer:not(.okw-sub-footer):not(.pos-live-footer):not(.auth-footer):not(.site-footer)');
         if (!footer) {
             footer = document.createElement('footer');
-            footer.textContent = '© 2026 OKWESIWA CO LTD';
+            footer.innerHTML = FOOTER_HTML;
             document.body.appendChild(footer);
         } else {
-            if (footer.innerHTML && footer.innerHTML.includes('2025')) {
-                footer.innerHTML = footer.innerHTML.replace(/2025/g, '2026');
-            }
+            if (!footer.innerHTML.includes('whitsun.io')) footer.innerHTML = FOOTER_HTML;
             if (footer.parentElement !== document.body) {
                 footer.removeAttribute('style');
                 document.body.appendChild(footer);

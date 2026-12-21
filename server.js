@@ -1007,6 +1007,13 @@ async function initDb() {
                 approved_at TIMESTAMP,
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
             );
+            -- Columns used by the stock adjustment pages and reports; a fresh database lacked
+            -- them, which made the dashboard report "1 database query failed".
+            ALTER TABLE stock_adjustments ADD COLUMN IF NOT EXISTS reference_no VARCHAR(80);
+            ALTER TABLE stock_adjustments ADD COLUMN IF NOT EXISTS adjustment_date TIMESTAMP;
+            ALTER TABLE stock_adjustments ADD COLUMN IF NOT EXISTS unit_price NUMERIC(12,2) DEFAULT 0;
+            ALTER TABLE stock_adjustments ADD COLUMN IF NOT EXISTS total_amount NUMERIC(12,2) DEFAULT 0;
+            ALTER TABLE stock_adjustments ADD COLUMN IF NOT EXISTS total_amount_recovered NUMERIC(12,2) DEFAULT 0;
 
             -- Stock Takes
             CREATE TABLE IF NOT EXISTS stock_takes (
@@ -10727,7 +10734,7 @@ app.post('/api/customers/:id/email-statement', authenticateToken, requireRole(PA
                     
                     <p style="font-size: 12px; color: #999; margin-top: 30px; border-top: 1px solid #eee; padding-top: 20px;">
                         This is an automated message. Please do not reply to this email.<br>
-                        © 2026 OKWESIWA CO LTD. All rights reserved.
+                        ©️ 2026 Footprint. All rights reserved. Developed with ❤️ by <a href="https://www.whitsun.io" target="_blank">Whitsun Systems </a>
                     </p>
                 </div>
             </div>
