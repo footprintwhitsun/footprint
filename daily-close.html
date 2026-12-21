@@ -311,7 +311,7 @@
             .filter(inp => inp.value !== '')
             .map(inp => ({ barcode: inp.dataset.phys, physical_count: inp.value, closing_stock: inp.dataset.closing }));
         if (!counts.length) return OkwUI.toast('Enter at least one physical count first', 'warning');
-        const res = await apiFetch('/api/daily-close/submit-counts', { method: 'POST', headers, body: JSON.stringify({ counts }) });
+        const res = await apiFetch('/api/daily-close/submit-counts', { method: 'POST', headers, body: JSON.stringify({ counts, branch: document.getElementById('dc-branch').value }) });
         const d = await res.json().catch(() => ({}));
         if (res.ok) { OkwUI.toast(`Applied ${d.adjusted} stock adjustments`, 'success'); loadDailyClose(); }
         else OkwUI.toast(d.message || 'Failed to apply counts', 'danger');

@@ -1312,9 +1312,9 @@
             businessSection('barcode', 'Barcode'),
             businessSection('printers', 'Receipt printers'),
             { id: 'locations', label: 'Locations', group: 'Locations and tax', roles: MANAGERS, render: mountLocations },
-            { id: 'taxrates', label: 'Active Tax Rules', group: 'Locations and tax', roles: MANAGERS, render: mountTaxRules },
-            { id: 'addtax', label: 'Add Tax Rule', group: 'Locations and tax', roles: MANAGERS, render: mountAddTaxRule },
-            { id: 'taxreport', label: 'Tax Liability Report', group: 'Locations and tax', roles: MANAGERS, render: mountTaxReport },
+            { id: 'taxrates', label: 'Active Tax Rules', group: 'Locations and tax', roles: CEO_ADMIN, render: mountTaxRules },
+            { id: 'addtax', label: 'Add Tax Rule', group: 'Locations and tax', roles: CEO_ADMIN, render: mountAddTaxRule },
+            { id: 'taxreport', label: 'Tax Liability Report', group: 'Locations and tax', roles: CEO_ADMIN, render: mountTaxReport },
             { id: 'notifications', label: 'Notification templates', group: 'Messages', roles: MANAGERS, render: mountNotifications },
             { id: 'activity', label: 'Activity log', group: 'Security', roles: MANAGERS, render: mountActivity },
             { id: 'backups', label: 'Backups and export', group: 'Security', roles: CEO_ADMIN, render: mountBackups }

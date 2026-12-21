@@ -698,10 +698,10 @@ router.patch('/api/deliveries/:id/status', authenticateToken, requirePermission(
     if (!allowed.includes(status)) return res.status(400).json({ message: 'Invalid delivery status' });
     const r = await pool.query(
         `UPDATE delivery_notes
-         SET status = $1,
-             receiver_name = COALESCE(NULLIF($2,''), receiver_name),
-             signature_data = COALESCE(NULLIF($3,''), signature_data),
-             delivered_at = CASE WHEN $1 = 'Delivered' THEN NOW() ELSE delivered_at END
+         SET status = $1::varchar,
+             receiver_name = COALESCE(NULLIF($2::text,''), receiver_name),
+             signature_data = COALESCE(NULLIF($3::text,''), signature_data),
+             delivered_at = CASE WHEN $1::text = 'Delivered' THEN NOW() ELSE delivered_at END
          WHERE id = $4 AND COALESCE(tenant_id, 1) = $5 RETURNING *`,
         [status, receiver_name, signature_data, req.params.id, tenantId]
     );

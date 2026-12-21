@@ -71,6 +71,8 @@
 
 <script>
 (function () {
+    // Shared HTML escaper: the Brands and Units tabs used esc() without defining it, so they failed to load.
+    const esc = (v) => OkwUI.escapeHtml(v == null ? '' : String(v));
     const token = localStorage.getItem('authToken') || localStorage.getItem('token') || sessionStorage.getItem('token');
     const headers = { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` };
     const fmt = (n) => 'GH₵ ' + Number(n || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });

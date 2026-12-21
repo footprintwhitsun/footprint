@@ -1,6 +1,18 @@
 const path = require('path');
 const jwt = require('jsonwebtoken');
 const { pool, tenantContext } = require('../db/pool');
+const { DEFAULT_BRANCH_NAME, loadBranch } = require('../services/branches');
+
+// The tenant's main branch, cached briefly so the sign-in check above does not query on every request.
+const mainBranchCache = new Map();
+async function mainBranchCached(tenantId) {
+    const key = String(tenantId || 1);
+    const hit = mainBranchCache.get(key);
+    if (hit && Date.now() - hit.at < 60 * 1000) return hit.branch;
+    const branch = pool ? await loadBranch(pool, tenantId || 1, null).catch(() => null) : null;
+    mainBranchCache.set(key, { branch, at: Date.now() });
+    return branch;
+}
 
 const JWT_SECRET = process.env.JWT_SECRET || (
     process.env.NODE_ENV === 'production'
@@ -66,7 +78,19 @@ const authenticateToken = (req, res, next) => {
 
         const isSuperAdmin = (userPayload.role === 'super_admin' || userPayload.role === 'ceo');
         const tenantId = userPayload.tenant_id ? userPayload.tenant_id.toString() : '1';
-        tenantContext.run({ tenantId, isSuperAdmin }, () => next());
+        tenantContext.run({ tenantId, isSuperAdmin }, () => {
+            // A user with no branch of their own (usually a super admin) signs in with the 'Main Warehouse'
+            // placeholder, which is no real branch once branches exist: stock they add or move under it is
+            // invisible to every shop. Treat them as working at the main branch instead.
+            const loc = String(userPayload.store_location || '').trim();
+            if (loc && loc.toLowerCase() !== DEFAULT_BRANCH_NAME.toLowerCase()) return next();
+            mainBranchCached(userPayload.tenant_id).then((b) => {
+                if (b && b.name && b.name.toLowerCase() !== loc.toLowerCase()) {
+                    req.user = { ...userPayload, store_location: b.name, store_id: userPayload.store_id || b.id };
+                }
+                next();
+            }).catch(() => next());
+        });
     };
 
     if (token) {

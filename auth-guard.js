@@ -148,6 +148,7 @@
         const r = normalizeRole(role);
         if (['super_admin', 'ceo', 'admin', 'manager', 'store_manager', 'company', 'business_client'].includes(r)) return '/dashboard';
         if (r === 'cashier' || r === 'teller') return '/pos';
+        if (r === 'storekeeper' || r === 'driver') return '/operations';
         return '/login';
     }
 

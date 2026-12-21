@@ -315,12 +315,21 @@ router.post('/api/daily-close/close', authenticateToken, requireRole(['ceo', 'ad
 });
 
 // Typing physical counts back in creates stock adjustments
-router.post('/api/daily-close/submit-counts', authenticateToken, requireRole(['ceo', 'admin', 'manager', 'store_manager']), async (req, res) => {
+// Storekeepers submit counts too (Deliveries & Counts page). A count corrects one shop: the difference is
+// applied to that shop's stock and to the total. It used to overwrite the product's total with one shop's
+// count, which wiped the other shops' stock out of the total.
+router.post('/api/daily-close/submit-counts', authenticateToken, requireRole(['ceo', 'admin', 'manager', 'store_manager', 'storekeeper']), async (req, res) => {
     const client = await pool.connect();
     try {
         const tenantId = req.user.tenant_id || 1;
         const { counts = [] } = req.body; // [{ barcode, physical_count, closing_stock }]
         if (!counts.length) return res.status(400).json({ message: 'No physical counts provided' });
+        const isLeader = ['super_admin', 'ceo', 'admin'].includes(String(req.user.role || '').toLowerCase());
+        const requested = String(req.body.branch || '').trim();
+        // Staff tied to a shop count their own shop; leaders may name one. 'All Branches' means the main branch.
+        const branch = (isLeader && requested && requested.toLowerCase() !== 'all branches')
+            ? requested
+            : (req.user.store_location || '');
 
         await client.query('BEGIN');
         let adjusted = 0;
@@ -330,7 +339,16 @@ router.post('/api/daily-close/submit-counts', authenticateToken, requireRole(['c
             const expected = Number(row.closing_stock || 0);
             const diff = Number((phys - expected).toFixed(3));
             if (diff !== 0) {
-                await client.query('UPDATE products SET stock = $1 WHERE barcode = $2 AND COALESCE(tenant_id, 1) = $3', [phys, row.barcode, tenantId]);
+                await client.query(
+                    `UPDATE products
+                     SET stock = COALESCE(stock, 0) + $1,
+                         stock_levels = CASE WHEN $4::text <> ''
+                             THEN jsonb_set(COALESCE(stock_levels, '{}'::jsonb), ARRAY[$4::text],
+                                            to_jsonb(COALESCE((stock_levels->>$4::text)::numeric, 0) + $1))
+                             ELSE stock_levels END
+                     WHERE barcode = $2 AND COALESCE(tenant_id, 1) = $3`,
+                    [diff, row.barcode, tenantId, branch]
+                );
                 await client.query(
                     `INSERT INTO stock_adjustments (tenant_id, product_barcode, adjustment_type, quantity_adjusted, reason, approver_id, approved_at)
                      VALUES ($1, $2, 'Correction', $3, $4, $5, NOW())`,

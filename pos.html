@@ -2718,6 +2718,38 @@
            SCAN PROCESSING
            ====================== */
 
+        /**
+         * The till keeps a local copy of the catalogue, which is capped, so a large catalogue is only
+         * partly on the device. Ask the server for anything the local copy does not have, and keep what
+         * comes back so the next scan of that item is instant. Returns { list, added }.
+         */
+        async function fetchServerProducts(query) {
+            try {
+                const token = localStorage.getItem('authToken');
+                const res = await fetch('/api/pos/search?limit=25&q=' + encodeURIComponent(query), {
+                    credentials: 'include',
+                    headers: token ? { 'Authorization': `Bearer ${token}` } : {}
+                });
+                if (!res.ok) return { list: [], added: 0 };
+                const data = await res.json();
+                const byId = new Map((products || []).map(p => [String(p.id), p]));
+                let added = 0;
+                const list = (data.products || []).map(raw => {
+                    const known = byId.get(String(raw.id));
+                    if (known) return known;
+                    const item = { ...raw, price: parseFloat(raw.price) || 0, stock: parseFloat(raw.stock) || 0 };
+                    products.push(item);
+                    byId.set(String(item.id), item);
+                    added++;
+                    return item;
+                });
+                window.products = products;
+                return { list, added };
+            } catch (_) {
+                return { list: [], added: 0 };
+            }
+        }
+
         /** First product for typed search: exact barcode, then partial name/barcode (min 2 chars for partial). */
         function findFirstProductMatch(query) {
             if (!query || !products || !products.length) return null;
@@ -2850,6 +2882,16 @@
                 );
             }
 
+            // 10. Not on this device: look it up on the server (large catalogues are only partly cached here)
+            if (matchedProducts.length === 0) {
+                const { list: remote } = await fetchServerProducts(cleanVal);
+                const lc = cleanVal.toLowerCase();
+                matchedProducts = remote.filter(p =>
+                    String(p.barcode || '').trim().toLowerCase() === lc || String(p.group_barcode || '').trim().toLowerCase() === lc);
+                if (matchedProducts.length === 0) matchedProducts = remote.filter(p => (p.name || '').toLowerCase() === lc);
+                if (matchedProducts.length === 0 && remote.length === 1) matchedProducts = remote;
+            }
+
             if (matchedProducts.length === 0) {
                 const errorMsg = `Product not found for barcode: ${cleanVal}`;
                 scanResult.innerHTML = errorMsg;
@@ -2894,6 +2936,17 @@
                     const barcode = (p.barcode || '').toLowerCase();
                     return name.includes(query) || barcode.includes(query);
                 }).slice(0, 10); // Limit to 10
+
+                // Fewer than 10 local hits: the item may not be on this device yet, so ask the server once
+                // the cashier pauses typing, then redraw the list if it brought anything new.
+                if (matches.length < 10) {
+                    clearTimeout(input._okwRemoteTimer);
+                    const typed = this.value;
+                    input._okwRemoteTimer = setTimeout(async () => {
+                        const { added } = await fetchServerProducts(typed.trim());
+                        if (added > 0 && input.value === typed) input.dispatchEvent(new Event('input'));
+                    }, 250);
+                }
 
                 if (matches.length > 0) {
                     const escAttr = (s) =>

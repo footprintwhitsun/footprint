@@ -127,9 +127,14 @@ exports.cspReportOnly = (req, res, next) => {
 };
 
 // Rate limiting
+// Every till and office PC in a shop usually shares one internet address, and one page view makes about
+// 30 requests, so 1000 per 15 minutes locked whole shops out during trading. Count only data requests
+// (pages, scripts, styles and images are not counted) and allow 6000 per address; override with
+// RATE_LIMIT_MAX. Sign-in has its own, much stricter limit.
 exports.limiter = rateLimit({
     windowMs: 15 * 60 * 1000, // 15 minutes
-    max: 1000, // limit each IP to 1000 requests per windowMs
+    max: parseInt(process.env.RATE_LIMIT_MAX, 10) || 6000,
+    skip: (req) => req.method === 'GET' && !/^\/(api|transactions|pay)\b/.test(req.path),
     message: 'Too many requests from this IP, please try again after 15 minutes'
 });
 

@@ -209,7 +209,7 @@ router.get('/api/pos/search', authenticateToken, async (req, res) => {
         const limit = Math.min(parseInt(req.query.limit, 10) || 25, 60);
         const tenantId = req.user.tenant_id || 1;
         const params = [tenantId];
-        let where = 'COALESCE(tenant_id, 1) = $1';
+        let where = 'COALESCE(tenant_id, 1) = $1 AND deleted_at IS NULL';
         let orderClause = 'name ASC';
         if (q) {
             params.push(`%${q}%`);

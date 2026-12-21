@@ -1276,6 +1276,22 @@ async function initDb() {
             `ALTER TABLE IF EXISTS companies ADD COLUMN IF NOT EXISTS momo_number VARCHAR(50)`,
             `ALTER TABLE IF EXISTS companies ADD COLUMN IF NOT EXISTS momo_name VARCHAR(255)`,
             `ALTER TABLE IF EXISTS companies ALTER COLUMN name DROP NOT NULL`,
+            // Stock saved under the 'Main Warehouse' placeholder (added before any branch existed) is invisible
+            // to every branch. Move it to the tenant's main branch when no branch has that name.
+            // set_config: startup has no signed-in tenant, and row-level security would hide every row
+            `SELECT set_config('app.is_super_admin', 'true', true);
+             UPDATE products p
+             SET stock_levels = (p.stock_levels - '${DEFAULT_BRANCH_NAME.replace(/'/g, "''")}')
+                 || jsonb_build_object(mb.name, COALESCE((p.stock_levels->>mb.name)::numeric, 0)
+                                                + COALESCE((p.stock_levels->>'${DEFAULT_BRANCH_NAME.replace(/'/g, "''")}')::numeric, 0))
+             FROM (SELECT DISTINCT ON (COALESCE(tenant_id, 1)) COALESCE(tenant_id, 1) AS tid, name
+                   FROM branches WHERE deleted_at IS NULL AND COALESCE(name, '') <> ''
+                   ORDER BY COALESCE(tenant_id, 1), is_main DESC NULLS LAST, id ASC) mb
+             WHERE COALESCE(p.tenant_id, 1) = mb.tid
+               AND p.stock_levels ? '${DEFAULT_BRANCH_NAME.replace(/'/g, "''")}'
+               AND LOWER(mb.name) <> LOWER('${DEFAULT_BRANCH_NAME.replace(/'/g, "''")}')
+               AND NOT EXISTS (SELECT 1 FROM branches b WHERE COALESCE(b.tenant_id, 1) = mb.tid AND b.deleted_at IS NULL
+                               AND LOWER(b.name) = LOWER('${DEFAULT_BRANCH_NAME.replace(/'/g, "''")}'))`,
             // Indexes for large catalogues and sales history (from migrations/006, which a fresh
             // database never ran) plus barcode and stock-history lookups.
             `CREATE INDEX IF NOT EXISTS idx_products_tenant_name_active ON products (tenant_id, name) WHERE deleted_at IS NULL`,
@@ -1285,7 +1301,7 @@ async function initDb() {
             `CREATE INDEX IF NOT EXISTS idx_transactions_store_created ON transactions (store_location, created_at DESC)`,
             `CREATE INDEX IF NOT EXISTS idx_transactions_customer ON transactions (customer_id) WHERE customer_id IS NOT NULL`,
             `CREATE INDEX IF NOT EXISTS idx_inventory_audit_barcode ON inventory_audit_log (product_barcode, created_at DESC)`,
-            `CREATE INDEX IF NOT EXISTS idx_stock_adjustments_tenant_created ON stock_adjustments (tenant_id, created_at DESC)`
+            `CREATE INDEX IF NOT EXISTS idx_stock_adjustments_created ON stock_adjustments (created_at DESC)`
         ]) {
             await pool.query(sql).catch(e => console.error('[schema backfill]', e.message, '|', sql.replace(/\s+/g, ' ').slice(0, 90)));
         }
@@ -1362,6 +1378,23 @@ async function initDb() {
         // Ensure branch-scoped reporting columns exist on delivery_notes at startup
         await pool.query(`ALTER TABLE delivery_notes ADD COLUMN IF NOT EXISTS store_location VARCHAR(120) DEFAULT '';`).catch(() => {});
 
+        // Apply the migrations that are safe to re-run (all guarded with IF NOT EXISTS), so a database set up
+        // without `npm run migrate` still gets fractional stock columns, POS controls and per-tenant reorder
+        // alerts. 001 and 002 are left out: 001 conflicts with this schema and 002's summary view casts
+        // quantities to integers.
+        {
+            const migDir = path.join(__dirname, 'migrations');
+            for (const file of ['003_company_schema.sql', '004_fractional_stock.sql', '005_pos_controls_and_supplier_payments.sql',
+                '006_performance_indexes.sql', '007_fractional_stock_counts.sql', '008_reorder_alerts_per_tenant.sql']) {
+                try {
+                    const sql = fs.readFileSync(path.join(migDir, file), 'utf8');
+                    await pool.query(sql);
+                } catch (e) {
+                    console.error('[startup migration]', file, e.message);
+                }
+            }
+        }
+
         console.log('Database schema checked/updated');
     } catch (err) {
         console.error('DB Init Error:', err);
@@ -1401,9 +1434,13 @@ app.get('/healthz', async (req, res) => {
 });
 
 // Tighter dedicated limiter for the login endpoint (10 attempts / 15 min per IP)
+// Counts only failed sign-ins, per account and address. A shop's tills share one internet address, so
+// counting every sign-in per address locked the whole shop out after its tenth successful sign-in.
 const loginLimiter = require('express-rate-limit')({
     windowMs: 15 * 60 * 1000,
     max: 10,
+    skipSuccessfulRequests: true,
+    keyGenerator: (req) => `${req.ip}|${String((req.body && req.body.email) || '').trim().toLowerCase()}`,
     message: { success: false, message: 'Too many login attempts. Please wait 15 minutes and try again.' },
     standardHeaders: true,
     legacyHeaders: false,
@@ -1995,6 +2032,8 @@ app.post('/login', loginLimiter, [
         let redirectTo = '/open-shift';
         if (userRole === 'super_admin' || userRole === 'admin' || userRole === 'manager') redirectTo = '/dashboard';
         if (userRole === 'ceo') redirectTo = '/ceo-portal';
+        // Storekeepers and drivers do not run a till: Open Shift turns them away, so start them on their own page
+        if (userRole === 'storekeeper' || userRole === 'driver') redirectTo = '/operations';
 
         // Check for active shift for cashiers to prevent flash
         if (userRole === 'cashier' || userRole === 'teller') {
@@ -3770,7 +3809,9 @@ app.post('/api/products', authenticateToken, requireRole(MANAGER_ROLES), async (
         const userRes = await pool.query('SELECT store_id, store_location FROM users WHERE id = $1', [req.user.id]);
         const dbUser = userRes.rows[0];
 
-        const userBranch = dbUser?.store_location || req.user.store_location || DEFAULT_BRANCH_NAME;
+        // A user with no branch of their own (a super admin) adds stock to the main branch. The name in the
+        // sign-in token can be the 'Main Warehouse' placeholder from before any branch existed.
+        const userBranch = dbUser?.store_location || (await mainBranchName(pool, req.user.tenant_id || 1)) || DEFAULT_BRANCH_NAME;
         const branchId = dbUser?.store_id || req.user.store_id || (await mainBranchId(pool, req.user.tenant_id || 1));
 
         const stockValue = manage_stock === false ? 0 : toQty(stock);
@@ -7212,6 +7253,7 @@ app.post('/api/debug/switch-role', authenticateToken, async (req, res) => {
         let redirectTo = '/open-shift';
         if (user.role === 'super_admin' || user.role === 'admin' || user.role === 'manager') redirectTo = '/dashboard';
         if (user.role === 'ceo') redirectTo = '/ceo-portal';
+        if (user.role === 'storekeeper' || user.role === 'driver') redirectTo = '/operations';
 
         const token = jwt.sign(req.session.user, JWT_SECRET, { expiresIn: '8h' });
         await logActivity(req, 'DEBUG_SWITCH_ROLE', { targetRole });
@@ -11448,7 +11490,12 @@ app.post('/api/company/sales-invoices', authenticateToken, requireRole(COMPANY_P
                 ) VALUES ($1, $2, $3, NOW(), $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
                 RETURNING *
             `, [
-                tenantId, companyId, invoice_number, due_date, subtotal,
+                tenantId, companyId,
+                // The company portal does not send a number, so make one the way proforma invoices do
+                (invoice_number && String(invoice_number).trim())
+                    ? String(invoice_number).trim()
+                    : `INV-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}-${Math.floor(1000 + Math.random() * 9000)}`,
+                due_date || null, subtotal,
                 markup_type, markup_value, markup_amount,
                 discount_type, discount_value, discount_amount,
                 total_amount, notes, req.user.id
@@ -11462,7 +11509,7 @@ app.post('/api/company/sales-invoices', authenticateToken, requireRole(COMPANY_P
                     INSERT INTO sales_invoice_items (
                         tenant_id, invoice_id, product_name, quantity, unit_price, line_total, product_id, barcode
                     ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-                `, [tenantId, salesId, item.product_name, item.quantity, item.unit_price, item.line_total, item.product_id, item.barcode]);
+                `, [tenantId, salesId, item.product_name || item.name || item.description || 'Item', item.quantity, item.unit_price, item.line_total, item.product_id || null, item.barcode || null]);
             }
 
             await client.query('COMMIT');
