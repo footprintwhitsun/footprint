@@ -5807,10 +5807,12 @@ app.get('/api/purchase-orders/:id', authenticateToken, requireRole(MANAGER_ROLES
     const tenantId = req.user.tenant_id || 1;
     try {
         const poRes = await pool.query(`
-            SELECT po.*, s.name as supplier_name, s.address as supplier_address, b.name as branch_name
+            SELECT po.*, s.name as supplier_name, s.address as supplier_address, b.name as branch_name,
+                   COALESCE(u.name, u.username, '') AS added_by_name
             FROM purchase_orders po 
             LEFT JOIN suppliers s ON po.supplier_id = s.id AND COALESCE(s.tenant_id, 1) = $2
             LEFT JOIN branches b ON po.branch_id = b.id
+            LEFT JOIN users u ON po.created_by = u.id
             WHERE po.id = $1 AND COALESCE(po.tenant_id, 1) = $2
         `, [id, tenantId]);
 
@@ -6159,11 +6161,15 @@ app.put('/api/purchase-orders/:id', authenticateToken, requireRole(MANAGER_ROLES
     try {
         await client.query('BEGIN');
         const cur = await client.query(
-            'SELECT id, status, paid_amount FROM purchase_orders WHERE id = $1 AND COALESCE(tenant_id, 1) = $2 FOR UPDATE',
+            `SELECT po.*, s.name AS supplier_name FROM purchase_orders po
+             LEFT JOIN suppliers s ON po.supplier_id = s.id AND COALESCE(s.tenant_id, 1) = $2
+             WHERE po.id = $1 AND COALESCE(po.tenant_id, 1) = $2 FOR UPDATE OF po`,
             [poIdParam, tenantId]
         );
         if (!cur.rows.length) { await client.query('ROLLBACK'); return res.status(404).json({ message: 'Purchase not found' }); }
-        if (!PO_EDITABLE_STATUSES.includes(String(cur.rows[0].status || '').toLowerCase())) {
+        const before = cur.rows[0];
+        const beforeItems = (await client.query('SELECT product_barcode, quantity, unit_cost FROM purchase_order_items WHERE po_id = $1 AND COALESCE(tenant_id, 1) = $2', [poIdParam, tenantId])).rows;
+        if (!PO_EDITABLE_STATUSES.includes(String(before.status || '').toLowerCase())) {
             await client.query('ROLLBACK');
             return res.status(409).json({ message: 'Only purchases that are still Pending or Ordered can be edited. Use Purchase Return for received goods.' });
         }
@@ -6195,7 +6201,7 @@ app.put('/api/purchase-orders/:id', authenticateToken, requireRole(MANAGER_ROLES
         const shipping = Number(Math.max(0, Number(b.shippingCost || 0)).toFixed(2));
         const total = Number(Math.max(0, afterDiscount + tax + shipping).toFixed(2));
         const status = ['Pending', 'Ordered'].includes(String(b.purchaseStatus)) ? String(b.purchaseStatus) : 'Pending';
-        const paid = Number(cur.rows[0].paid_amount || 0);
+        const paid = Number(before.paid_amount || 0);
         const payStatus = paid >= total && total > 0 ? 'Paid' : (paid > 0 ? 'Partial' : 'Unpaid');
         const termNum = b.payTermNumber !== null && b.payTermNumber !== '' && Number(b.payTermNumber) > 0 ? Math.floor(Number(b.payTermNumber)) : null;
         const termType = ['Days', 'Months'].includes(String(b.payTermType)) ? String(b.payTermType) : null;
@@ -6225,8 +6231,34 @@ app.put('/api/purchase-orders/:id', authenticateToken, requireRole(MANAGER_ROLES
                 [poIdParam, it.barcode, it.qty, it.unitCost, it.costBefore, it.discPct, it.profitMargin, it.sellingPrice, it.lineTotal, tenantId]
             );
         }
+        const supAfter = await client.query('SELECT name FROM suppliers WHERE id = $1 AND COALESCE(tenant_id, 1) = $2', [b.supplierId, tenantId]);
         await client.query('COMMIT');
-        await logActivity(req, 'EDIT_PO', { po_id: poIdParam, total, item_count: items.length }).catch(() => {});
+        const changes = {};
+        const diff = (k, from, to) => { if (String(from ?? '') !== String(to ?? '')) changes[k] = { from: from ?? '', to: to ?? '' }; };
+        diff('supplier', before.supplier_name, supAfter.rows[0] && supAfter.rows[0].name);
+        diff('status', before.status, status);
+        diff('reference_no', before.reference_no, String(b.referenceNo || '').trim() || before.reference_no);
+        diff('purchase_date', before.purchase_date ? new Date(before.purchase_date).toISOString().slice(0, 10) : '', b.purchaseDate || (before.purchase_date ? new Date(before.purchase_date).toISOString().slice(0, 10) : ''));
+        diff('total', Number(before.total_amount || 0).toFixed(2), total.toFixed(2));
+        diff('discount', Number(before.discount_amount || 0).toFixed(2), discount.toFixed(2));
+        diff('tax', Number(before.tax_amount || 0).toFixed(2), tax.toFixed(2));
+        diff('shipping', Number(before.shipping_cost || 0).toFixed(2), shipping.toFixed(2));
+        diff('payment_status', before.payment_status, payStatus);
+        diff('notes', before.notes, String(b.notes || ''));
+        await logActivity(req, 'EDIT_PO', {
+            po_id: poIdParam,
+            reference_no: String(b.referenceNo || '').trim() || before.reference_no,
+            supplier_name: supAfter.rows[0] ? supAfter.rows[0].name : before.supplier_name,
+            purchase_status: status,
+            payment_status: payStatus,
+            subtotal, discount_amount: discount, tax_amount: tax, shipping_cost: shipping,
+            total,
+            paid_amount: paid,
+            item_count: items.length,
+            changes,
+            items_before: beforeItems.map((r) => ({ barcode: r.product_barcode, qty: Number(r.quantity), price: Number(r.unit_cost) })),
+            items: items.map((it) => ({ barcode: it.barcode, qty: it.qty, price: it.unitCost, selling_price: it.sellingPrice, line_total: it.lineTotal }))
+        }).catch(() => {});
         res.json({ success: true, id: poIdParam, total, payment_status: payStatus });
     } catch (err) {
         await client.query('ROLLBACK').catch(() => {});
@@ -6243,10 +6275,16 @@ app.delete('/api/purchase-orders/:id', authenticateToken, requireRole(MANAGER_RO
     try {
         await client.query('BEGIN');
         const cur = await client.query(
-            'SELECT id, status, reference_no FROM purchase_orders WHERE id = $1 AND COALESCE(tenant_id, 1) = $2 FOR UPDATE',
+            `SELECT po.*, s.name AS supplier_name FROM purchase_orders po
+             LEFT JOIN suppliers s ON po.supplier_id = s.id AND COALESCE(s.tenant_id, 1) = $2
+             WHERE po.id = $1 AND COALESCE(po.tenant_id, 1) = $2 FOR UPDATE OF po`,
             [poIdParam, tenantId]
         );
         if (!cur.rows.length) { await client.query('ROLLBACK'); return res.status(404).json({ message: 'Purchase not found' }); }
+        const snapItems = (await client.query(
+            `SELECT poi.product_barcode, poi.quantity, poi.unit_cost, poi.line_total, p.name
+             FROM purchase_order_items poi LEFT JOIN products p ON poi.product_barcode = p.barcode AND COALESCE(p.tenant_id, 1) = $2
+             WHERE poi.po_id = $1 AND COALESCE(poi.tenant_id, 1) = $2`, [poIdParam, tenantId])).rows;
         if (String(cur.rows[0].status || '').toLowerCase() === 'received') {
             await client.query('ROLLBACK');
             return res.status(409).json({ message: 'Received purchases have already added stock and cannot be deleted. Record a Purchase Return instead.' });
@@ -6255,7 +6293,18 @@ app.delete('/api/purchase-orders/:id', authenticateToken, requireRole(MANAGER_RO
         await client.query('DELETE FROM purchase_order_items WHERE po_id = $1 AND COALESCE(tenant_id, 1) = $2', [poIdParam, tenantId]);
         await client.query('DELETE FROM purchase_orders WHERE id = $1 AND COALESCE(tenant_id, 1) = $2', [poIdParam, tenantId]);
         await client.query('COMMIT');
-        await logActivity(req, 'DELETE_PO', { po_id: poIdParam, reference_no: cur.rows[0].reference_no }).catch(() => {});
+        const dp = cur.rows[0];
+        await logActivity(req, 'DELETE_PO', {
+            po_id: poIdParam,
+            reference_no: dp.reference_no,
+            supplier_name: dp.supplier_name || '',
+            purchase_status: dp.status,
+            payment_status: dp.payment_status,
+            total: Number(dp.total_amount || 0),
+            paid_amount: Number(dp.paid_amount || 0),
+            item_count: snapItems.length,
+            items: snapItems.map((r) => ({ name: r.name || r.product_barcode, barcode: r.product_barcode, qty: Number(r.quantity), price: Number(r.unit_cost), line_total: Number(r.line_total || 0) }))
+        }).catch(() => {});
         res.json({ success: true });
     } catch (err) {
         await client.query('ROLLBACK').catch(() => {});
@@ -6272,13 +6321,16 @@ app.put('/api/purchase-orders/:id/status', authenticateToken, requireRole(MANAGE
     if (next === 'Received') return res.status(400).json({ message: 'Use Receive Goods to mark a purchase as received (it adds the stock).' });
     if (!['Pending', 'Ordered'].includes(next)) return res.status(400).json({ message: 'Status must be Pending or Ordered' });
     try {
-        const cur = await pool.query('SELECT status FROM purchase_orders WHERE id = $1 AND COALESCE(tenant_id, 1) = $2', [poIdParam, tenantId]);
+        const cur = await pool.query(
+            `SELECT po.status, po.reference_no, po.total_amount, s.name AS supplier_name FROM purchase_orders po
+             LEFT JOIN suppliers s ON po.supplier_id = s.id AND COALESCE(s.tenant_id, 1) = $2
+             WHERE po.id = $1 AND COALESCE(po.tenant_id, 1) = $2`, [poIdParam, tenantId]);
         if (!cur.rows.length) return res.status(404).json({ message: 'Purchase not found' });
         if (String(cur.rows[0].status || '').toLowerCase() === 'received') {
             return res.status(409).json({ message: 'A received purchase cannot change status.' });
         }
         await pool.query('UPDATE purchase_orders SET status = $1 WHERE id = $2 AND COALESCE(tenant_id, 1) = $3', [next, poIdParam, tenantId]);
-        await logActivity(req, 'PO_STATUS', { po_id: poIdParam, from: cur.rows[0].status, to: next }).catch(() => {});
+        await logActivity(req, 'PO_STATUS', { po_id: poIdParam, reference_no: cur.rows[0].reference_no, supplier_name: cur.rows[0].supplier_name || '', total: Number(cur.rows[0].total_amount || 0), changes: { status: { from: cur.rows[0].status, to: next } } }).catch(() => {});
         res.json({ success: true, status: next });
     } catch (err) {
         console.error('PUT /api/purchase-orders/:id/status error:', err);
@@ -6332,7 +6384,9 @@ app.post('/api/purchase-orders/:id/payments', authenticateToken, requireRole(MAN
     try {
         await client.query('BEGIN');
         const po = await client.query(
-            'SELECT id, supplier_id, total_amount, paid_amount FROM purchase_orders WHERE id = $1 AND COALESCE(tenant_id, 1) = $2 FOR UPDATE',
+            `SELECT po.id, po.supplier_id, po.total_amount, po.paid_amount, po.payment_status, po.reference_no, s.name AS supplier_name
+             FROM purchase_orders po LEFT JOIN suppliers s ON po.supplier_id = s.id AND COALESCE(s.tenant_id, 1) = $2
+             WHERE po.id = $1 AND COALESCE(po.tenant_id, 1) = $2 FOR UPDATE OF po`,
             [poIdParam, tenantId]);
         if (!po.rows.length) { await client.query('ROLLBACK'); return res.status(404).json({ message: 'Purchase not found' }); }
         const total = Number(po.rows[0].total_amount || 0);
@@ -6351,7 +6405,19 @@ app.post('/api/purchase-orders/:id/payments', authenticateToken, requireRole(MAN
              WHERE id = $5 AND COALESCE(tenant_id, 1) = $6`,
             [newPaid, newStatus, method, paidOn, poIdParam, tenantId]);
         await client.query('COMMIT');
-        await logActivity(req, 'PO_PAYMENT', { po_id: poIdParam, amount, method, payment_status: newStatus }).catch(() => {});
+        await logActivity(req, 'PO_PAYMENT', {
+            po_id: poIdParam,
+            reference_no: po.rows[0].reference_no,
+            supplier_name: po.rows[0].supplier_name || '',
+            total,
+            amount,
+            payment_method: method,
+            payment_reference: reference,
+            note: notes,
+            paid_amount: newPaid,
+            balance_due: Number(Math.max(0, total - newPaid).toFixed(2)),
+            changes: { payment_status: { from: po.rows[0].payment_status || 'Unpaid', to: newStatus } }
+        }).catch(() => {});
         res.status(201).json({ success: true, paid: newPaid, due: Number(Math.max(0, total - newPaid).toFixed(2)), payment_status: newStatus });
     } catch (err) {
         await client.query('ROLLBACK').catch(() => {});

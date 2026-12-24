@@ -5065,6 +5065,8 @@ document.getElementById('btnCloseSupStmt').addEventListener('click', function(){
                 });
                 if (!res.ok) throw new Error("PO not found");
                 const po = await res.json();
+                let payInfo = null;
+                try { const pr = await poApi(`/api/purchase-orders/${id}/payments`); if (pr.ok) payInfo = pr.data; } catch (_) { }
                 const items = po.items || [];
                 const subtotal = items.reduce((s, it) => s + Number(it.quantity || 0) * Number(it.unit_cost || 0), 0);
                 const netTotal = Number(po.total_amount ?? subtotal);
@@ -5080,6 +5082,16 @@ document.getElementById('btnCloseSupStmt').addEventListener('click', function(){
                     if (po.paid_on) metaRows.push(['Paid On', new Date(po.paid_on).toLocaleString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })]);
                     if (po.payment_note) metaRows.push(['Payment Note', po.payment_note]);
                     if (po.document_name) metaRows.push(['Attached Document', po.document_name]);
+                    if (po.added_by_name) metaRows.push(['Added By', po.added_by_name]);
+                    if (Number(po.discount_amount || 0) > 0) metaRows.push(['Discount', `${po.discount_type === 'percentage' ? Number(po.discount_input || 0) + '% = ' : ''}${formatCurrency(po.discount_amount)}`]);
+                    if (po.tax_name || Number(po.tax_amount || 0) > 0) metaRows.push(['Tax', `${po.tax_name || 'Tax'}${Number(po.tax_rate || 0) ? ' (' + Number(po.tax_rate) + '%)' : ''}: ${formatCurrency(po.tax_amount || 0)}`]);
+                    const payRowsHtml = payInfo && payInfo.payments && payInfo.payments.length
+                        ? `<div style="margin-top:14px;"><div style="font-weight:700;font-size:13px;margin-bottom:6px;">Payments</div>
+                            <table style="width:100%;border-collapse:collapse;font-size:12.5px;">
+                              <thead><tr style="text-align:left;color:#475569;"><th style="padding:6px 8px;border-bottom:1px solid #cbd5e1;">Date</th><th style="padding:6px 8px;border-bottom:1px solid #cbd5e1;">Method</th><th style="padding:6px 8px;border-bottom:1px solid #cbd5e1;">Reference</th><th style="padding:6px 8px;border-bottom:1px solid #cbd5e1;text-align:right;">Amount</th></tr></thead>
+                              <tbody>${payInfo.payments.map((p) => `<tr><td style="padding:6px 8px;border-bottom:1px solid #e2e8f0;">${p.created_at ? OkwUI.fmtDate(p.created_at) : '—'}</td><td style="padding:6px 8px;border-bottom:1px solid #e2e8f0;">${OkwUI.escapeHtml(p.payment_method || '—')}</td><td style="padding:6px 8px;border-bottom:1px solid #e2e8f0;">${OkwUI.escapeHtml(p.reference || '')}</td><td style="padding:6px 8px;border-bottom:1px solid #e2e8f0;text-align:right;">${formatCurrency(p.amount)}</td></tr>`).join('')}</tbody>
+                            </table></div>`
+                        : '';
 
                     OkwUI.openPrintableRecord({
                         title: 'Purchase Order',
@@ -5099,7 +5111,8 @@ document.getElementById('btnCloseSupStmt').addEventListener('click', function(){
                         netTotal,
                         paidAmount: paid,
                         balanceDue: balance,
-                        notes: po.notes || ''
+                        notes: po.notes || '',
+                        extraHtml: payRowsHtml
                     });
                     if (opts.print) {
                         const pb = document.getElementById('okw-pr-print');
