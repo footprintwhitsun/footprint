@@ -591,7 +591,8 @@
             balanceDue = null,
             notes = '',
             extraHtml = '',
-            receipt = false
+            receipt = false,
+            receiptLines = []
         } = opts;
 
         // 1. Deduplicate fields & keep the record's own Date in ONE dedicated section (never show 2 dates)
@@ -875,6 +876,7 @@
                 ${itemRows ? `<hr class="r-hr"><div class="r-row"><span>ITEM</span><span>TOTAL</span></div><hr class="r-hr">${itemRows}` : ''}
                 <hr class="r-hr">
                 ${totals.map(([k, v, big]) => `<div class="r-row ${big ? 'r-tot' : ''}"><span>${escapeHtml(k)}</span><span>${escapeHtml(v)}</span></div>`).join('')}
+                ${receiptLines.length ? `<hr class="r-hr"><div class="r-iname">PAYMENTS</div>${receiptLines.map(([k, v]) => `<div class="r-row"><span>${escapeHtml(k)}</span><span>${escapeHtml(v)}</span></div>`).join('')}` : ''}
                 ${notes ? `<div class="r-note"><strong>Notes:</strong> ${escapeHtml(notes)}</div>` : ''}
                 <hr class="r-hr">
                 <div class="r-foot">Thank you for your business<br>Printed: ${escapeHtml(new Date().toLocaleString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }))}</div>
