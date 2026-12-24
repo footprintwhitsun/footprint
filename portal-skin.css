@@ -494,8 +494,8 @@ body.sidebar-collapsed .sidebar .nav-subgroup-label {
 
 .okw-date-row .okw-input[type="date"],
 .okw-date-row input[type="date"] {
-    width: 118px !important;
-    min-width: 112px !important;
+    width: 138px !important;
+    min-width: 132px !important;
 }
 
 .okw-filter-bar label {
@@ -2897,6 +2897,22 @@ html, body {
         grid-template-columns: 1fr !important;
     }
 
+    /* Collapse 3/4/5-col form & KPI grids on tablet/mobile across all pages */
+    .ap-grid-4,
+    .ap-grid-3,
+    .as-grid-4,
+    .as-grid-3,
+    .sa-grid-4,
+    .exp-form-grid,
+    .um-kpis,
+    .cust-kpis,
+    .stmt-kpis,
+    .sr-kpis,
+    .mini-strip,
+    .methods-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    }
+
     .kpi-group-head,
     .controls-head,
     .page-header,
@@ -2957,7 +2973,14 @@ html, body {
     .form-grid,
     .filter-grid,
     .okw-grid-2,
-    .okw-grid-3 {
+    .okw-grid-3,
+    .ap-grid-4,
+    .ap-grid-3,
+    .as-grid-4,
+    .as-grid-3,
+    .sa-grid-4,
+    .exp-form-grid,
+    .mini-strip {
         grid-template-columns: 1fr !important;
     }
 
@@ -3010,9 +3033,11 @@ html, body {
     .okw-date-row > input[type="date"] {
         width: 100% !important;
         min-width: 0 !important;
-        height: 38px !important;
-        font-size: 13.5px !important;
-        padding: 6px 8px !important;
+        max-width: 100% !important;
+        height: 36px !important;
+        min-height: 36px !important;
+        font-size: 13px !important;
+        padding: 0 6px !important;
     }
 
     .okw-date-row > span {
