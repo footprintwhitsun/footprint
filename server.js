@@ -2440,12 +2440,34 @@ app.post('/api/users', authenticateToken, async (req, res) => {
             return res.status(400).json({ message: 'Username and email are required' });
         }
 
+        const tenantId = req.user.tenant_id || 1;
+        let normalizedEmployeeId = employeeId && String(employeeId).trim() ? String(employeeId).trim() : '';
+        if (!normalizedEmployeeId) {
+            const prefix = targetRole.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 3) || 'EMP';
+            const existingRes = await pool.query(
+                'SELECT employee_id, role FROM users WHERE COALESCE(tenant_id, 1) = $1 AND deleted_at IS NULL',
+                [tenantId]
+            );
+            let maxSeq = 0;
+            let roleCount = 0;
+            for (const row of existingRes.rows) {
+                if (String(row.role || '').toLowerCase() === targetRole) roleCount++;
+                const eid = String(row.employee_id || '').trim();
+                const m = eid.match(new RegExp(`^${prefix}-(\\d+)$`, 'i'));
+                if (m) {
+                    const n = parseInt(m[1], 10);
+                    if (!isNaN(n) && n < 100000 && n > maxSeq) maxSeq = n;
+                }
+            }
+            normalizedEmployeeId = `${prefix}-${String(Math.max(maxSeq, roleCount) + 1).padStart(3, '0')}`;
+        }
+
         await pool.query(`
             INSERT INTO users (username, name, employee_id, phone, email, role, store_location, store_id, password, status, tenant_id)
             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'Active', $10)
-        `, [normalizedUsername, fullName, employeeId, phone, normalizedEmail, role.toLowerCase(), store, storeId, hashedPassword, req.user.tenant_id || 1]);
+        `, [normalizedUsername, fullName, normalizedEmployeeId, phone, normalizedEmail, role.toLowerCase(), store, storeId, hashedPassword, tenantId]);
 
-        await logActivity(req, 'CREATE_USER', { username: normalizedUsername, role, store });
+        await logActivity(req, 'CREATE_USER', { username: normalizedUsername, employeeId: normalizedEmployeeId, role, store });
 
         res.json({ success: true, message: 'User created successfully' });
     } catch (err) {

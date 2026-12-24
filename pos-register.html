@@ -862,6 +862,7 @@
                 if (res.ok) {
                     showNotification('Staff member registered successfully!', 'success');
                     document.getElementById('registrationForm').reset();
+                    await loadUsers();
                     switchTab('users');
                 } else {
                     showNotification(data.message || 'Registration failed', 'error');
@@ -960,20 +961,28 @@
         }
 
         function generateNextEmployeeId() {
+            const roleVal = document.getElementById('role')?.value || '';
             const storeVal = document.getElementById('store')?.value || 'EMP';
             const words = storeVal.trim().split(/\s+/).filter(Boolean);
-            const prefix = words.length > 1
+            const storePrefix = words.length > 1
                 ? words.map(w => w[0]).join('').toUpperCase().slice(0, 3)
                 : storeVal.trim().slice(0, 3).toUpperCase() || 'EMP';
+            const prefix = roleVal
+                ? (roleVal.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 3) || storePrefix)
+                : storePrefix;
             let maxId = 0;
+            let roleCount = 0;
             users.forEach(u => {
-                if (u.employeeId && u.employeeId.startsWith(prefix + '-')) {
-                    const n = parseInt(u.employeeId.split('-')[1], 10);
-                    if (!isNaN(n) && n > maxId) maxId = n;
+                if (roleVal && String(u.role || '').toLowerCase() === roleVal.toLowerCase()) roleCount++;
+                const eid = String(u.employeeId || '').trim();
+                const m = eid.match(new RegExp(`^${prefix}-(\\d+)$`, 'i'));
+                if (m) {
+                    const n = parseInt(m[1], 10);
+                    if (!isNaN(n) && n < 100000 && n > maxId) maxId = n;
                 }
             });
             const empInput = document.getElementById('employeeId');
-            if (empInput) empInput.value = `${prefix}-${String(maxId + 1).padStart(3, '0')}`;
+            if (empInput) empInput.value = `${prefix}-${String(Math.max(maxId, roleCount) + 1).padStart(3, '0')}`;
         }
 
         async function loadRoles() {
@@ -1039,12 +1048,17 @@
 
             document.getElementById('fullName')?.addEventListener('input', function () {
                 const parts = this.value.trim().split(/\s+/).filter(Boolean);
-                const gen = parts.length > 1
+                const rawGen = parts.length > 1
                     ? (parts[0][0] + parts[parts.length - 1]).toLowerCase().replace(/[^a-z0-9]/g, '')
                     : (parts[0] || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+                const gen = rawGen ? rawGen.charAt(0).toUpperCase() + rawGen.slice(1) : '';
                 const uInput = document.getElementById('username');
-                if (uInput) uInput.value = gen;
+                if (uInput) {
+                    uInput.value = gen;
+                    uInput.dispatchEvent(new Event('input', { bubbles: true }));
+                }
             });
+            document.getElementById('role')?.addEventListener('change', generateNextEmployeeId);
             document.getElementById('store')?.addEventListener('change', generateNextEmployeeId);
         });
     </script>

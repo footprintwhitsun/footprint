@@ -5187,10 +5187,40 @@
             if (el) el.value = out;
         }
 
+        function computeNextManagerEmployeeId(role) {
+            const normRole = String(role || 'manager').toLowerCase().trim();
+            const prefix = normRole.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 3) || 'EMP';
+            const list = Array.isArray(allUsers) ? allUsers : [];
+            let maxSeq = 0;
+            let roleCount = 0;
+            list.forEach(u => {
+                if (String(u.role || '').toLowerCase().trim() === normRole) roleCount++;
+                const eid = String(u.employeeId || u.employee_id || '').trim();
+                const m = eid.match(new RegExp(`^${prefix}-(\\d+)$`, 'i'));
+                if (m) {
+                    const n = parseInt(m[1], 10);
+                    if (!isNaN(n) && n < 100000 && n > maxSeq) maxSeq = n;
+                }
+            });
+            return `${prefix}-${String(Math.max(maxSeq, roleCount) + 1).padStart(3, '0')}`;
+        }
+
         // User Creation Modal Logic
         function openManagerModal() {
             document.getElementById('managerModal').classList.add('active');
             document.getElementById('mgrPassword').value = '';
+            const roleSel = document.getElementById('mgrRole');
+            const empEl = document.getElementById('mgrEmployeeId');
+            if (empEl) {
+                empEl.value = computeNextManagerEmployeeId(roleSel ? roleSel.value : 'manager');
+            }
+            if (roleSel && !roleSel.dataset.empBound) {
+                roleSel.dataset.empBound = '1';
+                roleSel.addEventListener('change', () => {
+                    const target = document.getElementById('mgrEmployeeId');
+                    if (target) target.value = computeNextManagerEmployeeId(roleSel.value);
+                });
+            }
 
             // Populate branches
             const select = document.getElementById('mgrBranch');
@@ -5263,8 +5293,7 @@
                 return;
             }
 
-            const rolePrefix = role.toUpperCase().substring(0, 3);
-            const employeeId = customEmployeeId || `${rolePrefix}-${Date.now().toString().slice(-6)}`;
+            const employeeId = customEmployeeId || computeNextManagerEmployeeId(role);
 
             const submitBtn = document.getElementById('btnCreateManagerSubmit');
             const originalBtnText = submitBtn ? submitBtn.innerHTML : '';
