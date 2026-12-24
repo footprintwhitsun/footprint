@@ -557,14 +557,26 @@
             const filter = filterInput.value;
 
             filteredCustomers = allCustomers.filter(c => {
-                const matchesSearch = c.name.toLowerCase().includes(search) || (c.phone && c.phone.includes(search));
-                const debt = parseFloat(c.current_balance);
+                const name = String(c.name || '').toLowerCase();
+                const company = String(c.company_name || '').toLowerCase();
+                const acct = String(c.account_number || '').toLowerCase();
+                const matchesSearch = name.includes(search) || company.includes(search) || acct.includes(search) || (c.phone && c.phone.includes(search));
+                const debt = parseFloat(c.current_balance) || 0;
                 
                 let matchesFilter = true;
                 if (filter === 'debt') matchesFilter = debt > 0;
                 if (filter === 'nodebt') matchesFilter = debt <= 0;
 
                 return matchesSearch && matchesFilter;
+            });
+
+            // Show owing customers first (highest balance first, then alphabetical)
+            filteredCustomers.sort((a, b) => {
+                const da = parseFloat(a.current_balance) || 0;
+                const db = parseFloat(b.current_balance) || 0;
+                if ((da > 0) !== (db > 0)) return db > 0 ? 1 : -1;
+                if (da !== db) return db - da;
+                return String(a.name || '').localeCompare(String(b.name || ''));
             });
 
             currentPage = 1;

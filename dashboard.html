@@ -235,7 +235,7 @@
         <header class="okw-page-header">
             <div class="okw-page-header-text">
                 <h1 class="okw-page-title">Home</h1>
-                <p class="okw-page-subtitle">Live overview of sales, inventory, cash flow, and branch performance.</p>
+                <p class="okw-page-subtitle"><span id="dashGreeting" style="font-weight:600;color:var(--ink,#0f172a);"></span>Live overview of sales, inventory, cash flow, and branch performance.</p>
             </div>
             <div class="okw-page-header-actions super-controls">
                 <select id="superBranchSelect" class="super-select" aria-label="Filter by Branch" data-onchange="loadSuperDashboard()">
@@ -597,6 +597,15 @@
             }
         }
 
+        function setDashGreeting(u) {
+            const el = document.getElementById('dashGreeting');
+            if (!el || !u) return;
+            const first = String(u.name || u.username || 'User').trim().split(/\s+/)[0] || 'User';
+            const h = new Date().getHours();
+            const g = h < 12 ? 'Good morning' : (h < 17 ? 'Good afternoon' : 'Good evening');
+            el.textContent = `${g}, ${first} · `;
+        }
+
         async function checkAuth() {
             const userStr = localStorage.getItem('currentUser');
             if (userStr) {
@@ -604,6 +613,7 @@
                     const u = JSON.parse(userStr);
                     document.getElementById('userName').textContent = u.name || 'User';
                     document.getElementById('userRole').textContent = (u.role || 'Staff') + (u.store_location ? ` · ${u.store_location}` : '');
+                    setDashGreeting(u);
                 } catch (_) {}
             }
             const token = getAuthToken();
@@ -612,7 +622,10 @@
                 const res = await fetch('/api/session', { headers: { 'Authorization': `Bearer ${token}` } });
                 if (!res.ok) throw new Error('Not authenticated');
                 const data = await res.json();
-                if (data.user) localStorage.setItem('currentUser', JSON.stringify(data.user));
+                if (data.user) {
+                    localStorage.setItem('currentUser', JSON.stringify(data.user));
+                    setDashGreeting(data.user);
+                }
                 initDashboard(data.user);
             } catch (err) {
                 console.error('Auth check failed:', err);

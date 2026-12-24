@@ -1965,12 +1965,67 @@ body>header:not(.okw-sub-header) .user-avatar i {
 
 @media (max-width: 992px) {
 
-    /* wide tables scroll inside themselves instead of pushing the page sideways */
-    .main-content table {
-        display: block;
-        max-width: 100%;
-        overflow-x: auto;
-        -webkit-overflow-scrolling: touch;
+    /* Stack data tables vertically as cards on mobile & tablet so no horizontal swiping is needed */
+    .main-content table:not([data-no-stack="1"]):not(.ap-items-table):not(.as-table):not(.sa-table):not(.st-table):not(.ap-price-table):not(.pr-col-tbl):not(.pr-items-tbl):not(.pr-totals-tbl) {
+        display: block !important;
+        width: 100% !important;
+        max-width: 100% !important;
+        overflow-x: visible !important;
+        border: 0 !important;
+        background: transparent !important;
+    }
+    .main-content table:not([data-no-stack="1"]):not(.ap-items-table):not(.as-table):not(.sa-table):not(.st-table):not(.ap-price-table):not(.pr-col-tbl):not(.pr-items-tbl):not(.pr-totals-tbl) thead {
+        display: none !important;
+    }
+    .main-content table:not([data-no-stack="1"]):not(.ap-items-table):not(.as-table):not(.sa-table):not(.st-table):not(.ap-price-table):not(.pr-col-tbl):not(.pr-items-tbl):not(.pr-totals-tbl) tbody {
+        display: flex !important;
+        flex-direction: column !important;
+        gap: 10px !important;
+        width: 100% !important;
+    }
+    .main-content table:not([data-no-stack="1"]):not(.ap-items-table):not(.as-table):not(.sa-table):not(.st-table):not(.ap-price-table):not(.pr-col-tbl):not(.pr-items-tbl):not(.pr-totals-tbl) tbody tr {
+        display: block !important;
+        width: 100% !important;
+        box-sizing: border-box !important;
+        background: var(--sheet, #ffffff) !important;
+        border: 1px solid var(--edge, #e2e8f0) !important;
+        border-radius: 10px !important;
+        padding: 6px 12px !important;
+        margin: 0 !important;
+    }
+    .main-content table:not([data-no-stack="1"]):not(.ap-items-table):not(.as-table):not(.sa-table):not(.st-table):not(.ap-price-table):not(.pr-col-tbl):not(.pr-items-tbl):not(.pr-totals-tbl) tbody td {
+        display: flex !important;
+        align-items: flex-start !important;
+        justify-content: space-between !important;
+        gap: 12px !important;
+        width: 100% !important;
+        box-sizing: border-box !important;
+        padding: 7px 0 !important;
+        border: 0 !important;
+        border-bottom: 1px solid var(--edge, #e2e8f0) !important;
+        text-align: right !important;
+        white-space: normal !important;
+        word-break: break-word !important;
+    }
+    .main-content table:not([data-no-stack="1"]):not(.ap-items-table):not(.as-table):not(.sa-table):not(.st-table):not(.ap-price-table):not(.pr-col-tbl):not(.pr-items-tbl):not(.pr-totals-tbl) tbody td:last-child {
+        border-bottom: 0 !important;
+    }
+    .main-content table:not([data-no-stack="1"]):not(.ap-items-table):not(.as-table):not(.sa-table):not(.st-table):not(.ap-price-table):not(.pr-col-tbl):not(.pr-items-tbl):not(.pr-totals-tbl) tbody td[data-label]::before {
+        content: attr(data-label);
+        font-size: 11.5px;
+        font-weight: 600;
+        color: var(--muted, #64748b);
+        text-align: left;
+        flex: 0 0 auto;
+        max-width: 44%;
+    }
+    .main-content table:not([data-no-stack="1"]):not(.ap-items-table):not(.as-table):not(.sa-table):not(.st-table):not(.ap-price-table):not(.pr-col-tbl):not(.pr-items-tbl):not(.pr-totals-tbl) tbody td[colspan] {
+        display: block !important;
+        text-align: center !important;
+        padding: 18px 8px !important;
+    }
+    .main-content table:not([data-no-stack="1"]):not(.ap-items-table):not(.as-table):not(.sa-table):not(.st-table):not(.ap-price-table):not(.pr-col-tbl):not(.pr-items-tbl):not(.pr-totals-tbl) tbody td[colspan]::before {
+        content: none !important;
     }
 }
 

@@ -1266,7 +1266,7 @@
             } else {
                 tbody.innerHTML = slice.map((r, rIdx) => `<tr data-row-idx="${rIdx}" class="okw-expandable-row" style="cursor:pointer;">${visCols.map(c => {
                     const content = typeof c.render === 'function' ? c.render(r[c.key], r) : escapeHtml(r[c.key] ?? '');
-                    return `<td class="${c.numeric ? 'numeric' : ''}">${content}</td>`;
+                    return `<td data-label="${escapeHtml(c.label)}" class="${c.numeric ? 'numeric' : ''}">${content}</td>`;
                 }).join('')}</tr>`).join('');
                 tbody.querySelectorAll('tr[data-row-idx]').forEach(tr => {
                     tr.addEventListener('click', (e) => {
@@ -1617,9 +1617,25 @@
             }
         }
 
+        function syncTableDataLabels() {
+            const headCells = table.querySelectorAll('thead th');
+            const labels = Array.from(headCells).map(th => String(th.textContent || '').replace(/[▲▼]/g, '').trim());
+            tbody.querySelectorAll('tr').forEach(tr => {
+                if (tr.classList.contains('okw-row-expand-detail')) return;
+                const cells = tr.querySelectorAll('td');
+                if (cells.length === 1 && Number(cells[0].getAttribute('colspan') || 1) > 1) return;
+                cells.forEach((td, idx) => {
+                    if (!td.hasAttribute('data-label') && labels[idx]) {
+                        td.setAttribute('data-label', labels[idx]);
+                    }
+                });
+            });
+        }
+
         function applyColumnVisibility() {
             const headCells = table.querySelectorAll('thead th');
             headCells.forEach((th, idx) => { th.style.display = hiddenIdx.has(idx) ? 'none' : ''; });
+            syncTableDataLabels();
             tbody.querySelectorAll('tr').forEach(tr => {
                 if (tr.classList.contains('okw-row-expand-detail')) return;
                 const cells = tr.querySelectorAll('td');
@@ -1806,6 +1822,29 @@
         document.querySelectorAll('table').forEach(tbl => {
             if (tbl.closest('#okw-printable-record-modal')) return;
             enableTableSort(tbl);
+            const thead = tbl.querySelector('thead');
+            const tbody = tbl.querySelector('tbody');
+            if (thead && tbody) {
+                const labels = Array.from(thead.querySelectorAll('th')).map(th => String(th.textContent || '').replace(/[▲▼]/g, '').trim());
+                const syncLabels = () => {
+                    tbody.querySelectorAll('tr').forEach(tr => {
+                        if (tr.classList.contains('okw-row-expand-detail')) return;
+                        const cells = tr.querySelectorAll('td');
+                        if (cells.length === 1 && Number(cells[0].getAttribute('colspan') || 1) > 1) return;
+                        cells.forEach((td, idx) => {
+                            if (!td.hasAttribute('data-label') && labels[idx]) td.setAttribute('data-label', labels[idx]);
+                        });
+                    });
+                };
+                syncLabels();
+                if (tbl.dataset.okwLabelsObs !== '1') {
+                    tbl.dataset.okwLabelsObs = '1';
+                    new MutationObserver(() => {
+                        if (!tbl.isConnected) return;
+                        syncLabels();
+                    }).observe(tbody, { childList: true });
+                }
+            }
             if (tbl.dataset.noTableTools === '1') return;
             attachTableTools(tbl);
         });

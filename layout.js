@@ -1816,7 +1816,7 @@
 
     // Page-built pagers ("Showing 1-25 of 300", Prev / Next, rows per page) sit above their table, not under it.
     function movePagersToTop() {
-        document.querySelectorAll('.pagination-controls:not([data-okw-top]), .pagination-container:not([data-okw-top]), .um-pager:not([data-okw-top]), .tx-pager:not([data-okw-top])').forEach((pg) => {
+        document.querySelectorAll('.pagination-controls:not([data-okw-top]), .pagination-container:not([data-okw-top]), .um-pager:not([data-okw-top]), .tx-pager:not([data-okw-top]), #srPager:not([data-okw-top]), #bp-pager:not([data-okw-top])').forEach((pg) => {
             let sib = pg.previousElementSibling;
             while (sib && sib.tagName !== 'TABLE' && !(sib.querySelector && sib.querySelector('table'))) {
                 sib = sib.previousElementSibling;
