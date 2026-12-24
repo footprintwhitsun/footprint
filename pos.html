@@ -2146,7 +2146,6 @@
 
             <div class="cart-section">
                 <div class="cart-main">
-                    <div id="quickPicks" class="quick-picks" hidden aria-label="Your most-sold items"></div>
                     <div class="cart-header">
                         <span>Current Sale</span>
                         <div style="display:flex; gap:10px; align-items:center;">
@@ -3084,20 +3083,7 @@
         }
         function renderQuickPicks() {
             const host = document.getElementById('quickPicks');
-            if (!host || !Array.isArray(products)) return;
-            let counts = {};
-            try { counts = JSON.parse(localStorage.getItem(QUICK_PICK_KEY) || '{}'); } catch (_) { }
-            const list = products.filter(p => counts[p.id] > 0 && p.stock > 0).sort((a, b) => counts[b.id] - counts[a.id]).slice(0, 6);
-            host.hidden = list.length === 0;
-            const esc = (v) => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-            host.innerHTML = list.length ? '<span class="quick-picks-title">Most sold</span>' + list.map(p =>
-                `<button type="button" class="quick-pick" data-id="${esc(p.id)}"><span>${esc(p.name)}</span><b>${formatCurrency(p.price)}</b></button>`).join('') : '';
-            host.onclick = (e) => {
-                const b = e.target.closest('.quick-pick');
-                if (!b) return;
-                const prod = products.find(x => String(x.id) === b.dataset.id);
-                if (prod) addToCart(prod);
-            };
+            if (host) { host.hidden = true; host.innerHTML = ''; }
         }
 
         let posPriceGroups = [];
