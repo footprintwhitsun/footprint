@@ -866,6 +866,20 @@
             });
         }
 
+        function saveProfilePrefs() {
+            const token = localStorage.getItem('authToken') || localStorage.getItem('companyToken');
+            if (!token) return;
+            fetch('/api/me/preferences', {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token },
+                credentials: 'include',
+                body: JSON.stringify({
+                    theme: document.documentElement.getAttribute('data-theme') || 'light',
+                    colorScheme: document.documentElement.getAttribute('data-color-scheme') || 'navy'
+                })
+            }).catch(() => {});
+        }
+
         function setProfileTheme(mode) {
             document.documentElement.setAttribute('data-theme', mode);
             localStorage.setItem('okwesiwa_theme', mode);
@@ -881,6 +895,7 @@
             if (df) df.disabled = mode !== 'dark';
             syncThemeButtons();
             window.dispatchEvent(new CustomEvent('okw:themechange'));
+            saveProfilePrefs();
         }
 
         function setProfileColorScheme(scheme) {
@@ -889,6 +904,7 @@
             if (user && user.id) localStorage.setItem(`okwesiwa_color_scheme_${user.id}`, scheme);
             syncThemeButtons();
             window.dispatchEvent(new CustomEvent('okw:themechange'));
+            saveProfilePrefs();
         }
 
         window.addEventListener('okw:themechange', syncThemeButtons);

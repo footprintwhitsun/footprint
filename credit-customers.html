@@ -40,7 +40,7 @@
         .page-header h2 { font-size: 24px; color: var(--primary-color); font-weight: 700; }
         
         .btn-add { background: var(--primary-color); color: white; padding: 12px 24px; border-radius: 10px; text-decoration: none; border: none; cursor: pointer; display: flex; align-items: center; gap: 10px; font-weight: 600; transition: 0.2s; box-shadow: 0 4px 12px rgba(26, 42, 108, 0.2); }
-        .btn-add:hover { transform: translateY(-2px); box-shadow: 0 6px 15px rgba(26, 42, 108, 0.3); }
+        .btn-add:hover { transform: translateY(-2px); box-shadow: 0 6px 15px rgba(0, 0, 0, 0.18); }
 
         /* Enhanced Cards */
         .card { background: white; padding: 25px; border-radius: 12px; box-shadow: 0 4px 15px rgba(0,0,0,0.05); }
@@ -58,24 +58,24 @@
         tr:last-child td { border-bottom: none; }
         tr:hover td { background: #f8fafc; }
         
-        .balance-positive { color: #dc2626; font-weight: 700; background: #fef2f2; padding: 4px 10px; border-radius: 6px; display: inline-block; }
-        .balance-zero { color: #16a34a; font-weight: 700; background: #f0fdf4; padding: 4px 10px; border-radius: 6px; display: inline-block; }
+        .balance-positive { color: #b91c1c; font-weight: 700; background: #fef2f2; padding: 4px 10px; border-radius: 6px; display: inline-block; }
+        .balance-zero { color: #15803d; font-weight: 700; background: #f0fdf4; padding: 4px 10px; border-radius: 6px; display: inline-block; }
         
         .status-badge { padding: 4px 10px; border-radius: 6px; font-weight: 600; font-size: 12px; display: inline-block; }
-        .status-active { background: #f0fdf4; color: #16a34a; }
-        .status-pending { background: #fff7ed; color: #ea580c; }
+        .status-active { background: #f0fdf4; color: #15803d; }
+        .status-pending { background: #fff7ed; color: #c2410c; }
         
         /* Action Buttons */
         .btn-icon { width: 36px; height: 36px; border-radius: 10px; display: inline-flex; align-items: center; justify-content: center; border: none; cursor: pointer; transition: 0.2s; margin-right: 5px; font-size: 14px; }
         .btn-icon:hover { transform: translateY(-2px); }
-        .btn-pay { background: #e0f2fe; color: #0284c7; }
-        .btn-pay:hover { background: #0284c7; color: white; }
-        .btn-limit { background: #f0fdf4; color: #16a34a; }
-        .btn-limit:hover { background: #16a34a; color: white; }
-        .btn-stmt { background: #fff7ed; color: #ea580c; }
-        .btn-stmt:hover { background: #ea580c; color: white; }
-        .btn-del { background: #fef2f2; color: #dc2626; }
-        .btn-del:hover { background: #dc2626; color: white; }
+        .btn-pay { background: #e0f2fe; color: #0369a1; }
+        .btn-pay:hover { background: #0369a1; color: white; }
+        .btn-limit { background: #f0fdf4; color: #15803d; }
+        .btn-limit:hover { background: #15803d; color: white; }
+        .btn-stmt { background: #fff7ed; color: #c2410c; }
+        .btn-stmt:hover { background: #c2410c; color: white; }
+        .btn-del { background: #fef2f2; color: #b91c1c; }
+        .btn-del:hover { background: #b91c1c; color: white; }
 
         /* Menu Grid */
         .menu-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 20px; margin-top: 30px; }
@@ -88,7 +88,7 @@
         .menu-card i { font-size: 40px; color: var(--primary-color); margin-bottom: 20px; transition: 0.3s; }
         .menu-card:hover i { transform: scale(1.1); color: var(--secondary-color); }
         .menu-card h3 { font-size: 18px; font-weight: 600; margin-bottom: 10px; color: #333; }
-        .menu-card p { font-size: 13px; color: #777; line-height: 1.5; }
+        .menu-card p { font-size: 13px; color: #5f6672; line-height: 1.5; }
         
         /* Modals */
         .modal { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.6); align-items: center; justify-content: center; z-index: 1000; backdrop-filter: blur(4px); }
@@ -103,10 +103,10 @@
         .btn-cancel { background: #f1f5f9; color: #475569; border: none; padding: 12px 24px; border-radius: 10px; cursor: pointer; font-weight: 600; transition: 0.2s; }
         .btn-cancel:hover { background: #e2e8f0; }
         .btn-save { background: var(--primary-color); color: white; border: none; padding: 12px 24px; border-radius: 10px; cursor: pointer; font-weight: 600; transition: 0.2s; box-shadow: 0 4px 12px rgba(26, 42, 108, 0.2); }
-        .btn-save:hover { transform: translateY(-2px); box-shadow: 0 6px 15px rgba(26, 42, 108, 0.3); }
+        .btn-save:hover { transform: translateY(-2px); box-shadow: 0 6px 15px rgba(0, 0, 0, 0.18); }
 
         /* Notification Toast */
-        .notification { position: fixed; top: 30px; left: 50%; transform: translateX(-50%) translateY(-20px); background-color: #1e293b; color: white; padding: 12px 30px; border-radius: 50px; box-shadow: 0 10px 30px rgba(0,0,0,0.2); z-index: 2000; opacity: 0; transition: all 0.3s cubic-bezier(0.68, -0.55, 0.265, 1.55); pointer-events: none; font-size: 14px; font-weight: 600; display: flex; align-items: center; gap: 10px; }
+        .notification { position: fixed; top: 30px; left: 50%; transform: translateX(-50%) translateY(-20px); background-color: #1e293b; color: white; padding: 12px 30px; border-radius: 50px; box-shadow: 0 10px 30px rgba(0,0,0,0.2); z-index: 2000; opacity: 0; transition: all 0.3s cubic-bezier(0.2, 0, 0, 1); pointer-events: none; font-size: 14px; font-weight: 600; display: flex; align-items: center; gap: 10px; }
         .notification.show { opacity: 1; transform: translateX(-50%) translateY(0); }
         .notification.success { background-color: #10b981; }
         .notification.error { background-color: #ef4444; }
@@ -174,7 +174,7 @@
                 content: attr(data-label);
                 font-weight: 600;
                 font-size: 11px;
-                color: #888;
+                color: #5f6672;
                 text-transform: uppercase;
                 letter-spacing: 0.5px;
                 flex-shrink: 0;
@@ -301,7 +301,7 @@
                 </p>
                 
                 <div id="activeCodeContainer" style="margin-bottom: 30px; display: none; background: #f8f9fa; padding: 20px; border-radius: 12px; border: 1px dashed #ccc;">
-                    <div style="font-size: 12px; color: #888; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 10px;">Active Code</div>
+                    <div style="font-size: 12px; color: #5f6672; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 10px;">Active Code</div>
                     <div id="displayAuthCode" style="font-size: 48px; font-weight: 700; color: var(--primary-color); letter-spacing: 8px; font-family: monospace;">------</div>
                     <div id="displayAuthExpiry" style="font-size: 13px; color: #c62828; margin-top: 10px; font-weight: 500;"></div>
                 </div>
@@ -383,7 +383,7 @@
             
             <div class="modal-actions">
                 <button type="button" class="btn-cancel" data-onclick="closeModal('statementModal')">Cancel</button>
-                <button type="button" class="btn-save" data-onclick="emailStatement()" style="background:#0284c7;">
+                <button type="button" class="btn-save" data-onclick="emailStatement()" style="background:#0369a1;">
                     <i class="fas fa-envelope"></i> Email Report
                 </button>
             </div>
@@ -426,11 +426,11 @@
                     </div>
                     <div style="padding:12px 14px;border-radius:10px;border:1px solid #fecaca;background:#fef2f2;">
                         <div style="font-size:11px;color:#991b1b;text-transform:uppercase;font-weight:600;">Current Debt</div>
-                        <div id="viewClientDebt" style="font-size:17px;font-weight:700;color:#dc2626;margin-top:4px;">--</div>
+                        <div id="viewClientDebt" style="font-size:17px;font-weight:700;color:#b91c1c;margin-top:4px;">--</div>
                     </div>
                     <div style="padding:12px 14px;border-radius:10px;border:1px solid #bbf7d0;background:#f0fdf4;">
                         <div style="font-size:11px;color:#166534;text-transform:uppercase;font-weight:600;">Available Credit</div>
-                        <div id="viewClientAvailable" style="font-size:17px;font-weight:700;color:#16a34a;margin-top:4px;">--</div>
+                        <div id="viewClientAvailable" style="font-size:17px;font-weight:700;color:#15803d;margin-top:4px;">--</div>
                     </div>
                 </div>
 
@@ -676,7 +676,7 @@
             if (document.getElementById('viewClientUtilBar')) {
                 const bar = document.getElementById('viewClientUtilBar');
                 bar.style.width = `${utilPct}%`;
-                bar.style.background = utilPct >= 90 ? '#dc2626' : (utilPct >= 70 ? '#d97706' : '#273990');
+                bar.style.background = utilPct >= 90 ? '#b91c1c' : (utilPct >= 70 ? '#d97706' : '#273990');
             }
 
             // Wire up buttons

@@ -292,6 +292,40 @@
 
     function toggleTheme() {
         applyTheme(getTheme() === 'dark' ? 'light' : 'dark');
+        savePrefsToServer();
+    }
+
+    // Keep the chosen look on the server so it follows the user to every machine
+    function prefsToken() {
+        return localStorage.getItem('authToken') || localStorage.getItem('companyToken') || localStorage.getItem('token') || sessionStorage.getItem('token');
+    }
+    let _prefsTimer = null;
+    function savePrefsToServer() {
+        clearTimeout(_prefsTimer);
+        _prefsTimer = setTimeout(() => {
+            const token = prefsToken();
+            if (!token) return;
+            fetch('/api/me/preferences', {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token },
+                credentials: 'include',
+                body: JSON.stringify({ theme: getTheme(), colorScheme: getColorScheme() })
+            }).catch(() => {});
+        }, 400);
+    }
+    function loadPrefsFromServer() {
+        const token = prefsToken();
+        if (!token) return;
+        fetch('/api/me/preferences', { headers: { 'Authorization': 'Bearer ' + token }, credentials: 'include' })
+            .then((r) => (r.ok ? r.json() : null))
+            .then((d) => {
+                const p = d && d.preferences;
+                if (!p) return;
+                if (!p.theme && !p.colorScheme) { savePrefsToServer(); return; } // first time: publish this machine's choice
+                if (p.theme && p.theme !== getTheme()) applyTheme(p.theme);
+                if (p.colorScheme && p.colorScheme !== getColorScheme()) applyColorScheme(p.colorScheme);
+            })
+            .catch(() => {});
     }
 
     function applyColorScheme(scheme) {
@@ -309,6 +343,7 @@
 
     applyTheme(getTheme());
     applyColorScheme(getColorScheme());
+    loadPrefsFromServer();
 
     function setupThemeDropdown(topbar) {
         const btn = topbar.querySelector('#okw-theme-toggle');
@@ -345,11 +380,13 @@
             const modeBtn = e.target.closest('[data-theme-mode]');
             if (modeBtn) {
                 applyTheme(modeBtn.getAttribute('data-theme-mode'));
+                savePrefsToServer();
                 return;
             }
             const schemeBtn = e.target.closest('[data-color-scheme-opt]');
             if (schemeBtn) {
                 applyColorScheme(schemeBtn.getAttribute('data-color-scheme-opt'));
+                savePrefsToServer();
             }
         });
         document.addEventListener('click', (e) => {

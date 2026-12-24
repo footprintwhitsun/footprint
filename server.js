@@ -12814,6 +12814,60 @@ app.use(express.static(path.join(__dirname), {
     }
 }));
 
+// Per-user UI preferences (theme + colour scheme) so a user's look follows them to every machine
+let _prefsTableReady = false;
+async function ensurePrefsTable() {
+    if (_prefsTableReady) return;
+    await pool.query(`CREATE TABLE IF NOT EXISTS user_preferences (
+        account_type VARCHAR(10) NOT NULL,
+        account_id INT NOT NULL,
+        prefs JSONB NOT NULL DEFAULT '{}'::jsonb,
+        updated_at TIMESTAMPTZ DEFAULT NOW(),
+        PRIMARY KEY (account_type, account_id)
+    )`);
+    _prefsTableReady = true;
+}
+const prefsAccount = (req) => ({
+    type: (req.user && (req.user.type === 'company' || req.user.company_id)) ? 'company' : 'staff',
+    id: parseInt(req.user && req.user.id, 10)
+});
+const PREF_THEMES = ['light', 'dark'];
+const PREF_SCHEMES = ['navy', 'emerald', 'slate', 'plum', 'amber', 'pink', 'wine', 'purple'];
+app.get('/api/me/preferences', authenticateToken, async (req, res) => {
+    try {
+        const acc = prefsAccount(req);
+        if (!Number.isInteger(acc.id)) return res.json({ preferences: {} });
+        await ensurePrefsTable();
+        const r = await pool.query('SELECT prefs FROM user_preferences WHERE account_type = $1 AND account_id = $2', [acc.type, acc.id]);
+        res.json({ preferences: r.rows[0] ? r.rows[0].prefs : {} });
+    } catch (e) {
+        console.error('GET /api/me/preferences failed:', e.message);
+        res.status(500).json({ message: 'Could not load preferences' });
+    }
+});
+app.put('/api/me/preferences', authenticateToken, async (req, res) => {
+    try {
+        const acc = prefsAccount(req);
+        if (!Number.isInteger(acc.id)) return res.status(400).json({ message: 'Unknown account' });
+        const patch = {};
+        if (req.body && PREF_THEMES.includes(req.body.theme)) patch.theme = req.body.theme;
+        if (req.body && PREF_SCHEMES.includes(req.body.colorScheme)) patch.colorScheme = req.body.colorScheme;
+        if (!Object.keys(patch).length) return res.status(400).json({ message: 'Nothing to save' });
+        await ensurePrefsTable();
+        const r = await pool.query(
+            `INSERT INTO user_preferences (account_type, account_id, prefs) VALUES ($1, $2, $3::jsonb)
+             ON CONFLICT (account_type, account_id)
+             DO UPDATE SET prefs = user_preferences.prefs || EXCLUDED.prefs, updated_at = NOW()
+             RETURNING prefs`,
+            [acc.type, acc.id, JSON.stringify(patch)]
+        );
+        res.json({ preferences: r.rows[0].prefs });
+    } catch (e) {
+        console.error('PUT /api/me/preferences failed:', e.message);
+        res.status(500).json({ message: 'Could not save preferences' });
+    }
+});
+
 // Handle 404 for API routes (prevents HTML response for API errors)
 app.use('/api', (req, res) => {
     res.status(404).json({ message: 'API endpoint not found' });

@@ -431,7 +431,7 @@
             .report-title { font-size: 17px; font-weight: 800; color: #1F3A60; margin: 0 0 6px; text-transform: uppercase; letter-spacing: 0.03em; }
             .meta-pill { display: inline-block; background: #EFF4FB; color: #1F3A60; border: 1px solid #BFDBFE; border-radius: 4px; padding: 3px 9px; font-size: 10.5px; font-weight: 600; }
             .kpi-strip { display: grid; grid-template-columns: repeat(auto-fit, minmax(135px, 1fr)); gap: 8px; margin-bottom: 16px; }
-            .kpi-box { border: 1px solid #CBD5E1; border-top: 3px solid #1F3A60; border-radius: 6px; padding: 8px 10px; background: #F8FAFC !important; }
+            .kpi-box { border: 1px solid #CBD5E1; border-radius: 6px; padding: 8px 10px; background: #F8FAFC !important; }
             .kpi-label { font-size: 9.5px; font-weight: 700; text-transform: uppercase; color: #475569; letter-spacing: 0.03em; }
             .kpi-val { font-size: 14px; font-weight: 800; color: #1F3A60; margin-top: 3px; }
             .kpi-sub { font-size: 9.5px; color: #64748b; margin-top: 2px; }
@@ -780,7 +780,7 @@
             .pr-tot-lbl { background:#EFF4FB; color:#1F3A60; font-weight:600; padding:7px 12px; border:1px solid #CBD5E1; }
             .pr-tot-val { background:#FFFFFF; color:#0f172a; font-weight:700; text-align:right; padding:7px 12px; border:1px solid #CBD5E1; }
             .pr-net-row .pr-tot-lbl, .pr-net-row .pr-tot-val { background:#1F3A60 !important; color:#FFFFFF !important; font-size:14px; font-weight:800; border-color:#1F3A60; }
-            .pr-notes-box { margin-top:14px; padding:10px 12px; border-left:4px solid #1F3A60; background:#EFF4FB; color:#0f172a; font-size:12px; border-radius:0 6px 6px 0; }
+            .pr-notes-box { margin-top:14px; padding:10px 12px; border:1px solid #BFD0E6; background:#EFF4FB; color:#0f172a; font-size:12px; border-radius:6px; }
         `;
 
         const detailsStackedHtml = formatCompanyDetailsStackedHtml(profile);
