@@ -5946,7 +5946,18 @@ app.post('/api/purchase-orders', authenticateToken, requireRole(MANAGER_ROLES), 
     } catch (ddlErr) {
         console.warn('PO DDL check warning (non-fatal if columns exist):', ddlErr.message);
     }
+    if (!global.__okwPoWidened) {
+        global.__okwPoWidened = true;
+        for (const stmt of [
+            'ALTER TABLE purchase_order_items ALTER COLUMN profit_margin TYPE NUMERIC(14,2)',
+            'ALTER TABLE purchase_order_items ALTER COLUMN unit_cost TYPE NUMERIC(14,2)',
+            'ALTER TABLE purchase_orders ALTER COLUMN total_amount TYPE NUMERIC(14,2)'
+        ]) {
+            await ddlPool.query(stmt).catch((e) => console.warn('PO column widen notice:', e.message));
+        }
+    }
 
+    let committed = false, poId = null, poRef = null;
     const client = await pool.connect();
     try {
         await client.query('BEGIN');
@@ -5964,9 +5975,12 @@ app.post('/api/purchase-orders', authenticateToken, requireRole(MANAGER_ROLES), 
             const unitCost = Number((costBeforeDisc * (1 - discPct / 100)).toFixed(2));
             const lineTotal = Number((qty * unitCost).toFixed(2));
             const sellingPrice = Math.max(0, Number(item.sellingPrice || 0));
-            const profitMargin = item.profitMargin != null && item.profitMargin !== ''
-                ? Number(Number(item.profitMargin).toFixed(2))
-                : (unitCost > 0 && sellingPrice > 0 ? Number((((sellingPrice - unitCost) / unitCost) * 100).toFixed(2)) : 0);
+            const rawMargin = item.profitMargin != null && item.profitMargin !== ''
+                ? Number(item.profitMargin)
+                : (unitCost > 0 && sellingPrice > 0 ? (((sellingPrice - unitCost) / unitCost) * 100) : 0);
+            // A tiny cost against a normal selling price gives margins like 2,000,000% - keep it storable
+            // instead of failing the whole purchase with "numeric field overflow".
+            const profitMargin = Number.isFinite(rawMargin) ? Number(Math.max(-999999.99, Math.min(999999.99, rawMargin)).toFixed(2)) : 0;
             return {
                 barcode: item.barcode || '',
                 name: item.name || item.barcode || 'Item',
@@ -6056,7 +6070,8 @@ app.post('/api/purchase-orders', authenticateToken, requireRole(MANAGER_ROLES), 
                 String(notes || ''), req.user.id || null
             ]
         );
-        const poId = poRes.rows[0].id;
+        poId = poRes.rows[0].id;
+        poRef = poRes.rows[0].reference_no;
 
         for (const item of normalizedItems) {
             await client.query(
@@ -6069,8 +6084,8 @@ app.post('/api/purchase-orders', authenticateToken, requireRole(MANAGER_ROLES), 
                 await client.query(
                     `UPDATE products
                      SET stock = COALESCE(stock, 0) + $1,
-                         cost_price = CASE WHEN $2 > 0 THEN $2 ELSE cost_price END,
-                         price = CASE WHEN $3 > 0 THEN $3 ELSE price END,
+                         cost_price = CASE WHEN $2::numeric > 0 THEN $2::numeric ELSE cost_price END,
+                         price = CASE WHEN $3::numeric > 0 THEN $3::numeric ELSE price END,
                          stock_levels = jsonb_set(COALESCE(stock_levels, '{}'::jsonb), ARRAY[$4::text], to_jsonb(COALESCE((stock_levels->>$4::text)::numeric, 0) + $1))
                      WHERE barcode = $5 AND COALESCE(tenant_id, 1) = $6`,
                     [item.qty, item.unitCost, item.sellingPrice, branchName, item.barcode, tenantId]
@@ -6078,6 +6093,7 @@ app.post('/api/purchase-orders', authenticateToken, requireRole(MANAGER_ROLES), 
             }
         }
         await client.query('COMMIT');
+        committed = true;
         await logActivity(req, 'CREATE_PO', {
             po_id: poId,
             reference_no: refNo,
@@ -6108,12 +6124,21 @@ app.post('/api/purchase-orders', authenticateToken, requireRole(MANAGER_ROLES), 
                 selling_price: it.sellingPrice,
                 line_total: it.lineTotal
             }))
-        });
+        }).catch((e) => console.error('CREATE_PO activity log failed (purchase was saved):', e.message));
         res.json({ success: true, id: poId, reference_no: refNo, total: netTotal, status: safeStatus, payment_status: safePayStatus });
     } catch (err) {
-        await client.query('ROLLBACK');
+        if (committed) {
+            // The purchase is saved; only something after the save failed.
+            console.error('POST /api/purchase-orders after-save error:', err);
+            return res.json({ success: true, id: poId, reference_no: poRef });
+        }
+        await client.query('ROLLBACK').catch(() => { });
         console.error('POST /api/purchase-orders error:', err);
-        res.status(500).json({ message: 'Error creating PO' });
+        const why = err && err.code === '22003' ? 'A number on this purchase is too large (check the costs, quantities and selling prices).'
+            : err && err.code === '23503' ? 'A product or supplier on this purchase no longer exists. Refresh the page and try again.'
+            : err && err.code === '22P02' ? 'One of the numbers or dates on this purchase is not valid.'
+            : (err && err.message ? String(err.message).slice(0, 200) : '');
+        res.status(500).json({ message: 'Error creating purchase' + (why ? ': ' + why : '') });
     } finally { client.release(); }
 });
 
@@ -6187,8 +6212,8 @@ app.post('/api/purchase-orders/:id/receive', authenticateToken, requireRole(MANA
             await client.query(`
                 UPDATE products 
                 SET stock = COALESCE(stock, 0) + $1,
-                    cost_price = CASE WHEN $5 > 0 THEN $5 ELSE cost_price END,
-                    price = CASE WHEN $6 > 0 THEN $6 ELSE price END,
+                    cost_price = CASE WHEN $5::numeric > 0 THEN $5::numeric ELSE cost_price END,
+                    price = CASE WHEN $6::numeric > 0 THEN $6::numeric ELSE price END,
                     stock_levels = jsonb_set(
                         COALESCE(stock_levels, '{}'::jsonb), 
                         ARRAY[$3::text], 
