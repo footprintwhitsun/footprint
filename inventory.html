@@ -4939,7 +4939,8 @@ document.getElementById('btnCloseSupStmt').addEventListener('click', function(){
             if (balEl) balEl.textContent = formatCurrency(balanceDue);
         }
 
-        function removePOItem(index) {
+        async function removePOItem(index) {
+            const ok = await OkwUI.confirm('Remove item', 'Remove this product from the purchase order?', { confirmText: 'Remove', danger: true }); if (!ok) return;
             poItems.splice(index, 1);
             updatePOList();
         }
@@ -5447,7 +5448,8 @@ document.getElementById('btnCloseSupStmt').addEventListener('click', function(){
             reader.readAsArrayBuffer(file);
         }
 
-        function removeTransferItem(i) {
+        async function removeTransferItem(i) {
+            const ok = await OkwUI.confirm('Remove item', 'Remove this product from the transfer?', { confirmText: 'Remove', danger: true }); if (!ok) return;
             transferItems.splice(i, 1);
             updateTransferList();
         }

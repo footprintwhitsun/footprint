@@ -820,6 +820,7 @@
         });
 
         const itemsBody = document.getElementById('poItemsBody');
+        OkwUI.guardUnsaved(() => document.body.contains(itemsBody) && poItems.length > 0);
         itemsBody.addEventListener('input', (e) => {
             const field = e.target.getAttribute('data-po-field');
             const idxStr = e.target.getAttribute('data-po-idx');
@@ -865,9 +866,10 @@
             recalcTotals();
         });
 
-        itemsBody.addEventListener('click', (e) => {
+        itemsBody.addEventListener('click', async (e) => {
             const del = e.target.closest('[data-po-del]');
             if (!del) return;
+            const ok = await OkwUI.confirm('Remove item', 'Remove this product from the purchase?', { confirmText: 'Remove', danger: true }); if (!ok) return;
             poItems.splice(Number(del.getAttribute('data-po-del')), 1);
             renderItems();
         });
@@ -968,8 +970,9 @@
         document.getElementById('poLocation').addEventListener('change', () => {
             if (poItems.length) renderItems();
         });
-        document.getElementById('btnDeleteAllItems').addEventListener('click', () => {
+        document.getElementById('btnDeleteAllItems').addEventListener('click', async () => {
             if (!poItems.length) return;
+            const ok = await OkwUI.confirm('Remove all items', 'Remove all products from this purchase?', { confirmText: 'Remove all', danger: true }); if (!ok) return;
             poItems = [];
             renderItems();
             if (window.OkwUI && OkwUI.toast) OkwUI.toast('All purchase items removed', 'info');
@@ -1077,6 +1080,7 @@
                     updateSupplierMeta();
                     renderItems();
                 } else {
+                    OkwUI.allowLeave();
                     window.location.href = '/inventory?tab=orders';
                 }
             } catch (_) {

@@ -1153,6 +1153,7 @@
                     syncProductType();
                     document.getElementById('apName').focus();
                 } else {
+                    OkwUI.allowLeave();
                     window.location.href = '/inventory?tab=stock';
                 }
             } catch (err) {
@@ -1173,5 +1174,13 @@
         loadLookups();
     })();
     </script>
+<script>
+    (function () {
+        var touched = false;
+        document.addEventListener('input', function (e) { if (e.target.closest && e.target.closest('.ap-form')) touched = true; }, true);
+        document.addEventListener('change', function (e) { if (e.target.closest && e.target.closest('.ap-form')) touched = true; }, true);
+        if (window.OkwUI && OkwUI.guardUnsaved) OkwUI.guardUnsaved(function () { return touched && !!document.querySelector('.ap-form'); });
+    })();
+</script>
 </body>
 </html>

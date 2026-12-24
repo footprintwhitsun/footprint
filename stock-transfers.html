@@ -408,6 +408,7 @@
         drawRows();
 
         const itemsBody = document.getElementById('trItemsBody');
+        OkwUI.guardUnsaved(() => document.body.contains(itemsBody) && staged.length > 0);
         itemsBody.addEventListener('input', (e) => {
             const f = e.target.getAttribute('data-tr-f');
             const idx = e.target.getAttribute('data-tr-i');
@@ -418,13 +419,14 @@
             if (cell) cell.textContent = fmt(staged[i].qty * staged[i].unit_price);
             recalc();
         });
-        itemsBody.addEventListener('click', (e) => {
+        itemsBody.addEventListener('click', async (e) => {
             const del = e.target.closest('[data-tr-del]');
             if (!del) return;
+            const ok = await OkwUI.confirm('Remove item', 'Remove this product from the transfer?', { confirmText: 'Remove', danger: true }); if (!ok) return;
             staged.splice(Number(del.getAttribute('data-tr-del')), 1);
             drawRows();
         });
-        document.getElementById('trDeleteAll').onclick = () => { staged = []; drawRows(); };
+        document.getElementById('trDeleteAll').onclick = async () => { const ok = await OkwUI.confirm('Remove all items', 'Remove all products from this transfer?', { confirmText: 'Remove all', danger: true }); if (!ok) return; staged = []; drawRows(); };
         document.getElementById('trFrom').addEventListener('change', drawRows);
         document.getElementById('trShipping').addEventListener('input', recalc);
 

@@ -2974,7 +2974,8 @@ function addProformaItem() {
     container.appendChild(itemRow);
 }
 
-function removeItem(button) {
+async function removeItem(button) {
+    const ok = await OkwUI.confirm('Remove item', 'Remove this line item?', { confirmText: 'Remove', danger: true }); if (!ok) return;
     button.parentElement.remove();
     calculateProformaTotals();
     calculateSalesTotals();
@@ -3954,7 +3955,8 @@ function updateQuickQuantity(index, change) {
 }
 
 // Remove item from cart
-function removeFromQuickCart(index) {
+async function removeFromQuickCart(index) {
+    const ok = await OkwUI.confirm('Remove item', 'Remove this item from the cart?', { confirmText: 'Remove', danger: true }); if (!ok) return;
     quickCart.splice(index, 1);
     updateQuickCart();
 }

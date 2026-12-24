@@ -2137,7 +2137,39 @@
         return { show, get current() { return current; } };
     }
 
+    // Unsaved-changes guard: asks before leaving a page that has unsaved work.
+    // OkwUI.guardUnsaved(() => hasUnsavedWork); call OkwUI.allowLeave() before an intentional redirect.
+    let _guardFn = null;
+    let _guardBound = false;
+    let _guardSkip = false;
+    function guardUnsaved(isDirty) {
+        _guardFn = typeof isDirty === 'function' ? isDirty : null;
+        if (_guardBound) return;
+        _guardBound = true;
+        const dirty = () => { try { return !_guardSkip && _guardFn && !!_guardFn(); } catch (e) { return false; } };
+        document.addEventListener('click', async (e) => {
+            if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey) return;
+            const a = e.target.closest && e.target.closest('a[href]');
+            if (!a || a.target === '_blank' || a.hasAttribute('download')) return;
+            const href = a.getAttribute('href') || '';
+            if (!href || href.startsWith('#') || href.startsWith('javascript:') || href.startsWith('mailto:') || href.startsWith('tel:')) return;
+            if (!dirty()) return;
+            e.preventDefault();
+            e.stopPropagation();
+            const ok = await confirm('Leave this page?', 'You have unsaved changes. If you leave now, they will be lost.', { confirmText: 'Leave page', cancelText: 'Stay', danger: true });
+            if (ok) { _guardSkip = true; window.location.href = a.href; }
+        }, true);
+        window.addEventListener('beforeunload', (e) => {
+            if (!dirty()) return;
+            e.preventDefault();
+            e.returnValue = '';
+        });
+    }
+    function allowLeave() { _guardSkip = true; }
+
     global.OkwUI = {
+        guardUnsaved,
+        allowLeave,
         escapeHtml,
         toast,
         confirm,

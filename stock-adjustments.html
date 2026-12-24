@@ -382,6 +382,7 @@
         drawRows();
 
         const itemsBody = document.getElementById('saItemsBody');
+        OkwUI.guardUnsaved(() => document.body.contains(itemsBody) && staged.length > 0);
         itemsBody.addEventListener('input', (e) => {
             const f = e.target.getAttribute('data-sa-f');
             const idx = e.target.getAttribute('data-sa-i');
@@ -401,13 +402,14 @@
             if (subCell) subCell.textContent = fmt(Math.abs(Number(staged[i].qty || 0)) * Number(staged[i].unit_price || 0));
             recalc();
         });
-        itemsBody.addEventListener('click', (e) => {
+        itemsBody.addEventListener('click', async (e) => {
             const del = e.target.closest('[data-sa-del]');
             if (!del) return;
+            const ok = await OkwUI.confirm('Remove item', 'Remove this product from the adjustment?', { confirmText: 'Remove', danger: true }); if (!ok) return;
             staged.splice(Number(del.getAttribute('data-sa-del')), 1);
             drawRows();
         });
-        document.getElementById('saDeleteAll').onclick = () => { staged = []; drawRows(); };
+        document.getElementById('saDeleteAll').onclick = async () => { const ok = await OkwUI.confirm('Remove all items', 'Remove all products from this adjustment?', { confirmText: 'Remove all', danger: true }); if (!ok) return; staged = []; drawRows(); };
         document.getElementById('saLoc').addEventListener('change', drawRows);
 
         const sIn = document.getElementById('saSearch');

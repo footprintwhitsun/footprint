@@ -846,6 +846,7 @@
         drawRows();
 
         const itemsBody = document.getElementById('asItemsBody');
+        OkwUI.guardUnsaved(() => document.body.contains(itemsBody) && staged.length > 0 && !(isEditDraft && staged.length === existingItems.length));
         itemsBody.addEventListener('input', (e) => {
             const f = e.target.getAttribute('data-as-f');
             const idx = e.target.getAttribute('data-as-i');
@@ -857,13 +858,15 @@
             if (cell) cell.textContent = fmt(sub);
             recalc();
         });
-        itemsBody.addEventListener('click', (e) => {
+        itemsBody.addEventListener('click', async (e) => {
             const del = e.target.closest('[data-as-del]');
             if (!del) return;
+            const ok = await OkwUI.confirm('Remove item', 'Remove this product from the sale?', { confirmText: 'Remove', danger: true }); if (!ok) return;
             staged.splice(Number(del.getAttribute('data-as-del')), 1);
             drawRows();
         });
-        document.getElementById('asDeleteAll').addEventListener('click', () => {
+        document.getElementById('asDeleteAll').addEventListener('click', async () => {
+            const ok = await OkwUI.confirm('Remove all items', 'Remove all products from this sale?', { confirmText: 'Remove all', danger: true }); if (!ok) return;
             staged = [];
             drawRows();
         });

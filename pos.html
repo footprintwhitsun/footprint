@@ -4081,11 +4081,32 @@
             if (typeof window.okwOnTillCartChange === 'function') window.okwOnTillCartChange();
         }
 
-        function removeItemFromCart(index) {
+        async function removeItemFromCart(index) {
+            const item = cart[index];
+            if (!item) return;
+            const label = item.name || item.product_name || 'this item';
+            const ok = await OkwUI.confirm('Remove item', `Remove "${label}" from the cart?`, { confirmText: 'Remove', danger: true });
+            if (!ok) return;
             cart.splice(index, 1);
             renderCart();
             notify("Item removed from cart", "success");
         }
+
+        // Leaving the till with items in the cart: ask first (back arrow, Dashboard links)
+        document.addEventListener('click', async (e) => {
+            const link = e.target.closest('a[href="/dashboard"]');
+            if (!link || !cart.length || e.defaultPrevented) return;
+            e.preventDefault();
+            const ok = await OkwUI.confirm('Leave the till?', 'There are items in the cart. If you leave now they will be lost unless saved as a draft.', { confirmText: 'Leave page', cancelText: 'Stay', danger: true });
+            if (ok) { window.__okwLeaving = true; window.location.href = link.href; }
+        }, true);
+
+        // Browser back / refresh / tab close with items in the cart
+        window.addEventListener('beforeunload', (e) => {
+            if (window.__okwLeaving || !cart.length) return;
+            e.preventDefault();
+            e.returnValue = '';
+        });
 
         async function applyPromo() {
             const code = document.getElementById('promoCode').value.trim().toUpperCase();
@@ -5082,6 +5103,7 @@
 
             document.getElementById('btnPrintReceipt').onclick = () => {
                 if (lastTransactionId) {
+                    window.__okwLeaving = true;
                     window.location.href = `receipt?id=${lastTransactionId}`;
                 }
             };
