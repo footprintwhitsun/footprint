@@ -542,18 +542,23 @@
             border-radius: 12px;
             display: flex;
             flex-direction: row;
+            align-items: flex-start;
             flex: 1;
             min-height: 420px;
+            max-width: 100%;
             overflow: visible;
         }
 
         .cart-main {
-            flex: 2;
+            flex: 1 1 0%;
+            min-width: 0;
             display: flex;
             flex-direction: column;
             border-right: 1px solid var(--p-color-border);
             min-height: 360px;
             background: #ffffff;
+            overflow: hidden;
+            border-radius: 12px 0 0 12px;
         }
 
         .cart-header {
@@ -707,12 +712,17 @@
         .cart-summary {
             padding: 22px 20px;
             background: #fafafb;
-            width: 360px;
-            max-width: 380px;
+            width: clamp(290px, 31vw, 360px);
+            max-width: 100%;
+            box-sizing: border-box;
             flex-shrink: 0;
             display: flex;
             flex-direction: column;
             justify-content: flex-start;
+            position: sticky;
+            top: 12px;
+            align-self: flex-start;
+            border-radius: 0 12px 12px 0;
         }
 
         .summary-row {
@@ -1535,6 +1545,11 @@
         .cart-header { font-family: var(--font-display); }
         .quick-picks { display: flex; flex-wrap: nowrap; align-items: center; gap: 8px; padding: 14px 20px 0; overflow-x: auto; scrollbar-width: none; }
         .quick-pick { flex: 0 0 auto; }
+        @media (max-width: 1024px) {
+            .cart-section { flex-direction: column; }
+            .cart-main { width: 100%; border-right: 0; border-bottom: 1px solid var(--p-color-border); border-radius: 12px 12px 0 0; }
+            .cart-summary { position: static; width: 100% !important; max-width: 100% !important; border-radius: 0 0 12px 12px; }
+        }
         @media (max-width: 700px) {
             #okw-pos-upgrade-shell, #okw-pos-upgrade-shell * { min-width: 0; }
             #okw-pos-upgrade-shell [style*="flex"], #okw-pos-upgrade-shell > div > div { flex-wrap: wrap !important; }
