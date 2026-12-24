@@ -2142,11 +2142,48 @@
     let _guardFn = null;
     let _guardBound = false;
     let _guardSkip = false;
-    function guardUnsaved(isDirty) {
-        _guardFn = typeof isDirty === 'function' ? isDirty : null;
+    let _guardTouched = false;
+    let _guardAlive = () => true;
+    let _lastWriteOk = 0;
+    const _modalTouched = new Set();
+    const MODAL_SEL = '.modal, .modal-overlay, .modal-backdrop, .modal-container, .exp-modal-backdrop, .okw-modal, [role="dialog"]';
+    const isVisible = (el) => !!(el && el.isConnected && el.getClientRects().length && getComputedStyle(el).visibility !== 'hidden');
+    const pruneModals = () => { _modalTouched.forEach((m) => { if (!isVisible(m)) _modalTouched.delete(m); }); };
+    const isIgnoredField = (t) => t.type === 'search' || /search|filter|scan|barcode/i.test((t.id || '') + ' ' + (t.name || ''));
+
+    function bindGuard() {
         if (_guardBound) return;
         _guardBound = true;
-        const dirty = () => { try { return !_guardSkip && _guardFn && !!_guardFn(); } catch (e) { return false; } };
+        // A successful save (POST/PUT/PATCH/DELETE) shortly before leaving means nothing is lost
+        if (typeof global.fetch === 'function') {
+            const origFetch = global.fetch;
+            global.fetch = function (input, init) {
+                const method = String((init && init.method) || (input && input.method) || 'GET').toUpperCase();
+                const p = origFetch.apply(this, arguments);
+                if (method !== 'GET' && method !== 'HEAD') {
+                    p.then((r) => { if (r && r.ok) _lastWriteOk = Date.now(); }, () => {});
+                }
+                return p;
+            };
+        }
+        const mark = (e) => {
+            const t = e.target;
+            if (!t || !t.matches || !t.matches('input, select, textarea') || isIgnoredField(t)) return;
+            const modal = t.closest(MODAL_SEL);
+            if (modal) { _modalTouched.add(modal); return; }
+            if (t.closest('.page-wrap, main, .main-content')) _guardTouched = true;
+        };
+        document.addEventListener('input', mark, true);
+        document.addEventListener('change', mark, true);
+        const dirty = () => {
+            try {
+                if (_guardSkip || Date.now() - _lastWriteOk < 5000) return false;
+                pruneModals();
+                if (_modalTouched.size) return true;
+                if (_guardFn && _guardFn()) return true;
+                return _guardTouched && _guardAlive();
+            } catch (e) { return false; }
+        };
         document.addEventListener('click', async (e) => {
             if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey) return;
             const a = e.target.closest && e.target.closest('a[href]');
@@ -2165,6 +2202,13 @@
             e.returnValue = '';
         });
     }
+    // Pages with their own item tables / forms register extra rules; modals are guarded everywhere.
+    function guardUnsaved(isDirty, opts) {
+        _guardFn = typeof isDirty === 'function' ? isDirty : null;
+        _guardAlive = (opts && typeof opts.alive === 'function') ? opts.alive : () => true;
+        bindGuard();
+    }
+    bindGuard();
     function allowLeave() { _guardSkip = true; }
 
     global.OkwUI = {

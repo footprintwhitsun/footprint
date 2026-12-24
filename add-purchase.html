@@ -820,7 +820,7 @@
         });
 
         const itemsBody = document.getElementById('poItemsBody');
-        OkwUI.guardUnsaved(() => document.body.contains(itemsBody) && poItems.length > 0);
+        OkwUI.guardUnsaved(() => document.body.contains(itemsBody) && poItems.length > 0, { alive: () => document.body.contains(itemsBody) });
         itemsBody.addEventListener('input', (e) => {
             const field = e.target.getAttribute('data-po-field');
             const idxStr = e.target.getAttribute('data-po-idx');

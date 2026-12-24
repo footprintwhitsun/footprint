@@ -846,7 +846,7 @@
         drawRows();
 
         const itemsBody = document.getElementById('asItemsBody');
-        OkwUI.guardUnsaved(() => document.body.contains(itemsBody) && staged.length > 0 && !(isEditDraft && staged.length === existingItems.length));
+        OkwUI.guardUnsaved(() => document.body.contains(itemsBody) && staged.length > 0 && !(isEditDraft && staged.length === existingItems.length), { alive: () => document.body.contains(itemsBody) });
         itemsBody.addEventListener('input', (e) => {
             const f = e.target.getAttribute('data-as-f');
             const idx = e.target.getAttribute('data-as-i');

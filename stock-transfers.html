@@ -408,7 +408,7 @@
         drawRows();
 
         const itemsBody = document.getElementById('trItemsBody');
-        OkwUI.guardUnsaved(() => document.body.contains(itemsBody) && staged.length > 0);
+        OkwUI.guardUnsaved(() => document.body.contains(itemsBody) && staged.length > 0, { alive: () => document.body.contains(itemsBody) });
         itemsBody.addEventListener('input', (e) => {
             const f = e.target.getAttribute('data-tr-f');
             const idx = e.target.getAttribute('data-tr-i');
