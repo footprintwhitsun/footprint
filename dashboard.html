@@ -7,7 +7,7 @@
     <link rel="icon" type="image/svg+xml" href="/okwesiwa-logo.svg">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Montserrat:wght@500;600;700&display=swap" rel="stylesheet" media="print" data-media-swap>
+    <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700;800&family=Montserrat:wght@500;600;700&display=swap" rel="stylesheet" media="print" data-media-swap>
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet" media="print" data-media-swap>
     <link rel="stylesheet" href="sidebar.css">
     <script src="currency.js"></script>
@@ -25,7 +25,7 @@
             --accent-color: #f9a51a;
             --sidebar-width: 260px;
         }
-        * { margin: 0; padding: 0; box-sizing: border-box; font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; -webkit-font-smoothing: antialiased; }
+        * { margin: 0; padding: 0; box-sizing: border-box; font-family: 'IBM Plex Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; -webkit-font-smoothing: antialiased; }
         body { background: var(--frame, #f6f6f7); display: flex; flex-direction: column; min-height: 100vh; color: var(--ink, #0f172a); }
         .main-content { margin-left: var(--sidebar-width); flex: 1; padding: 24px 30px; }
 
@@ -123,8 +123,8 @@
         .kpi-figure.due { color: #b45309; }
         .kpi-figure.danger { color: #dc2626; }
         .kpi-figure.good { color: #059669; }
-        .kpi-sub { font-size: 11.5px; color: var(--muted, #64748b); margin-top: 4px; }
-        .kpi-cell.lead .kpi-figure { display: inline-block; font-size: clamp(20px, 2.2vw, 26px); font-weight: 800; color: #273990; border-bottom: 3px solid #F8A808; padding-bottom: 2px; }
+        .kpi-sub { font-size:12px; color: var(--muted, #64748b); margin-top: 4px; }
+        .kpi-cell.lead .kpi-figure { display: inline-block; font-size: clamp(20px, 2.2vw, 26px); font-weight: 800; color: #273990; text-decoration: underline 3px #F8A808; text-underline-offset: 5px; padding-bottom: 2px; }
 
         /* Credit Usage Bar */
         .usage-bar-track { height: 7px; border-radius: 999px; background: #e2e8f0; overflow: hidden; margin-top: 7px; }
@@ -161,13 +161,13 @@
         table { width: 100%; border-collapse: collapse; }
         th {
             text-align: left; padding: 9px 11px; color: var(--muted, #64748b); font-weight: 600;
-            font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em;
+            font-size:12px; text-transform: uppercase; letter-spacing: 0.04em;
             border-bottom: 1px solid var(--edge, #e2e8f0); background: var(--frame, #f8fafc);
         }
         td { padding: 10px 11px; border-bottom: 1px solid var(--edge, #f1f5f9); color: var(--ink, #0f172a); font-size: 13px; }
         tr:last-child td { border-bottom: none; }
         th.numeric, td.numeric { text-align: right; font-variant-numeric: tabular-nums; }
-        .status { display: inline-block; padding: 2px 8px; border-radius: 4px; font-size: 11px; font-weight: 600; }
+        .status { display: inline-block; padding: 2px 8px; border-radius: 4px; font-size:12px; font-weight: 600; }
         .status.completed { background: #e3f1df; color: #108043; border: 1px solid #b7e3cd; }
         .status.pending { background: #fef3d6; color: #916a00; border: 1px solid #f9e295; }
 
@@ -279,7 +279,7 @@
     <div class="main-content">
         <header class="okw-page-header">
             <div class="okw-page-header-text">
-                <div style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.08em;color:var(--muted,#64748b);margin-bottom:3px;display:flex;align-items:center;gap:6px;">
+                <div style="font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:0.08em;color:var(--muted,#64748b);margin-bottom:3px;display:flex;align-items:center;gap:6px;">
                     <span style="width:6px;height:6px;border-radius:50%;background:#F8A808;display:inline-block;"></span>
                     Home &middot; Executive Overview
                 </div>
@@ -440,7 +440,7 @@
             <div class="panel-card">
                 <div class="panel-head" style="flex-wrap:wrap;gap:8px;">
                     <h3>Branch Performance Rankings</h3>
-                    <span id="branchTopPerformerBadge" class="okw-badge okw-badge-info" style="font-size:11.5px;display:none;"></span>
+                    <span id="branchTopPerformerBadge" class="okw-badge okw-badge-info" style="font-size:12px;display:none;"></span>
                 </div>
                 <div style="height:200px;position:relative;margin-bottom:14px;">
                     <canvas id="branchMatrixChart"></canvas>
@@ -467,7 +467,7 @@
             <div class="panel-card">
                 <div class="panel-head">
                     <h3>High-Value Sales (This Month)</h3>
-                    <a href="/reports?tab=detailed&report=transactions" class="super-btn" style="height:28px;font-size:11.5px;">All Sales</a>
+                    <a href="/reports?tab=detailed&report=transactions" class="super-btn" style="height:28px;font-size:12px;">All Sales</a>
                 </div>
                 <div class="tbl-wrap">
                     <table data-print-title="High-Value Sales">
@@ -493,7 +493,7 @@
             <div class="panel-card">
                 <div class="panel-head">
                     <h3>Top Selling Products</h3>
-                    <a href="/reports?tab=detailed&report=trending" class="super-btn" style="height:28px;font-size:11.5px;">Trending</a>
+                    <a href="/reports?tab=detailed&report=trending" class="super-btn" style="height:28px;font-size:12px;">Trending</a>
                 </div>
                 <div class="tbl-wrap">
                     <table data-print-title="Top Selling Products">
@@ -514,7 +514,7 @@
             <div class="panel-card">
                 <div class="panel-head">
                     <h3>Slow Moving Products</h3>
-                    <a href="/reports?tab=detailed&report=slow_movers" class="super-btn" style="height:28px;font-size:11.5px;">Slow Movers</a>
+                    <a href="/reports?tab=detailed&report=slow_movers" class="super-btn" style="height:28px;font-size:12px;">Slow Movers</a>
                 </div>
                 <div class="tbl-wrap">
                     <table data-print-title="Slow Moving Products">
@@ -538,7 +538,7 @@
             <div class="panel-card">
                 <div class="panel-head">
                     <h3>Recent Retail Transactions</h3>
-                    <a href="/reports?tab=detailed&report=transactions" class="super-btn super-btn-primary" style="height:28px;font-size:11.5px;">View All</a>
+                    <a href="/reports?tab=detailed&report=transactions" class="super-btn super-btn-primary" style="height:28px;font-size:12px;">View All</a>
                 </div>
                 <div class="tbl-wrap">
                     <table class="recent-txn-table" data-print-title="Recent Retail Transactions">
@@ -562,7 +562,7 @@
             <div class="panel-card">
                 <div class="panel-head">
                     <h3>Recent Company Invoices &amp; Activity</h3>
-                    <a href="/company-portal?tab=transactions" class="super-btn" style="height:28px;font-size:11.5px;">Company Ledger</a>
+                    <a href="/company-portal?tab=transactions" class="super-btn" style="height:28px;font-size:12px;">Company Ledger</a>
                 </div>
                 <div class="tbl-wrap">
                     <table data-print-title="Recent Company Activity">
@@ -587,7 +587,7 @@
         <div class="panel-card" style="margin-bottom:24px;">
             <div class="panel-head">
                 <h3>Sales by Cashier &amp; Staff Performance</h3>
-                <a href="/reports?tab=detailed&report=teller" class="super-btn" style="height:28px;font-size:11.5px;">Sales Rep Report</a>
+                <a href="/reports?tab=detailed&report=teller" class="super-btn" style="height:28px;font-size:12px;">Sales Rep Report</a>
             </div>
             <div class="tbl-wrap">
                 <table class="cashier-table" data-print-title="Sales by Cashier">
@@ -942,7 +942,7 @@
                 const rankBg = idx === 0 ? '#F9A51A' : (idx === 1 ? '#94A3B8' : (idx === 2 ? '#B4531A' : '#E2E8F0'));
                 const rankFg = idx <= 2 ? '#fff' : '#334155';
                 return `<tr>
-                    <td><span style="display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:999px;background:${rankBg};color:${rankFg};font-weight:700;font-size:11.5px;">#${idx + 1}</span></td>
+                    <td><span style="display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:999px;background:${rankBg};color:${rankFg};font-weight:700;font-size:12px;">#${idx + 1}</span></td>
                     <td><strong>${esc(b.branch || b.name || 'Main')}</strong></td>
                     <td class="numeric"><strong>${fmtC(rev)}</strong></td>
                     <td class="numeric">${txns.toLocaleString()}</td>
