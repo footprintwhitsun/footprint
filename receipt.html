@@ -62,6 +62,18 @@
             letter-spacing: 0.3px;
         }
 
+        .doc-type {
+            margin: 4px auto 0;
+            padding: 2px 14px;
+            display: inline-block;
+            font-size: 15px;
+            font-weight: 800;
+            letter-spacing: 2px;
+            color: #0f172a;
+            border: 2px solid #0f172a;
+            border-radius: 4px;
+        }
+
         .store-info {
             font-size: 11.5px;
             font-weight: 600;
@@ -430,6 +442,7 @@
             <div class="store-name" id="rStoreName">OKWESIWA CO LTD</div>
             <div class="store-info" id="rCompanyAddress" style="display:none;"></div>
             <div class="store-info" id="rPhone" style="display:none;"></div>
+            <div id="rDocType" class="doc-type" style="display:none;"></div>
         </div>
 
 
@@ -612,6 +625,16 @@
                 const rawCashier = String(data.cashier_name || 'Staff').replace(/\s*\(@[^)]*\)\s*/g, '').trim();
                 const cashierName = rawCashier.split(/\s+/)[0] || 'Staff';
                 document.getElementById('rCashier').textContent = cashierName;
+
+                if (data.is_invoice && data.type !== 'RETURN') {
+                    document.title = 'OKWESIWA CO LTD | Invoice';
+                    const lbl = document.querySelector('.txn-details .detail-label');
+                    if (lbl) lbl.textContent = 'Invoice #:';
+                    const bl = document.querySelector('.barcode-label');
+                    if (bl) bl.textContent = 'Invoice No.';
+                    const hdr = document.getElementById('rDocType');
+                    if (hdr) { hdr.style.display = 'block'; hdr.textContent = 'INVOICE'; }
+                }
 
                 if (data.type === 'RETURN') {
                     const headerTitle = document.querySelector('.store-name');

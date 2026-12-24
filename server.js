@@ -7908,6 +7908,7 @@ app.get('/transactions/receipt/:receiptNumber', authenticateToken, async (req, r
                     si.payment_method,
                     COALESCE(u.name, 'Admin') as cashier_name,
                     'SALE' as type,
+                    TRUE as is_invoice,
                     (SELECT COALESCE(json_agg(json_build_object(
                         'name', product_name,
                         'qty', quantity,
@@ -8018,8 +8019,19 @@ app.get('/transactions/receipt/:receiptNumber', authenticateToken, async (req, r
             });
         }
 
+        // A document is an invoice when it came from Add Sale / import / the company portal, or when money is still owed on it.
+        let saleSource = '';
+        try {
+            const di = typeof txn.delivery_info === 'string' ? JSON.parse(txn.delivery_info || '{}') : (txn.delivery_info || {});
+            saleSource = String((di && di.sale_source) || '').toLowerCase();
+        } catch (_) { /* ignore malformed delivery_info */ }
+        const isInvoice = txn.is_invoice === true
+            || ['add_sale', 'import'].includes(saleSource)
+            || (!txn.is_return && Number(txn.balance_due || 0) > 0.009);
+
         const finalTransaction = {
             ...txn,
+            is_invoice: isInvoice,
             items: enrichedItems,
             subtotal: subtotal,
             tax: totalTax,
