@@ -688,11 +688,6 @@
         const pageSub = getActivePageSubtitle();
         const displayName = (user && (user.name || user.username)) || 'Staff';
         const initials = String(displayName).split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join('') || 'OK';
-        // First name and a time-of-day greeting beside the avatar
-        const firstName = String(displayName).trim().split(/\s+/)[0] || 'there';
-        const hourNow = new Date().getHours();
-        const greeting = hourNow < 12 ? 'Good morning' : (hourNow < 17 ? 'Good afternoon' : 'Good evening');
-        const escHtml = (v) => String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
         const hasSidebar = !!document.querySelector('.sidebar');
         const topbar = document.createElement('header');
@@ -734,7 +729,6 @@
                 </div>
                 <button type="button" class="okw-icon-btn" id="okw-theme-toggle"></button>
                 <div class="okw-user-wrap">
-                    <label for="okw-topbar-user" class="okw-topbar-greet" title="${escHtml(displayName)}">${greeting}, <strong>${escHtml(firstName)}</strong></label>
                     <button type="button" class="okw-topbar-avatar" id="okw-topbar-user" title="${String(displayName).replace(/"/g, '&quot;')}" aria-label="Account menu" aria-haspopup="true" aria-expanded="false">${initials}</button>
                     <div id="okw-user-dropdown" class="okw-user-dropdown" role="menu"></div>
                 </div>
@@ -1170,7 +1164,6 @@
         if (localStorage.getItem('okwesiwa_sidebar_collapsed_v2') === '1') {
             setSidebarCollapsed(true);
         }
-        initMainContentSidebarAutoClose();
 
         const user = getCurrentUser();
         const role = (user && user.role ? user.role : 'cashier').toLowerCase().replace(/[\s-]+/g, '_');

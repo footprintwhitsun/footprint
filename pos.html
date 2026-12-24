@@ -5295,7 +5295,7 @@
         const logoutBtn = document.getElementById('posSidebarLogoutBtn');
         if (!sidebar || !toggleBtn) return;
 
-        const posSidebarKey = 'okwesiwa_sidebar_collapsed';
+        const posSidebarKey = 'okwesiwa_sidebar_collapsed_v2';
         const isMobile = () => window.matchMedia('(max-width: 1024px)').matches;
 
         function setDesktopCollapsed(collapsed) {
@@ -5312,8 +5312,7 @@
 
         window.syncPosSidebarDefault = function () {
             const saved = localStorage.getItem(posSidebarKey);
-            // Match other pages: default collapsed on POS unless user explicitly expanded it
-            const collapsed = saved === '0' ? false : true;
+            const collapsed = saved === '1';
             sidebar.classList.toggle('collapsed', collapsed);
             toggleBtn.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
         };
@@ -5328,19 +5327,7 @@
             }
         });
 
-        // Auto-collapse when interacting with the POS till workspace (same as layout.js)
-        const handleEnterTill = (e) => {
-            const target = e.target;
-            if (!target || typeof target.closest !== 'function') return;
-            if (!target.closest('.pos-layout')) return;
-            if (isMobile()) {
-                if (sidebar.classList.contains('mobile-open')) setMobileOpen(false);
-            } else if (!sidebar.classList.contains('collapsed')) {
-                setDesktopCollapsed(true);
-            }
-        };
-        document.addEventListener('pointerdown', handleEnterTill, true);
-        document.addEventListener('focusin', handleEnterTill, true);
+        // Sidebar stays open unless the user toggles it (or taps backdrop / presses Escape on mobile).
 
         if (backdrop) {
             backdrop.addEventListener('click', () => setMobileOpen(false));
