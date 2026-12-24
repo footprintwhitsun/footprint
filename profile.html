@@ -60,7 +60,7 @@
             left: 0;
             right: 0;
             height: 3px;
-            background: linear-gradient(90deg, #273990 0%, #273990 72%, #F9A51A 72%, #F9A51A 100%);
+            background: linear-gradient(90deg, var(--brand, #273990) 0%, var(--brand, #273990) 72%, var(--brick, #F9A51A) 72%, var(--brick, #F9A51A) 100%);
         }
 
         .pf-id-left {
@@ -74,7 +74,7 @@
             width: 68px;
             height: 68px;
             border-radius: 16px;
-            background: linear-gradient(145deg, #273990, #16235e);
+            background: linear-gradient(145deg, var(--brand, #273990), var(--brand-hover, #16235e));
             color: #ffffff;
             display: flex;
             align-items: center;
@@ -129,7 +129,7 @@
 
         .pf-pill-role {
             background: rgba(39, 57, 144, 0.1);
-            color: #273990;
+            color: var(--brand, #273990);
             border: 1px solid rgba(39, 57, 144, 0.22);
             text-transform: uppercase;
             letter-spacing: 0.04em;
@@ -257,7 +257,7 @@
             height: 34px;
             border-radius: 9px;
             background: rgba(39, 57, 144, 0.09);
-            color: #273990;
+            color: var(--brand, #273990);
             display: inline-flex;
             align-items: center;
             justify-content: center;
@@ -322,7 +322,7 @@
         .pf-info-k i {
             width: 15px;
             text-align: center;
-            color: #273990;
+            color: var(--brand, #273990);
         }
 
         [data-theme="dark"] .pf-info-k i {
@@ -399,8 +399,8 @@
         }
 
         .pf-theme-btn.active {
-            background: #273990;
-            border-color: #273990;
+            background: var(--brand, #273990);
+            border-color: var(--brand, #273990);
             color: #ffffff;
         }
 
@@ -437,7 +437,7 @@
         }
 
         .pf-input-wrap input:focus {
-            border-color: #273990;
+            border-color: var(--brand, #273990);
             box-shadow: 0 0 0 3px rgba(39, 57, 144, 0.12);
         }
 
@@ -519,7 +519,7 @@
             height: 42px;
             border: 0;
             border-radius: 8px;
-            background: #273990;
+            background: var(--brand, #273990);
             color: #ffffff;
             font-size: 14px;
             font-weight: 600;

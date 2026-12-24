@@ -903,9 +903,9 @@ body.sidebar-collapsed .okw-topbar {
     width: 30px;
     height: 30px;
     border-radius: 50%;
-    background: #273990;
+    background: var(--brand, #273990);
     color: #ffffff !important;
-    border: 1.5px solid #F9A51A;
+    border: 1.5px solid var(--brick, #F9A51A);
     font-size: 11px;
     font-weight: 700;
     display: inline-flex;
@@ -1388,7 +1388,7 @@ header.header {
 .goal-tracker-card,
 .target-card,
 [class*="goal-"][class*="card"] {
-    background: #273990 !important;
+    background: var(--brand, #273990) !important;
     box-shadow: none !important;
 }
 
@@ -1777,9 +1777,9 @@ body.sidebar-collapsed:has(.sidebar) footer:not(.okw-sub-footer):not(.pos-live-f
 footer.pos-live-footer,
 footer.okw-sub-footer,
 .ticker-wrap.okw-sub-footer {
-    background: #273990 !important;
+    background: var(--brand, #273990) !important;
     color: #ffffff !important;
-    border-top: 2px solid #F9A51A !important;
+    border-top: 2px solid var(--brick, #F9A51A) !important;
     margin-left: 0 !important;
     margin-right: 0 !important;
     width: 100% !important;
