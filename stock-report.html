@@ -306,6 +306,23 @@
                 totMfg += Number(r.manufacturing_stock || 0);
             });
 
+            // Per-unit totals so mixed units (Pc(s), BX, LT ...) are never added together blindly
+            const unitTotals = (key) => {
+                const m = new Map();
+                filteredRows.forEach((r) => {
+                    const v = Number(r[key] || 0);
+                    if (!v) return;
+                    const u = String(r.unit || 'Pc(s)').trim() || 'Pc(s)';
+                    m.set(u, (m.get(u) || 0) + v);
+                });
+                return [...m.entries()].sort((x, y) => y[1] - x[1]);
+            };
+            const unitCell = (key, total) => {
+                const list = unitTotals(key);
+                if (!list.length) return esc(fmtQty(total));
+                return list.map(([u, q]) => `<div style="white-space:nowrap;">${esc(qtyFmt(q, u))}</div>`).join('');
+            };
+
             const effSize = srPageSize === 'all' ? filteredRows.length : Number(srPageSize || 25);
             const totalPages = Math.max(1, Math.ceil(filteredRows.length / effSize));
             if (srPage > totalPages) srPage = totalPages;
@@ -368,14 +385,14 @@
             tfoot.innerHTML = `
                 <tr>
                     <td colspan="7" style="text-align:right;">Total:</td>
-                    <td class="num">${fmtQty(totStock)}</td>
+                    <td class="num">${unitCell('current_stock', totStock)}</td>
                     <td class="num">${esc(money(totPurchase))}</td>
                     <td class="num">${esc(money(totSale))}</td>
                     <td class="num">${esc(money(totProfit))}</td>
-                    <td class="num">${fmtQty(totSold)}</td>
-                    <td class="num">${fmtQty(totTrf)}</td>
-                    <td class="num">${fmtQty(totAdj)}</td>
-                    <td class="num">${fmtQty(totMfg)}</td>
+                    <td class="num">${unitCell('total_unit_sold', totSold)}</td>
+                    <td class="num">${unitCell('total_unit_transferred', totTrf)}</td>
+                    <td class="num">${unitCell('total_unit_adjusted', totAdj)}</td>
+                    <td class="num">${unitCell('manufacturing_stock', totMfg)}</td>
                 </tr>`;
 
             const margin = totSale > 0 ? ((totProfit / totSale) * 100).toFixed(2) : '0.00';
