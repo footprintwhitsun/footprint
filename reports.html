@@ -2001,6 +2001,16 @@
                             ["Sale Due", saleDue]
                         ];
 
+                        const psUnits = d.purchaseSaleUnits || { purchased: [], sold: [] };
+                        const unitLines = (list) => (list && list.length)
+                            ? list.map(x => `<div style="white-space:nowrap;">${esc(Number(x.qty).toLocaleString())} <span style="font-weight:600;opacity:.7;">${esc(x.unit)}</span></div>`).join("")
+                            : `<div style="opacity:.6;font-weight:600;">None</div>`;
+                        const unitTile = (lbl, list) => `
+                            <div style="padding:12px 14px;background:var(--color-bg-subtle,#f8fafc);border:1px solid var(--color-border,#e2e8f0);border-radius:10px;">
+                                <div style="font-size:12px;color:var(--color-text-muted,#64748b);margin-bottom:4px;">${esc(lbl)}</div>
+                                <div style="font-size:17px;font-weight:800;font-variant-numeric:tabular-nums;">${unitLines(list)}</div>
+                            </div>`;
+
                         host.innerHTML = `
                             <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
                                 <div style="font-size:13px;color:var(--color-text-muted,#64748b);">
@@ -2016,6 +2026,13 @@
                                 <div class="okw-card" style="padding:18px;">
                                     <h3 style="margin:0 0 10px;font-size:14px;font-weight:800;text-transform:uppercase;letter-spacing:0.04em;color:#15803d;border-bottom:2px solid #bbf7d0;padding-bottom:8px;">Sales</h3>
                                     ${renderPairs(salePairs)}
+                                </div>
+                            </div>
+                            <div class="okw-card" style="padding:18px;margin-bottom:18px;">
+                                <h3 style="margin:0 0 12px;font-size:14px;font-weight:800;text-transform:uppercase;letter-spacing:0.04em;">Quantity by unit</h3>
+                                <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px;">
+                                    ${unitTile("Total quantity purchased", psUnits.purchased)}
+                                    ${unitTile("Total quantity sold", psUnits.sold)}
                                 </div>
                             </div>
                             <div class="okw-card" style="padding:20px;border-left:4px solid #1F3A60;">

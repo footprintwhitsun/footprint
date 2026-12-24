@@ -596,6 +596,18 @@ router.get('/api/reports/all', authenticateToken, async (req, res) => {
             invoices: dsAllInvoices.size
         };
 
+        // Quantity totals per selling unit (Pc(s), BX, LT ...) for the Purchase & Sale KPI tiles
+        const unitTotalsOf = (map) => {
+            const byUnit = new Map();
+            for (const [k, v] of map.entries()) {
+                const p = prodMap.get(k);
+                const u = (p && p.selling_unit) || 'Pc(s)';
+                byUnit.set(u, (byUnit.get(u) || 0) + Number(v.qty || 0));
+            }
+            return [...byUnit.entries()].filter(([, q]) => q).sort((a, b) => b[1] - a[1]).map(([unit, qty]) => ({ unit, qty: Number(qty.toFixed(2)) }));
+        };
+        const purchaseSaleUnits = { purchased: unitTotalsOf(purchMap), sold: unitTotalsOf(itemPerfMap) };
+
         const purchaseSaleProduct = products.map(p => {
             const pInfo = purchMap.get(p.barcode) || { qty: 0, val: 0 };
             const sInfo = itemPerfMap.get(p.barcode) || { qty: 0, revenue: 0, cost: 0 };
@@ -727,6 +739,7 @@ router.get('/api/reports/all', authenticateToken, async (req, res) => {
             stockVariance: enrichedAdjustments,
             zReport: dailyCloses,
             purchaseSaleSummary,
+            purchaseSaleUnits,
             supplierCustomerReport,
             customerGroupsReport,
             stockReport,
