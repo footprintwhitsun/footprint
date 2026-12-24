@@ -217,13 +217,31 @@
         }
     }
 
+    const COLOR_SCHEMES = [
+        { id: 'navy',    name: 'Royal Navy',       primary: '#273990', accent: '#F9A51A' },
+        { id: 'emerald', name: 'Emerald Forest',   primary: '#047857', accent: '#D97706' },
+        { id: 'slate',   name: 'Slate Charcoal',   primary: '#334155', accent: '#0284C7' },
+        { id: 'plum',    name: 'Royal Plum',       primary: '#6D28D9', accent: '#EC4899' },
+        { id: 'amber',   name: 'Amber Terracotta', primary: '#B45309', accent: '#0F766E' }
+    ];
+
     function themeKey() {
         const u = getCurrentUser();
         return u && u.id ? `okwesiwa_theme_${u.id}` : 'okwesiwa_theme';
     }
 
+    function colorSchemeKey() {
+        const u = getCurrentUser();
+        return u && u.id ? `okwesiwa_color_scheme_${u.id}` : 'okwesiwa_color_scheme';
+    }
+
     function getTheme() {
         return localStorage.getItem(themeKey()) || localStorage.getItem('okwesiwa_theme') || 'light';
+    }
+
+    function getColorScheme() {
+        const raw = localStorage.getItem(colorSchemeKey()) || localStorage.getItem('okwesiwa_color_scheme') || 'navy';
+        return COLOR_SCHEMES.some(s => s.id === raw) ? raw : 'navy';
     }
 
     // Hard-coded light surfaces and dark text that the shared dark tokens do not reach.
@@ -240,23 +258,99 @@
         if (link) link.disabled = t !== 'dark';
     }
 
+    function updateThemeDropdownUI(theme, scheme) {
+        const btn = document.getElementById('okw-theme-toggle');
+        const activeScheme = COLOR_SCHEMES.find(s => s.id === scheme) || COLOR_SCHEMES[0];
+        if (btn) {
+            const icon = theme === 'dark' ? ICONS.sun : ICONS.moon;
+            const modeLbl = theme === 'dark' ? 'Dark' : 'Light';
+            btn.innerHTML = `${icon}<span class="okw-theme-dot" style="background:${activeScheme.primary};"></span><span>${modeLbl}</span><span style="font-size:10px;opacity:0.7;">▾</span>`;
+            btn.title = `Theme: ${modeLbl} · ${activeScheme.name}`;
+        }
+        const dd = document.getElementById('okw-theme-dropdown');
+        if (!dd) return;
+        dd.querySelectorAll('[data-theme-mode]').forEach(el => {
+            el.classList.toggle('active', el.getAttribute('data-theme-mode') === theme);
+        });
+        dd.querySelectorAll('[data-color-scheme-opt]').forEach(el => {
+            el.classList.toggle('active', el.getAttribute('data-color-scheme-opt') === scheme);
+        });
+    }
+
     function applyTheme(theme) {
         const t = theme === 'dark' ? 'dark' : 'light';
         document.documentElement.setAttribute('data-theme', t);
         syncDarkFixes(t);
         localStorage.setItem(themeKey(), t);
         localStorage.setItem('okwesiwa_theme', t);
-        const btn = document.getElementById('okw-theme-toggle');
-        if (btn) {
-            btn.innerHTML = t === 'dark' ? `${ICONS.sun}<span>Light</span>` : `${ICONS.moon}<span>Dark</span>`;
-            btn.title = t === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode';
-        }
+        updateThemeDropdownUI(t, getColorScheme());
+    }
+
+    function applyColorScheme(scheme) {
+        const valid = COLOR_SCHEMES.some(s => s.id === scheme) ? scheme : 'navy';
+        document.documentElement.setAttribute('data-color-scheme', valid);
+        localStorage.setItem(colorSchemeKey(), valid);
+        localStorage.setItem('okwesiwa_color_scheme', valid);
+        updateThemeDropdownUI(getTheme(), valid);
     }
 
     applyTheme(getTheme());
+    applyColorScheme(getColorScheme());
 
-    function toggleTheme() {
-        applyTheme(getTheme() === 'dark' ? 'light' : 'dark');
+    function setupThemeDropdown(topbar) {
+        const btn = topbar.querySelector('#okw-theme-toggle');
+        const dd = topbar.querySelector('#okw-theme-dropdown');
+        if (!btn || !dd) return;
+
+        dd.innerHTML = `
+            <div class="okw-theme-sec-lbl">Appearance</div>
+            <div class="okw-theme-seg" role="group" aria-label="Appearance mode">
+                <button type="button" class="okw-theme-seg-btn" data-theme-mode="light">${ICONS.sun}<span>Light</span></button>
+                <button type="button" class="okw-theme-seg-btn" data-theme-mode="dark">${ICONS.moon}<span>Dark</span></button>
+            </div>
+            <div class="okw-theme-sec-lbl">Color Theme</div>
+            <div class="okw-scheme-list" role="listbox" aria-label="Color theme">
+                ${COLOR_SCHEMES.map(s => `
+                    <button type="button" class="okw-scheme-item" data-color-scheme-opt="${s.id}">
+                        <span class="okw-scheme-left">
+                            <span class="okw-scheme-swatch" style="background:linear-gradient(135deg, ${s.primary} 62%, ${s.accent} 62%);"></span>
+                            <span>${s.name}</span>
+                        </span>
+                        <span class="okw-scheme-check">✓</span>
+                    </button>
+                `).join('')}
+            </div>
+        `;
+        updateThemeDropdownUI(getTheme(), getColorScheme());
+
+        btn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            const isOpen = dd.classList.toggle('open');
+            btn.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+        });
+        dd.addEventListener('click', (e) => {
+            const modeBtn = e.target.closest('[data-theme-mode]');
+            if (modeBtn) {
+                applyTheme(modeBtn.getAttribute('data-theme-mode'));
+                return;
+            }
+            const schemeBtn = e.target.closest('[data-color-scheme-opt]');
+            if (schemeBtn) {
+                applyColorScheme(schemeBtn.getAttribute('data-color-scheme-opt'));
+            }
+        });
+        document.addEventListener('click', (e) => {
+            if (!e.target.closest('.okw-theme-wrap')) {
+                dd.classList.remove('open');
+                btn.setAttribute('aria-expanded', 'false');
+            }
+        });
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape' && dd.classList.contains('open')) {
+                dd.classList.remove('open');
+                btn.setAttribute('aria-expanded', 'false');
+            }
+        });
     }
 
     function openCommandPalette() {
@@ -723,7 +817,10 @@
                         <div id="okw-notif-body" style="overflow-y:auto;flex:1;">Loading alerts...</div>
                     </div>
                 </div>
-                <button type="button" class="okw-icon-btn" id="okw-theme-toggle"></button>
+                <div class="okw-theme-wrap">
+                    <button type="button" class="okw-icon-btn" id="okw-theme-toggle" aria-haspopup="true" aria-expanded="false"></button>
+                    <div id="okw-theme-dropdown" class="okw-theme-dropdown" role="menu"></div>
+                </div>
                 <div class="okw-user-wrap">
                     <button type="button" class="okw-topbar-avatar" id="okw-topbar-user" title="${String(displayName).replace(/"/g, '&quot;')}" aria-label="Account menu" aria-haspopup="true" aria-expanded="false">${initials}</button>
                     <div id="okw-user-dropdown" class="okw-user-dropdown" role="menu"></div>
@@ -733,10 +830,11 @@
         main.insertBefore(topbar, main.firstChild);
 
         applyTheme(getTheme());
+        applyColorScheme(getColorScheme());
         const sbToggle = topbar.querySelector('#okw-sidebar-toggle');
         if (sbToggle) sbToggle.addEventListener('click', toggleSidebar);
         topbar.querySelector('#okw-cmd-trigger').addEventListener('click', openCommandPalette);
-        topbar.querySelector('#okw-theme-toggle').addEventListener('click', toggleTheme);
+        setupThemeDropdown(topbar);
         const tpBtn = topbar.querySelector('#okw-today-profit-btn');
         if (tpBtn) tpBtn.addEventListener('click', openTodayProfitModal);
         setupQuickToolsDropdown(topbar);
