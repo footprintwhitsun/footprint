@@ -808,6 +808,10 @@
                     `;
                 }
 
+                if (new URLSearchParams(location.search).get('print') === '1') {
+                    setTimeout(() => window.print(), 400);
+                }
+
             } catch (e) {
                 console.error(e);
                 alert("Error loading receipt");
