@@ -5094,7 +5094,6 @@ document.getElementById('btnCloseSupStmt').addEventListener('click', function(){
                         : '';
 
                     OkwUI.openPrintableRecord({
-                        receipt: true,
                         title: 'Purchase Order',
                         refNumber: po.reference_no || ('PO-' + po.id),
                         date: po.purchase_date ? OkwUI.fmtDate(po.purchase_date) : new Date(po.created_at).toLocaleString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }),
@@ -5113,8 +5112,7 @@ document.getElementById('btnCloseSupStmt').addEventListener('click', function(){
                         paidAmount: paid,
                         balanceDue: balance,
                         notes: po.notes || '',
-                        extraHtml: payRowsHtml,
-                        receiptLines: (payInfo && payInfo.payments ? payInfo.payments : []).map((p) => [`${p.created_at ? OkwUI.fmtDate(p.created_at) : ''} ${p.payment_method || ''}`.trim(), (typeof formatCurrency === 'function' ? formatCurrency(p.amount) : String(p.amount))])
+                        extraHtml: payRowsHtml
                     });
                     if (opts.print) {
                         const pb = document.getElementById('okw-pr-print');
