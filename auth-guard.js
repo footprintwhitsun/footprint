@@ -1,3 +1,21 @@
+/* Keep the user's chosen look when the app clears storage on logout / session expiry */
+(function () {
+    try {
+        if (Storage.prototype.__okwKeepTheme) return;
+        var origClear = Storage.prototype.clear;
+        Storage.prototype.clear = function () {
+            if (this !== window.localStorage) return origClear.call(this);
+            var keep = {};
+            for (var i = 0; i < this.length; i++) {
+                var k = this.key(i);
+                if (k && (k.indexOf('okwesiwa_theme') === 0 || k.indexOf('okwesiwa_color_scheme') === 0)) keep[k] = this.getItem(k);
+            }
+            origClear.call(this);
+            Object.keys(keep).forEach(function (k) { try { this.setItem(k, keep[k]); } catch (e) {} }, this);
+        };
+        Storage.prototype.__okwKeepTheme = true;
+    } catch (e) {}
+})();
 /**
  * OKWESIWA CO LTD - Enterprise Role-Based Access Control (RBAC) Auth Guard
  * Enforces strict client-side route protection before DOM rendering.
