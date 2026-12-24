@@ -234,8 +234,8 @@
     <div class="main-content">
         <header class="okw-page-header">
             <div class="okw-page-header-text">
-                <h1 class="okw-page-title">Home</h1>
-                <p class="okw-page-subtitle"><span id="dashGreeting" style="font-weight:600;color:var(--ink,#0f172a);"></span>Live overview of sales, inventory, cash flow, and branch performance.</p>
+                <h1 class="okw-page-title" id="dashGreeting">Home</h1>
+                <p class="okw-page-subtitle">Live overview of sales, inventory, cash flow, and branch performance.</p>
             </div>
             <div class="okw-page-header-actions super-controls">
                 <select id="superBranchSelect" class="super-select" aria-label="Filter by Branch" data-onchange="loadSuperDashboard()">
@@ -603,7 +603,7 @@
             const first = String(u.name || u.username || 'User').trim().split(/\s+/)[0] || 'User';
             const h = new Date().getHours();
             const g = h < 12 ? 'Good morning' : (h < 17 ? 'Good afternoon' : 'Good evening');
-            el.textContent = `${g}, ${first} · `;
+            el.textContent = `${g}, ${first}`;
         }
 
         async function checkAuth() {

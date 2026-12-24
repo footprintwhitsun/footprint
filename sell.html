@@ -101,6 +101,7 @@
     const valid = ['all', 'add', 'list_pos', 'add_draft', 'drafts', 'add_quotation', 'quotations', 'returns', 'shipments', 'discounts', 'import'];
     let activeView = valid.includes(urlTab) ? urlTab : 'all';
     let dateRange = { from: new Date().toISOString().slice(0, 8) + '01', to: new Date().toISOString().slice(0, 10) };
+    let paymentStatusFilter = 'all';
 
     const filterHost = document.getElementById('sell-filter-host');
     const kpiHost = document.getElementById('sell-kpis');
@@ -129,9 +130,27 @@
             <div class="okw-filter-field">
                 <label>Date Range</label>
                 <div id="sell-date-picker"></div>
+            </div>
+            <div class="okw-filter-field">
+                <label for="sell-payment-status">Payment Status</label>
+                <select id="sell-payment-status" class="okw-select" style="width:100%;height:36px;">
+                    <option value="all">All</option>
+                    <option value="paid">Paid</option>
+                    <option value="due">Due</option>
+                    <option value="partial">Partial</option>
+                    <option value="overdue">Overdue</option>
+                </select>
             </div>`
     });
     const dateHost = filterHost;
+
+    const payStatusSel = document.getElementById('sell-payment-status');
+    if (payStatusSel) {
+        payStatusSel.addEventListener('change', () => {
+            paymentStatusFilter = payStatusSel.value || 'all';
+            if (['all', 'list_pos', 'returns'].includes(activeView)) render();
+        });
+    }
 
     OkwUI.dateRangePicker('#sell-date-picker', (r) => {
         dateRange = r;
@@ -241,7 +260,7 @@
         document.getElementById('sell-panel').innerHTML = OkwUI.pageSkeleton({ kpis: 4, rows: 6 });
         const res = await fetch('/api/transactions', { headers, credentials: 'include' });
         const list = await res.json().catch(() => []);
-        const rows = (Array.isArray(list) ? list : []).filter(t => inDateRange(t.created_at) && filterFn(t)).map(t => {
+        const rawRows = (Array.isArray(list) ? list : []).filter(t => inDateRange(t.created_at) && filterFn(t)).map(t => {
             const items = Array.isArray(t.items) ? t.items : (typeof t.items === 'string' ? (() => { try { return JSON.parse(t.items || '[]'); } catch (_) { return []; } })() : []);
             const dInfo = (t.delivery_info && typeof t.delivery_info === 'object') ? t.delivery_info : (typeof t.delivery_info === 'string' ? (() => { try { return JSON.parse(t.delivery_info || '{}'); } catch (_) { return {}; } })() : {});
             const total = Number(t.total_amount || 0);
@@ -251,7 +270,12 @@
             const paid = (rawPaid <= 0 && isCompletedPaid && total > 0) ? total : rawPaid;
             const sellDue = isCompletedPaid ? 0 : Math.max(0, t.balance_due != null ? rawDue : Math.max(0, total - paid));
             const returnDue = t.is_return ? Math.abs(total) : (t.has_returns ? Math.max(0, Number(t.original_total || total) - Number(t.current_total ?? total)) : 0);
-            const payStatus = sellDue <= 0.005 ? 'Paid' : (paid > 0 ? 'Partial' : 'Due');
+            const isOverdue = sellDue > 0.005 && (
+                String(t.payment_status || '').toLowerCase() === 'overdue'
+                || String(t.status || '').toLowerCase() === 'overdue'
+                || (t.due_date && new Date(t.due_date) < new Date())
+            );
+            const payStatus = sellDue <= 0.005 ? 'Paid' : (isOverdue ? 'Overdue' : (paid > 0 ? 'Partial' : 'Due'));
             const totalItemsQty = items.reduce((s, it) => s + Number(it.qty || it.quantity || 1), 0);
             return {
                 id: t.id,
@@ -276,6 +300,9 @@
                 shipping_details: [dInfo.shipping_details, dInfo.shipping_address, dInfo.delivered_to].filter(Boolean).join(' · ') || '—'
             };
         });
+        const rows = paymentStatusFilter === 'all'
+            ? rawRows
+            : rawRows.filter(r => String(r.payment_status || '').toLowerCase() === paymentStatusFilter);
         if (kpiHost) {
             const totalAmt = rows.reduce((s, r) => s + r.total, 0);
             const paidAmt = rows.reduce((s, r) => s + r.paid, 0);
