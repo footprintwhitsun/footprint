@@ -478,6 +478,10 @@
 
         <div class="totals-section">
             <div class="total-row">
+                <span>Total Qty</span>
+                <span id="rTotalQty">0</span>
+            </div>
+            <div class="total-row">
                 <span>Subtotal</span>
                 <span id="rSubtotal">0.00</span>
             </div>
@@ -724,6 +728,8 @@
 
                 const taxAmount = calculatedTotal - calculatedSubtotal;
 
+                const totalQtyAll = items.reduce((sum, it) => sum + (Number(it.qty ?? it.quantity ?? 0) || 0), 0);
+                document.getElementById('rTotalQty').textContent = String(Number(totalQtyAll.toFixed(3)));
                 document.getElementById('rSubtotal').textContent = formatCurrency(calculatedSubtotal);
                 document.getElementById('rTotal').textContent = formatCurrency(calculatedTotal);
                 document.getElementById('rMethod').textContent = (data.payment_method || 'Cash').toUpperCase();
