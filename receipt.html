@@ -295,6 +295,7 @@
                 <img src="/okwesiwa-logo.svg" alt="Store Logo">
             </div>
             <div class="store-name" id="rStoreName">OKWESIWA CO LTD</div>
+            <div class="store-info" id="rCompanyAddress" style="display:none;"></div>
             <div class="store-info" id="rAddress" style="display:none;"></div>
             <div class="store-info" id="rPhone" style="display:none;"></div>
         </div>
@@ -423,6 +424,10 @@
                     if (cachedSettings.store_name && document.getElementById('rStoreName')) {
                         document.getElementById('rStoreName').textContent = cachedSettings.store_name.toUpperCase();
                     }
+                    if (cachedSettings.address && document.getElementById('rCompanyAddress')) {
+                        document.getElementById('rCompanyAddress').textContent = String(cachedSettings.address).trim().toUpperCase();
+                        document.getElementById('rCompanyAddress').style.display = 'block';
+                    }
                     const cachedPhones = formatSupportPhones(cachedSettings.phone);
                     if (cachedPhones && document.getElementById('rPhone')) {
                         document.getElementById('rPhone').textContent = `Tel: ${cachedPhones}`;
@@ -439,6 +444,10 @@
                     const settings = await settingsRes.json();
                     if(settings.store_name && document.getElementById('rStoreName')) {
                         document.getElementById('rStoreName').textContent = settings.store_name.toUpperCase();
+                    }
+                    if(settings.address && document.getElementById('rCompanyAddress')) {
+                        document.getElementById('rCompanyAddress').textContent = String(settings.address).trim().toUpperCase();
+                        document.getElementById('rCompanyAddress').style.display = 'block';
                     }
                     const formattedPhones = formatSupportPhones(settings.phone);
                     if(formattedPhones && document.getElementById('rPhone')) {
