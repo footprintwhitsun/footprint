@@ -401,6 +401,10 @@ router.post('/api/pos/approve-pin', authenticateToken, async (req, res) => {
                     reset_at = CASE WHEN pos_pin_attempts.reset_at <= NOW() THEN NOW() + INTERVAL '15 minutes' ELSE pos_pin_attempts.reset_at END`,
                 [key]
             );
+            await logActivity(req, 'MANAGER_PIN_FAILED', {
+                reason: String(reason || '').trim(),
+                discount_amount: discount_amount !== null && discount_amount !== undefined ? Number(discount_amount) : null
+            });
             return res.status(403).json({ success: false, message: 'Invalid manager PIN' });
         }
 

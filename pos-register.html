@@ -258,7 +258,9 @@
                         <select id="rowsPerPage" class="um-select" style="height:30px;" data-onchange="changeRowsPerPage()">
                             <option value="10">10</option>
                             <option value="25">25</option>
+                            <option value="50">50</option>
                             <option value="100">100</option>
+                            <option value="all">All</option>
                         </select>
                         <span id="pageInfo">Page 1 of 1</span>
                         <button type="button" class="um-pg-btn" id="btnPrev" data-onclick="changePage(-1)" disabled aria-label="Previous page"><i class="fas fa-chevron-left"></i></button>
@@ -679,7 +681,8 @@
         }
 
         function changeRowsPerPage() {
-            rowsPerPage = parseInt(document.getElementById('rowsPerPage').value, 10) || 10;
+            const v = document.getElementById('rowsPerPage').value;
+            rowsPerPage = v === 'all' ? 100000 : (parseInt(v, 10) || 10);
             currentPage = 1;
             renderUsersTable();
         }

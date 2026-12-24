@@ -675,7 +675,12 @@
                 const res = await fetch('/api/verify-auth-code', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
-                    body: JSON.stringify({ code })
+                    body: JSON.stringify({
+                        code,
+                        customer_id: currentCustomer?.id || null,
+                        customer_name: currentCustomer?.name || null,
+                        context: 'credit_limit_override'
+                    })
                 });
                 
                 if (res.ok) {
@@ -792,7 +797,12 @@
                 const res = await fetch('/api/verify-auth-code', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${authToken}` },
-                    body: JSON.stringify({ code: tokenInput })
+                    body: JSON.stringify({
+                        code: tokenInput,
+                        customer_id: currentCustomer?.id || null,
+                        customer_name: currentCustomer?.name || null,
+                        context: 'credit_payment'
+                    })
                 });
 
                 if (res.ok) {

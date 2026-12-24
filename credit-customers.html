@@ -282,7 +282,9 @@
                 <select id="rowsPerPage" data-onchange="changeRowsPerPage()" style="padding: 5px 10px; border: 1px solid #ddd; border-radius: 6px; outline: none;">
                     <option value="10">10</option>
                     <option value="25">25</option>
+                    <option value="50">50</option>
                     <option value="100">100</option>
+                    <option value="all">All</option>
                 </select>
                 <span id="pageInfo" style="font-size: 13px; color: #666;">Page 1 of 1</span>
                 <button data-onclick="changePage(-1)" id="btnPrev" disabled style="padding: 5px 10px; border: 1px solid #ddd; background: white; border-radius: 4px; cursor: pointer;"><i class="fas fa-chevron-left"></i></button>
@@ -627,7 +629,8 @@
         }
 
         function changeRowsPerPage() {
-            rowsPerPage = parseInt(document.getElementById('rowsPerPage').value);
+            const v = document.getElementById('rowsPerPage').value;
+            rowsPerPage = v === 'all' ? 100000 : (parseInt(v, 10) || 10);
             currentPage = 1;
             renderTable();
         }

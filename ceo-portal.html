@@ -2219,7 +2219,9 @@
                         style="padding: 5px 10px;">
                         <option value="10">10</option>
                         <option value="25">25</option>
+                        <option value="50">50</option>
                         <option value="100">100</option>
+                        <option value="all">All</option>
                     </select>
                     <span id="posPageInfo" style="font-size: 13px; color: #666;">Page 1 of 1</span>
                     <button class="btn-control btn-white" data-onclick="changeOpsPage('pos', -1)" id="btnPOsPrev" disabled=""
@@ -2355,7 +2357,9 @@
                         style="padding: 5px 10px;">
                         <option value="10">10</option>
                         <option value="25">25</option>
+                        <option value="50">50</option>
                         <option value="100">100</option>
+                        <option value="all">All</option>
                     </select>
                     <span id="usersPageInfo" style="font-size: 13px; color: #666;">Page 1 of 1</span>
                     <button class="btn-control btn-white" data-onclick="changeUsersPage(-1)" id="btnUsersPrev" disabled=""
@@ -2491,7 +2495,9 @@
                         style="padding: 5px 10px;">
                         <option value="10">10</option>
                         <option value="25">25</option>
+                        <option value="50">50</option>
                         <option value="100">100</option>
+                        <option value="all">All</option>
                     </select>
                     <span id="auditPageInfo" style="font-size: 13px; color: #666;">Page 1 of 1</span>
                     <button class="btn-control btn-white" data-onclick="changeAuditPage(-1)" id="btnAuditPrev" disabled=""
@@ -3911,7 +3917,8 @@
         }
 
         function changeUsersRowsPerPage() {
-            usersRowsPerPage = parseInt(document.getElementById('usersRowsPerPage').value);
+            const v = document.getElementById('usersRowsPerPage').value;
+            usersRowsPerPage = v === 'all' ? 100000 : (parseInt(v, 10) || 10);
             usersCurrentPage = 1;
             renderUsersTable();
         }
@@ -4103,7 +4110,8 @@
         }
 
         function changeAuditRowsPerPage() {
-            auditRowsPerPage = parseInt(document.getElementById('auditRowsPerPage').value);
+            const v = document.getElementById('auditRowsPerPage').value;
+            auditRowsPerPage = v === 'all' ? 100000 : (parseInt(v, 10) || 10);
             auditCurrentPage = 1;
             renderAuditTable();
         }
@@ -4833,7 +4841,8 @@
         }
 
         function changeOpsPOsRowsPerPage() {
-            opsPOsRowsPerPage = parseInt(document.getElementById('opsPOsRowsPerPage').value);
+            const v = document.getElementById('opsPOsRowsPerPage').value;
+            opsPOsRowsPerPage = v === 'all' ? 100000 : (parseInt(v, 10) || 10);
             opsPOsPage = 1;
             renderOpsPOsTable();
         }

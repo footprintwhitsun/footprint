@@ -1855,6 +1855,7 @@ app.post('/forgot-password', authLimiter, async (req, res) => {
             'UPDATE users SET reset_token = $1, reset_token_expiry = $2 WHERE id = $3',
             [hashedToken, expiry, user.id]
         );
+        await logActivity({ user: { id: user.id, tenant_id: 1, name: user.name }, ip: req.ip, headers: req.headers, connection: req.connection }, 'PASSWORD_RESET_REQUESTED', { email: user.email });
 
         // Nodemailer setup
         const transporter = nodemailer.createTransport({
@@ -1951,6 +1952,7 @@ app.post('/login', loginLimiter, [
                     });
                 }
             }
+            await logActivity({ user: { tenant_id: 1 }, ip: req.ip, headers: req.headers, connection: req.connection }, 'LOGIN_FAILED', { identifier: String(email || '').trim(), reason: 'user_not_found' });
             return res.status(401).json({
                 success: false,
                 message: 'Invalid credentials'
@@ -1973,6 +1975,7 @@ app.post('/login', loginLimiter, [
         // Verify password with bcrypt
         const validPassword = await bcrypt.compare(password, user.password);
         if (!validPassword) {
+            await logActivity({ user: { id: user.id, tenant_id: user.tenant_id || 1, name: user.name, username: user.username, role: user.role, store_location: user.store_location }, ip: req.ip, headers: req.headers, connection: req.connection }, 'LOGIN_FAILED', { identifier: String(email || '').trim(), reason: 'invalid_password' });
             return res.status(401).json({
                 success: false,
                 message: 'Invalid credentials'
@@ -2174,6 +2177,7 @@ app.post('/api/company/login', authLimiter, [
         // Verify password with bcrypt
         const validPassword = await bcrypt.compare(password, user.password);
         if (!validPassword) {
+            await logActivity({ user: { id: user.id, tenant_id: user.tenant_id || 1, name: user.name, username: user.username, role: user.role, store_location: user.store_location }, ip: req.ip, headers: req.headers, connection: req.connection }, 'LOGIN_FAILED', { identifier: String(email || '').trim(), reason: 'invalid_password' });
             return res.status(401).json({
                 success: false,
                 message: 'Invalid credentials'
@@ -3595,6 +3599,7 @@ app.get('/api/products/full', authenticateToken, async (req, res) => {
                 const s = Number(p.stock_display ?? p.stock ?? 0);
                 const reorder = (p.reorder_level !== null && p.reorder_level !== undefined) ? Number(p.reorder_level) : 10;
                 if (outOfStockOnly && !lowStockOnly) return s <= 0;
+                if (lowStockOnly && !outOfStockOnly) return s > 0 && s <= reorder;
                 return s <= reorder;
             });
             finalTotal = matched.length;
@@ -7015,6 +7020,12 @@ app.get('/transactions/receipt/:receiptNumber', authenticateToken, async (req, r
             taxBreakdown: taxBreakdown
         };
 
+        await logActivity(req, 'RECEIPT_VIEWED', {
+            receipt_number: txn.receipt_number || txn.invoice_number || receiptNumber,
+            transaction_id: txn.id,
+            total_amount: Number(txn.total_amount || 0),
+            payment_method: txn.payment_method || null
+        });
         res.json(finalTransaction);
     } catch (err) {
         console.error('Error fetching transaction by receipt:', err);
@@ -9777,7 +9788,7 @@ const safeEqual = (a, b) => {
 };
 
 app.post('/api/verify-auth-code', authenticateToken, async (req, res) => {
-    const { code } = req.body;
+    const { code, customer_id, customer_name, context } = req.body;
     const tenantId = req.user.tenant_id || 1;
     const attemptKey = `authcode:${tenantId}:${req.user.id}`;
     const attempt = await hitCounter(attemptKey, 60000);
@@ -9794,10 +9805,10 @@ app.post('/api/verify-auth-code', authenticateToken, async (req, res) => {
         const inputCode = String(code || '').trim();
 
         // 1. Check User's Branch (tenant-scoped)
-        const branchRes = await pool.query('SELECT credit_auth_code, credit_auth_code_expiry FROM system_settings WHERE branch_id = $1 AND COALESCE(tenant_id, 1) = $2', [branchId, tenantId]);
+        const branchRes = await pool.query('SELECT id, credit_auth_code, credit_auth_code_expiry FROM system_settings WHERE branch_id = $1 AND COALESCE(tenant_id, 1) = $2', [branchId, tenantId]);
 
         // 2. Check Main Branch Fallback (tenant-scoped)
-        const mainRes = await pool.query('SELECT credit_auth_code, credit_auth_code_expiry FROM system_settings WHERE branch_id = 1 AND COALESCE(tenant_id, 1) = $1', [tenantId]);
+        const mainRes = await pool.query('SELECT id, credit_auth_code, credit_auth_code_expiry FROM system_settings WHERE branch_id = 1 AND COALESCE(tenant_id, 1) = $1', [tenantId]);
 
         const checkCode = (row) => {
             if (!row || !row.credit_auth_code) return false;
@@ -9814,24 +9825,50 @@ app.post('/api/verify-auth-code', authenticateToken, async (req, res) => {
         };
 
         let status = false;
+        let matchedRow = null;
         if (branchRes.rows.length > 0) {
             status = checkCode(branchRes.rows[0]);
+            if (status === 'valid') matchedRow = branchRes.rows[0];
         }
         if (status !== 'valid' && branchId !== 1 && mainRes.rows.length > 0) {
             const mainStatus = checkCode(mainRes.rows[0]);
-            if (mainStatus === 'valid') status = 'valid';
+            if (mainStatus === 'valid') {
+                status = 'valid';
+                matchedRow = mainRes.rows[0];
+            }
             else if (mainStatus === 'default' && status !== 'valid') status = 'default';
             else if (mainStatus === 'expired' && status !== 'expired') status = 'expired';
         }
 
-        if (status === 'valid') {
+        if (status === 'valid' && matchedRow) {
+            // Single-use: atomically consume the code so a manager must generate a new one for the next client
+            const consumed = await pool.query(
+                `UPDATE system_settings
+                 SET credit_auth_code = NULL, credit_auth_code_expiry = NOW()
+                 WHERE id = $1 AND COALESCE(tenant_id, 1) = $2 AND credit_auth_code = $3
+                 RETURNING id`,
+                [matchedRow.id, tenantId, matchedRow.credit_auth_code]
+            );
+            if (consumed.rows.length === 0) {
+                return res.status(401).json({ success: false, message: 'Authorization code has already been used. Please request a new code.' });
+            }
             await clearHits(attemptKey);
+            await logActivity(req, 'USE_AUTH_CODE', {
+                branch_id: branchId,
+                used_by: req.user.name || req.user.username || req.user.email || req.user.id,
+                customer_id: customer_id || null,
+                customer_name: customer_name ? String(customer_name).trim() : null,
+                context: context ? String(context).trim() : 'credit_authorization'
+            });
             res.json({ success: true });
         } else if (status === 'default') {
+            await logActivity(req, 'AUTH_CODE_FAILED', { branch_id: branchId, reason: 'factory_default', customer_id: customer_id || null, customer_name: customer_name || null });
             res.status(401).json({ success: false, message: 'The authorization code is still the factory default (123456). A manager must set a new code in Credit Management before it can be used.' });
         } else if (status === 'expired') {
+            await logActivity(req, 'AUTH_CODE_FAILED', { branch_id: branchId, reason: 'expired', customer_id: customer_id || null, customer_name: customer_name || null });
             res.status(401).json({ success: false, message: 'Authorization code has expired' });
         } else {
+            await logActivity(req, 'AUTH_CODE_FAILED', { branch_id: branchId, reason: 'invalid_code', customer_id: customer_id || null, customer_name: customer_name || null });
             res.status(401).json({ success: false, message: 'Invalid authorization code' });
         }
     } catch (err) {

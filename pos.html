@@ -4293,7 +4293,12 @@
                 const res = await fetch('/api/verify-auth-code', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${authToken}` },
-                    body: JSON.stringify({ code: token })
+                    body: JSON.stringify({
+                        code: token,
+                        customer_id: window.selectedPosCustomer?.id || null,
+                        customer_name: window.selectedPosCustomer?.name || null,
+                        context: 'credit_sale'
+                    })
                 });
 
                 if (res.ok) {
