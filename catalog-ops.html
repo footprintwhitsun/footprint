@@ -464,7 +464,35 @@
             `;
         }
         const panel = document.getElementById('cat-panel');
-        panel.innerHTML = `<div id="units-tbl"></div>`;
+        const baseCount = units.filter(u => !u.is_multiple).length;
+        const convCount = units.filter(u => u.is_multiple).length;
+        const decimalCount = units.filter(u => u.allow_decimal).length;
+        const baseUnitNames = units.filter(u => !u.is_multiple).map(u => u.short_name || u.name).filter(Boolean);
+        panel.innerHTML = `
+            <div class="okw-kpi-row" style="margin-bottom:14px;">
+                <div class="okw-kpi">
+                    <div class="okw-kpi-label">Total Units</div>
+                    <div class="okw-kpi-value">${units.length}</div>
+                    <div class="okw-kpi-sub">${baseCount} Base · ${convCount} Converted</div>
+                </div>
+                <div class="okw-kpi">
+                    <div class="okw-kpi-label">Base Units</div>
+                    <div class="okw-kpi-value">${baseCount}</div>
+                    <div class="okw-kpi-sub">${esc(baseUnitNames.slice(0, 6).join(' · ') || 'None')}</div>
+                </div>
+                <div class="okw-kpi">
+                    <div class="okw-kpi-label">Unit Conversions</div>
+                    <div class="okw-kpi-value">${convCount}</div>
+                    <div class="okw-kpi-sub">Multi-unit rules</div>
+                </div>
+                <div class="okw-kpi">
+                    <div class="okw-kpi-label">Decimal Enabled</div>
+                    <div class="okw-kpi-value">${decimalCount}</div>
+                    <div class="okw-kpi-sub">Fractional qty units</div>
+                </div>
+            </div>
+            <div id="units-tbl"></div>
+        `;
 
         const fmtFactor = (v) => {
             const n = Number(v || 1);

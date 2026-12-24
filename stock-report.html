@@ -16,7 +16,7 @@
     <link rel="stylesheet" href="/portal-skin.css">
     <style>
         .sr-kpis {
-            display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
+            display: grid; grid-template-columns: repeat(5, minmax(0, 1fr));
             background: var(--sheet, #fff); border: 1px solid var(--edge, #e2e8f0);
             border-radius: 12px; overflow: hidden; margin-bottom: 16px;
         }
@@ -164,6 +164,11 @@
             <div class="sr-kpi">
                 <div class="sr-kpi-lbl">Profit Margin %</div>
                 <div class="sr-kpi-val good" id="kpiMargin"><span class="okw-sk-bar" style="width:68px;height:22px;"></span></div>
+            </div>
+            <div class="sr-kpi">
+                <div class="sr-kpi-lbl">Unit Total</div>
+                <div class="sr-kpi-val" id="kpiUnitTotal"><span class="okw-sk-bar" style="width:68px;height:22px;"></span></div>
+                <div id="kpiUnitBreakdown" style="font-size:11.5px;color:var(--muted,#64748b);margin-top:4px;line-height:1.35;"></div>
             </div>
         </div>
 
@@ -378,6 +383,21 @@
             document.getElementById('kpiSaleVal').textContent = money(totSale);
             document.getElementById('kpiProfit').textContent = money(totProfit);
             document.getElementById('kpiMargin').textContent = `${margin}%`;
+
+            const unitMap = new Map();
+            filteredRows.forEach((r) => {
+                const u = String(r.unit || 'Pc(s)').trim() || 'Pc(s)';
+                unitMap.set(u, (unitMap.get(u) || 0) + (Number(r.current_stock) || 0));
+            });
+            const unitEntries = [...unitMap.entries()].sort((a, b) => b[1] - a[1]);
+            const unitTotalEl = document.getElementById('kpiUnitTotal');
+            const unitBreakEl = document.getElementById('kpiUnitBreakdown');
+            if (unitTotalEl) unitTotalEl.textContent = fmtQty(totStock);
+            if (unitBreakEl) {
+                unitBreakEl.innerHTML = unitEntries.length
+                    ? unitEntries.map(([u, q]) => `<span style="display:inline-block;margin-right:8px;white-space:nowrap;"><strong>${esc(fmtQty(q))}</strong> ${esc(u)}</span>`).join('')
+                    : 'No stock units';
+            }
         }
 
         async function loadReport() {
