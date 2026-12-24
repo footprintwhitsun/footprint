@@ -759,6 +759,7 @@
             ['momo_at', 'Mobile Money (AirtelTigo)'],
             ['card', 'Card'],
             ['bank_transfer', 'Bank Transfer'],
+            ['advance', 'Advance Payment'],
             ['cheque', 'Cheque'],
             ['customer_credit', 'Customer Credit'],
             ['store_credit', 'Store Credit']
@@ -867,6 +868,12 @@
                     renderAll();
                     if (data.receipt_number) {
                         localStorage.setItem('lastTransaction', JSON.stringify(data.transaction));
+                    }
+                    const txId = (data.transaction && data.transaction.id) || data.transaction_id || data.receipt_number;
+                    if (typeof window.handlePostPayment === 'function' && txId) {
+                        window.handlePostPayment(txId, 'split', grandTotal);
+                    } else if (txId) {
+                        window.location.href = '/receipt?id=' + encodeURIComponent(txId);
                     }
                 } else {
                     OkwUI.toast(data.message || 'Checkout failed', 'danger');
