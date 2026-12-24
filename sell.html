@@ -216,10 +216,18 @@
         menu.setAttribute('role', 'menu');
         menu.style.cssText = 'position:fixed;min-width:165px;background:#ffffff;border:1px solid #cbd5e1;border-radius:10px;box-shadow:0 14px 32px rgba(15,23,42,0.18);z-index:9999;padding:5px;display:flex;flex-direction:column;gap:2px;';
         const itemStyle = 'width:100%;text-align:left;background:transparent;border:none;padding:8px 11px;border-radius:6px;font-size:12.5px;font-weight:500;cursor:pointer;display:block;text-decoration:none;color:#0f172a;box-sizing:border-box;';
+        const isToday = (() => {
+            if (!row.created_at) return false;
+            const d = new Date(row.created_at);
+            const now = new Date();
+            return d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth() && d.getDate() === now.getDate();
+        })();
+        const canEditSameDay = isToday && !row.is_return && String(row.status || '').toLowerCase() === 'completed';
         menu.innerHTML = `
             <button type="button" role="menuitem" data-sa="view" style="${itemStyle}">View</button>
             <button type="button" role="menuitem" data-sa="print" style="${itemStyle}color:#334155;">Print Invoice</button>
             <a href="/receipt?id=${encodeURIComponent(row.id)}" target="_blank" role="menuitem" style="${itemStyle}color:#273990;">Open Receipt</a>
+            ${canEditSameDay ? `<button type="button" role="menuitem" data-sa="edit-receipt" style="${itemStyle}color:#047857;font-weight:600;">Edit Receipt (Same Day)</button>` : ''}
             <a href="/transactions" role="menuitem" style="${itemStyle}color:#b45309;">Sell Return</a>
         `;
         document.body.appendChild(menu);
@@ -239,8 +247,117 @@
                 return;
             }
             ev.stopPropagation();
+            const action = actBtn.getAttribute('data-sa');
             closeSaleActionMenu();
-            openSaleViewModal(row);
+            if (action === 'edit-receipt') {
+                openEditReceiptModal(row);
+            } else {
+                openSaleViewModal(row);
+            }
+        });
+    }
+
+    function openEditReceiptModal(row) {
+        const items = Array.isArray(row.items)
+            ? row.items
+            : (() => { try { return JSON.parse(row.items || '[]'); } catch (_) { return []; } })();
+        if (!items.length) {
+            return OkwUI.toast('No line items found on this receipt', 'warning');
+        }
+        const backdrop = document.createElement('div');
+        backdrop.className = 'okw-modal-backdrop';
+        backdrop.style.cssText = 'position:fixed;inset:0;background:rgba(15,23,42,0.52);z-index:10000;display:flex;align-items:center;justify-content:center;padding:16px;';
+        backdrop.innerHTML = `
+            <div style="background:var(--sheet,#fff);color:var(--ink,#0f172a);border:1px solid var(--edge,#e2e8f0);border-radius:12px;width:min(620px,100%);max-height:90vh;display:flex;flex-direction:column;overflow:hidden;">
+                <div style="display:flex;justify-content:space-between;align-items:center;padding:14px 18px;border-bottom:1px solid var(--edge,#e2e8f0);">
+                    <div>
+                        <h3 style="margin:0;font-size:15px;font-weight:700;">Edit Receipt ${esc(row.receipt_number || ('#' + row.id))}</h3>
+                        <p style="margin:2px 0 0;font-size:12px;color:var(--muted,#64748b);">Same-day only. Reduced quantities are credited back to stock automatically.</p>
+                    </div>
+                    <button type="button" id="erClose" style="border:0;background:transparent;font-size:20px;cursor:pointer;color:var(--muted,#64748b);">&times;</button>
+                </div>
+                <div style="padding:14px 18px;overflow-y:auto;display:flex;flex-direction:column;gap:12px;">
+                    <table style="width:100%;border-collapse:collapse;font-size:12.5px;">
+                        <thead>
+                            <tr style="border-bottom:1px solid var(--edge,#e2e8f0);text-align:left;color:var(--muted,#64748b);">
+                                <th style="padding:6px 4px;">Item</th>
+                                <th style="padding:6px 4px;text-align:right;">Price</th>
+                                <th style="padding:6px 4px;text-align:center;">Sold</th>
+                                <th style="padding:6px 4px;text-align:center;">New Qty</th>
+                                <th style="padding:6px 4px;text-align:right;">Credited</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            ${items.map((it, i) => {
+                                const q = Number(it.qty ?? it.quantity ?? 0) || 0;
+                                const p = Number(it.price ?? it.unit_price ?? 0) || 0;
+                                return `
+                                    <tr style="border-bottom:1px solid var(--edge,#e2e8f0);" data-er-idx="${i}">
+                                        <td style="padding:8px 4px;font-weight:600;">${esc(it.name || 'Item')}</td>
+                                        <td style="padding:8px 4px;text-align:right;">${OkwUI.money(p)}</td>
+                                        <td style="padding:8px 4px;text-align:center;">${q}</td>
+                                        <td style="padding:8px 4px;text-align:center;">
+                                            <input type="number" class="okw-input er-qty" data-orig="${q}" min="0" step="any" value="${q}" style="width:76px;height:32px;text-align:center;">
+                                        </td>
+                                        <td style="padding:8px 4px;text-align:right;font-weight:700;color:#047857;" class="er-cred">0</td>
+                                    </tr>
+                                `;
+                            }).join('')}
+                        </tbody>
+                    </table>
+                    <div>
+                        <label style="display:block;font-size:12px;font-weight:600;margin-bottom:4px;">Reason (optional)</label>
+                        <input type="text" id="erReason" class="okw-input" placeholder="e.g. Customer returned 1 item before leaving">
+                    </div>
+                </div>
+                <div style="display:flex;justify-content:flex-end;gap:8px;padding:12px 18px;border-top:1px solid var(--edge,#e2e8f0);background:var(--sheet-2,#f8fafc);">
+                    <button type="button" id="erCancel" class="okw-btn">Cancel</button>
+                    <button type="button" id="erSave" class="okw-btn okw-btn-primary">Save Receipt Changes</button>
+                </div>
+            </div>
+        `;
+        document.body.appendChild(backdrop);
+
+        backdrop.querySelectorAll('.er-qty').forEach(inp => {
+            inp.addEventListener('input', () => {
+                const orig = Number(inp.dataset.orig) || 0;
+                const val = Math.max(0, Number(inp.value) || 0);
+                const diff = Number((orig - val).toFixed(3));
+                const cell = inp.closest('tr').querySelector('.er-cred');
+                cell.textContent = diff > 0 ? `+${diff} to stock` : (diff < 0 ? `${diff}` : '0');
+                cell.style.color = diff > 0 ? '#047857' : (diff < 0 ? '#b45309' : '#64748b');
+            });
+        });
+
+        const close = () => backdrop.remove();
+        backdrop.querySelector('#erClose').addEventListener('click', close);
+        backdrop.querySelector('#erCancel').addEventListener('click', close);
+        backdrop.addEventListener('click', (e) => { if (e.target === backdrop) close(); });
+
+        backdrop.querySelector('#erSave').addEventListener('click', async () => {
+            const btn = backdrop.querySelector('#erSave');
+            btn.disabled = true;
+            const updated = items.map((it, i) => {
+                const inp = backdrop.querySelector(`tr[data-er-idx="${i}"] .er-qty`);
+                return { barcode: it.barcode || '', name: it.name || '', qty: Math.max(0, Number(inp?.value ?? 0) || 0) };
+            });
+            try {
+                const res = await fetch(`/api/transactions/${encodeURIComponent(row.id)}/edit-receipt`, {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${localStorage.getItem('authToken') || ''}` },
+                    credentials: 'include',
+                    body: JSON.stringify({ items: updated, reason: backdrop.querySelector('#erReason').value.trim() })
+                });
+                const data = await res.json().catch(() => ({}));
+                if (!res.ok) throw new Error(data.message || 'Failed to update receipt');
+                OkwUI.toast('Receipt updated and stock adjusted', 'success');
+                close();
+                if (typeof refreshCurrentTab === 'function') refreshCurrentTab();
+                else window.location.reload();
+            } catch (err) {
+                OkwUI.toast(err.message || 'Error updating receipt', 'danger');
+                btn.disabled = false;
+            }
         });
     }
 
