@@ -6142,6 +6142,224 @@ app.post('/api/purchase-orders', authenticateToken, requireRole(MANAGER_ROLES), 
     } finally { client.release(); }
 });
 
+// ---------------------------------------------------------------------------
+// Purchase list actions: edit, delete, payments, status
+// ---------------------------------------------------------------------------
+const PO_EDITABLE_STATUSES = ['pending', 'ordered'];
+
+app.put('/api/purchase-orders/:id', authenticateToken, requireRole(MANAGER_ROLES), requirePermission('purchases', 'edit'), async (req, res) => {
+    const poIdParam = parseInt(req.params.id, 10);
+    const tenantId = req.user.tenant_id || 1;
+    const b = req.body || {};
+    if (!Number.isInteger(poIdParam)) return res.status(400).json({ message: 'Invalid purchase id' });
+    if (!b.supplierId || !Array.isArray(b.items) || !b.items.length) {
+        return res.status(400).json({ message: 'Supplier and items are required' });
+    }
+    const client = await pool.connect();
+    try {
+        await client.query('BEGIN');
+        const cur = await client.query(
+            'SELECT id, status, paid_amount FROM purchase_orders WHERE id = $1 AND COALESCE(tenant_id, 1) = $2 FOR UPDATE',
+            [poIdParam, tenantId]
+        );
+        if (!cur.rows.length) { await client.query('ROLLBACK'); return res.status(404).json({ message: 'Purchase not found' }); }
+        if (!PO_EDITABLE_STATUSES.includes(String(cur.rows[0].status || '').toLowerCase())) {
+            await client.query('ROLLBACK');
+            return res.status(409).json({ message: 'Only purchases that are still Pending or Ordered can be edited. Use Purchase Return for received goods.' });
+        }
+        const sup = await client.query('SELECT id FROM suppliers WHERE id = $1 AND COALESCE(tenant_id, 1) = $2', [b.supplierId, tenantId]);
+        if (!sup.rows.length) { await client.query('ROLLBACK'); return res.status(404).json({ message: 'Supplier not found' }); }
+
+        const items = b.items.map((item) => {
+            const qty = Math.max(0, Number(item.qty || 0));
+            const costBefore = Math.max(0, Number(item.unitCostBeforeDiscount ?? item.cost ?? 0));
+            const discPct = Math.min(100, Math.max(0, Number(item.discountPercent || 0)));
+            const unitCost = Number((costBefore * (1 - discPct / 100)).toFixed(2));
+            const sellingPrice = Math.max(0, Number(item.sellingPrice || 0));
+            const rawMargin = item.profitMargin != null && item.profitMargin !== ''
+                ? Number(item.profitMargin)
+                : (unitCost > 0 && sellingPrice > 0 ? (((sellingPrice - unitCost) / unitCost) * 100) : 0);
+            const profitMargin = Number.isFinite(rawMargin) ? Number(Math.max(-999999.99, Math.min(999999.99, rawMargin)).toFixed(2)) : 0;
+            return { barcode: item.barcode || '', qty, costBefore, discPct, unitCost, lineTotal: Number((qty * unitCost).toFixed(2)), sellingPrice, profitMargin };
+        }).filter((it) => it.qty > 0 && it.barcode);
+        if (!items.length) { await client.query('ROLLBACK'); return res.status(400).json({ message: 'At least one item with quantity greater than 0 is required' }); }
+
+        const subtotal = Number(items.reduce((t, it) => t + it.lineTotal, 0).toFixed(2));
+        const dType = ['none', 'fixed', 'percentage'].includes(String(b.discountType).toLowerCase()) ? String(b.discountType).toLowerCase() : 'none';
+        const dInput = Math.max(0, Number(b.discountAmount || 0));
+        const discount = dType === 'percentage' ? Number((subtotal * (Math.min(100, dInput) / 100)).toFixed(2))
+            : dType === 'fixed' ? Number(Math.min(subtotal, dInput).toFixed(2)) : 0;
+        const afterDiscount = Math.max(0, subtotal - discount);
+        const taxRate = Math.max(0, Number(b.taxRate || 0));
+        const tax = taxRate > 0 ? Number((afterDiscount * taxRate / 100).toFixed(2)) : Number(Math.max(0, Number(b.taxAmount || 0)).toFixed(2));
+        const shipping = Number(Math.max(0, Number(b.shippingCost || 0)).toFixed(2));
+        const total = Number(Math.max(0, afterDiscount + tax + shipping).toFixed(2));
+        const status = ['Pending', 'Ordered'].includes(String(b.purchaseStatus)) ? String(b.purchaseStatus) : 'Pending';
+        const paid = Number(cur.rows[0].paid_amount || 0);
+        const payStatus = paid >= total && total > 0 ? 'Paid' : (paid > 0 ? 'Partial' : 'Unpaid');
+        const termNum = b.payTermNumber !== null && b.payTermNumber !== '' && Number(b.payTermNumber) > 0 ? Math.floor(Number(b.payTermNumber)) : null;
+        const termType = ['Days', 'Months'].includes(String(b.payTermType)) ? String(b.payTermType) : null;
+
+        await client.query(
+            `UPDATE purchase_orders SET
+                supplier_id = $1, total_amount = $2, status = $3,
+                reference_no = COALESCE(NULLIF($4, ''), reference_no),
+                purchase_date = COALESCE($5::date, purchase_date),
+                payment_status = $6,
+                discount_type = $7, discount_input = $8, discount_amount = $9,
+                tax_id = $10, tax_name = $11, tax_rate = $12, tax_amount = $13,
+                shipping_details = $14, shipping_cost = $15,
+                pay_term_number = $16, pay_term_type = $17,
+                notes = $18
+             WHERE id = $19 AND COALESCE(tenant_id, 1) = $20`,
+            [b.supplierId, total, status, String(b.referenceNo || '').trim(), b.purchaseDate || null, payStatus,
+             dType, dInput, discount, b.taxId ? String(b.taxId) : null, String(b.taxName || ''), taxRate, tax,
+             String(b.shippingDetails || ''), shipping, termNum, termType, String(b.notes || ''), poIdParam, tenantId]
+        );
+        await client.query('DELETE FROM purchase_order_items WHERE po_id = $1 AND COALESCE(tenant_id, 1) = $2', [poIdParam, tenantId]);
+        for (const it of items) {
+            await client.query(
+                `INSERT INTO purchase_order_items
+                    (po_id, product_barcode, quantity, unit_cost, unit_cost_before_discount, discount_percent, profit_margin, selling_price, line_total, tenant_id)
+                 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
+                [poIdParam, it.barcode, it.qty, it.unitCost, it.costBefore, it.discPct, it.profitMargin, it.sellingPrice, it.lineTotal, tenantId]
+            );
+        }
+        await client.query('COMMIT');
+        await logActivity(req, 'EDIT_PO', { po_id: poIdParam, total, item_count: items.length }).catch(() => {});
+        res.json({ success: true, id: poIdParam, total, payment_status: payStatus });
+    } catch (err) {
+        await client.query('ROLLBACK').catch(() => {});
+        console.error('PUT /api/purchase-orders/:id error:', err);
+        res.status(500).json({ message: 'Error updating purchase' + (err && err.code === '22003' ? ': a number is too large' : '') });
+    } finally { client.release(); }
+});
+
+app.delete('/api/purchase-orders/:id', authenticateToken, requireRole(MANAGER_ROLES), requirePermission('purchases', 'delete'), async (req, res) => {
+    const poIdParam = parseInt(req.params.id, 10);
+    const tenantId = req.user.tenant_id || 1;
+    if (!Number.isInteger(poIdParam)) return res.status(400).json({ message: 'Invalid purchase id' });
+    const client = await pool.connect();
+    try {
+        await client.query('BEGIN');
+        const cur = await client.query(
+            'SELECT id, status, reference_no FROM purchase_orders WHERE id = $1 AND COALESCE(tenant_id, 1) = $2 FOR UPDATE',
+            [poIdParam, tenantId]
+        );
+        if (!cur.rows.length) { await client.query('ROLLBACK'); return res.status(404).json({ message: 'Purchase not found' }); }
+        if (String(cur.rows[0].status || '').toLowerCase() === 'received') {
+            await client.query('ROLLBACK');
+            return res.status(409).json({ message: 'Received purchases have already added stock and cannot be deleted. Record a Purchase Return instead.' });
+        }
+        await client.query('DELETE FROM supplier_payments WHERE purchase_order_id = $1 AND COALESCE(tenant_id, 1) = $2', [poIdParam, tenantId]);
+        await client.query('DELETE FROM purchase_order_items WHERE po_id = $1 AND COALESCE(tenant_id, 1) = $2', [poIdParam, tenantId]);
+        await client.query('DELETE FROM purchase_orders WHERE id = $1 AND COALESCE(tenant_id, 1) = $2', [poIdParam, tenantId]);
+        await client.query('COMMIT');
+        await logActivity(req, 'DELETE_PO', { po_id: poIdParam, reference_no: cur.rows[0].reference_no }).catch(() => {});
+        res.json({ success: true });
+    } catch (err) {
+        await client.query('ROLLBACK').catch(() => {});
+        console.error('DELETE /api/purchase-orders/:id error:', err);
+        res.status(500).json({ message: 'Error deleting purchase' });
+    } finally { client.release(); }
+});
+
+app.put('/api/purchase-orders/:id/status', authenticateToken, requireRole(MANAGER_ROLES), requirePermission('purchases', 'edit'), async (req, res) => {
+    const poIdParam = parseInt(req.params.id, 10);
+    const tenantId = req.user.tenant_id || 1;
+    const next = String((req.body && req.body.status) || '');
+    if (!Number.isInteger(poIdParam)) return res.status(400).json({ message: 'Invalid purchase id' });
+    if (next === 'Received') return res.status(400).json({ message: 'Use Receive Goods to mark a purchase as received (it adds the stock).' });
+    if (!['Pending', 'Ordered'].includes(next)) return res.status(400).json({ message: 'Status must be Pending or Ordered' });
+    try {
+        const cur = await pool.query('SELECT status FROM purchase_orders WHERE id = $1 AND COALESCE(tenant_id, 1) = $2', [poIdParam, tenantId]);
+        if (!cur.rows.length) return res.status(404).json({ message: 'Purchase not found' });
+        if (String(cur.rows[0].status || '').toLowerCase() === 'received') {
+            return res.status(409).json({ message: 'A received purchase cannot change status.' });
+        }
+        await pool.query('UPDATE purchase_orders SET status = $1 WHERE id = $2 AND COALESCE(tenant_id, 1) = $3', [next, poIdParam, tenantId]);
+        await logActivity(req, 'PO_STATUS', { po_id: poIdParam, from: cur.rows[0].status, to: next }).catch(() => {});
+        res.json({ success: true, status: next });
+    } catch (err) {
+        console.error('PUT /api/purchase-orders/:id/status error:', err);
+        res.status(500).json({ message: 'Error updating status' });
+    }
+});
+
+app.get('/api/purchase-orders/:id/payments', authenticateToken, requireRole(MANAGER_ROLES), async (req, res) => {
+    const poIdParam = parseInt(req.params.id, 10);
+    const tenantId = req.user.tenant_id || 1;
+    if (!Number.isInteger(poIdParam)) return res.status(400).json({ message: 'Invalid purchase id' });
+    try {
+        const po = await pool.query(
+            `SELECT id, reference_no, total_amount, paid_amount, payment_method, paid_on, created_at, payment_status
+             FROM purchase_orders WHERE id = $1 AND COALESCE(tenant_id, 1) = $2`, [poIdParam, tenantId]);
+        if (!po.rows.length) return res.status(404).json({ message: 'Purchase not found' });
+        const rows = (await pool.query(
+            `SELECT sp.id, sp.amount, sp.payment_method, sp.reference, sp.notes, sp.created_at,
+                    COALESCE(u.name, u.username, '') AS paid_by_name
+             FROM supplier_payments sp LEFT JOIN users u ON sp.paid_by = u.id
+             WHERE sp.purchase_order_id = $1 AND COALESCE(sp.tenant_id, 1) = $2
+             ORDER BY sp.created_at ASC, sp.id ASC`, [poIdParam, tenantId])).rows;
+        const p = po.rows[0];
+        const total = Number(p.total_amount || 0);
+        const paid = Number(p.paid_amount || 0);
+        const recorded = rows.reduce((t, r) => t + Number(r.amount || 0), 0);
+        const initial = Number((paid - recorded).toFixed(2));
+        const payments = rows.slice();
+        if (initial > 0.009) {
+            payments.unshift({ id: null, initial: true, amount: initial, payment_method: p.payment_method || '', reference: '', notes: 'Paid when the purchase was created', created_at: p.paid_on || p.created_at, paid_by_name: '' });
+        }
+        res.json({ po_id: p.id, reference_no: p.reference_no, total, paid, due: Number(Math.max(0, total - paid).toFixed(2)), payment_status: p.payment_status, payments });
+    } catch (err) {
+        console.error('GET purchase payments error:', err);
+        res.status(500).json({ message: 'Error loading payments' });
+    }
+});
+
+app.post('/api/purchase-orders/:id/payments', authenticateToken, requireRole(MANAGER_ROLES), requirePermission('purchases', 'edit'), async (req, res) => {
+    const poIdParam = parseInt(req.params.id, 10);
+    const tenantId = req.user.tenant_id || 1;
+    const amount = Number(Number((req.body && req.body.amount) || 0).toFixed(2));
+    const method = String((req.body && req.body.paymentMethod) || 'Cash').slice(0, 40);
+    const reference = String((req.body && req.body.reference) || '').slice(0, 120);
+    const notes = String((req.body && req.body.notes) || '').slice(0, 500);
+    const paidOnRaw = req.body && req.body.paidOn ? new Date(req.body.paidOn) : null;
+    const paidOn = paidOnRaw && !Number.isNaN(paidOnRaw.getTime()) ? paidOnRaw.toISOString() : null;
+    if (!Number.isInteger(poIdParam)) return res.status(400).json({ message: 'Invalid purchase id' });
+    if (!Number.isFinite(amount) || amount <= 0) return res.status(400).json({ message: 'Enter a payment amount greater than 0' });
+    const client = await pool.connect();
+    try {
+        await client.query('BEGIN');
+        const po = await client.query(
+            'SELECT id, supplier_id, total_amount, paid_amount FROM purchase_orders WHERE id = $1 AND COALESCE(tenant_id, 1) = $2 FOR UPDATE',
+            [poIdParam, tenantId]);
+        if (!po.rows.length) { await client.query('ROLLBACK'); return res.status(404).json({ message: 'Purchase not found' }); }
+        const total = Number(po.rows[0].total_amount || 0);
+        const paid = Number(po.rows[0].paid_amount || 0);
+        const due = Number(Math.max(0, total - paid).toFixed(2));
+        if (due <= 0) { await client.query('ROLLBACK'); return res.status(409).json({ message: 'This purchase is already fully paid' }); }
+        if (amount > due + 0.009) { await client.query('ROLLBACK'); return res.status(400).json({ message: `Payment is more than the amount due (${due.toFixed(2)})` }); }
+        await client.query(
+            `INSERT INTO supplier_payments (tenant_id, supplier_id, purchase_order_id, amount, payment_method, reference, notes, paid_by, created_at)
+             VALUES ($1,$2,$3,$4,$5,$6,$7,$8, COALESCE($9::timestamptz, NOW()))`,
+            [tenantId, po.rows[0].supplier_id, poIdParam, amount, method, reference, notes, req.user.id || null, paidOn]);
+        const newPaid = Number((paid + amount).toFixed(2));
+        const newStatus = newPaid >= total && total > 0 ? 'Paid' : 'Partial';
+        await client.query(
+            `UPDATE purchase_orders SET paid_amount = $1, payment_status = $2, payment_method = $3, paid_on = COALESCE($4::timestamp, NOW())
+             WHERE id = $5 AND COALESCE(tenant_id, 1) = $6`,
+            [newPaid, newStatus, method, paidOn, poIdParam, tenantId]);
+        await client.query('COMMIT');
+        await logActivity(req, 'PO_PAYMENT', { po_id: poIdParam, amount, method, payment_status: newStatus }).catch(() => {});
+        res.status(201).json({ success: true, paid: newPaid, due: Number(Math.max(0, total - newPaid).toFixed(2)), payment_status: newStatus });
+    } catch (err) {
+        await client.query('ROLLBACK').catch(() => {});
+        console.error('POST purchase payment error:', err);
+        res.status(500).json({ message: 'Error recording payment' });
+    } finally { client.release(); }
+});
+
 app.post('/api/purchase-orders/:id/receive', authenticateToken, requireRole(MANAGER_ROLES), requirePermission('purchases', 'edit'), async (req, res) => {
     const { id } = req.params;
     const { receivedItems } = req.body; // Array of { product_barcode, batch_number, expiry_date }

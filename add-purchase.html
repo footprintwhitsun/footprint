@@ -563,6 +563,7 @@
         let attachedDoc = null;
         let currentGrandTotal = 0;
         let addAnotherMode = false;
+        const editId = new URLSearchParams(window.location.search).get('edit');
 
         function fmtStockQty(v) {
             const n = Number(v || 0);
@@ -1056,8 +1057,8 @@
             };
 
             try {
-                const res = await fetch('/api/purchase-orders', {
-                    method: 'POST',
+                const res = await fetch(editId ? `/api/purchase-orders/${encodeURIComponent(editId)}` : '/api/purchase-orders', {
+                    method: editId ? 'PUT' : 'POST',
                     headers: authHeaders(true),
                     credentials: 'include',
                     body: JSON.stringify(payload)
@@ -1067,7 +1068,7 @@
                     if (window.OkwUI && OkwUI.toast) OkwUI.toast(out.message || 'Failed to save purchase', 'danger');
                     return;
                 }
-                if (window.OkwUI && OkwUI.toast) OkwUI.toast('Purchase saved successfully', 'success');
+                if (window.OkwUI && OkwUI.toast) OkwUI.toast(editId ? 'Purchase updated' : 'Purchase saved successfully', 'success');
                 if (addAnotherMode) {
                     addAnotherMode = false;
                     poItems = [];
@@ -1091,7 +1092,77 @@
             }
         });
 
-        loadLookups();
+        // ---- Edit mode: /add-purchase?edit=ID loads an existing Pending/Ordered purchase ----
+        async function loadForEdit() {
+            const r = await fetch(`/api/purchase-orders/${encodeURIComponent(editId)}`, { headers: authHeaders(false), credentials: 'include' });
+            const po = await r.json().catch(() => ({}));
+            if (!r.ok) {
+                OkwUI.toast(po.message || 'Could not load this purchase', 'danger');
+                return;
+            }
+            if (!['pending', 'ordered'].includes(String(po.status || '').toLowerCase())) {
+                OkwUI.toast('Only Pending or Ordered purchases can be edited', 'warning');
+                OkwUI.allowLeave();
+                setTimeout(() => { window.location.href = '/inventory?tab=orders'; }, 1200);
+                return;
+            }
+            document.title = 'Edit Purchase';
+            const h = document.querySelector('.okw-page-title');
+            if (h) h.textContent = 'Edit Purchase';
+            const sub = document.querySelector('.okw-page-subtitle');
+            if (sub) sub.textContent = 'Change the supplier, items, costs or terms. Payments are added from the purchase list (Add payment).';
+            const setVal = (id, v) => { const el = document.getElementById(id); if (el && v !== null && v !== undefined) el.value = v; };
+            setVal('poSupplier', po.supplier_id);
+            if (po.branch_id) setVal('poLocation', po.branch_id);
+            setVal('poRefNo', po.reference_no || '');
+            setVal('poDate', po.purchase_date ? String(po.purchase_date).slice(0, 10) : '');
+            const stSel = document.getElementById('poStatus');
+            if (stSel) {
+                const rcv = stSel.querySelector('option[value="Received"]');
+                if (rcv) rcv.remove();
+                stSel.value = po.status;
+            }
+            setVal('poPayTermNumber', po.pay_term_number || '');
+            setVal('poPayTermType', po.pay_term_type || '');
+            setVal('poDiscountType', po.discount_type || 'none');
+            setVal('poDiscountAmount', Number(po.discount_input || 0));
+            if (po.tax_id) setVal('poTaxSelect', po.tax_id);
+            setVal('poShippingDetails', po.shipping_details || '');
+            setVal('poShipping', Number(po.shipping_cost || 0));
+            setVal('poNotes', po.notes || '');
+            setVal('poPaidAmount', Number(po.paid_amount || 0));
+            ['poPaidAmount', 'poPaidOn', 'poPaymentMethod', 'poPaymentNote', 'btnPayFull'].forEach((id) => {
+                const el = document.getElementById(id);
+                if (el) el.disabled = true;
+            });
+            const another = document.getElementById('btnSaveAnother');
+            if (another) another.style.display = 'none';
+            const saveBtn = document.getElementById('btnSavePurchase');
+            if (saveBtn) saveBtn.textContent = 'Update Purchase';
+            updateSupplierMeta();
+            poItems = (po.items || []).map((it) => {
+                const prod = catalogProducts.find((p) => String(p.barcode) === String(it.product_barcode));
+                const cost = Number(it.unit_cost_before_discount || it.unit_cost || 0);
+                const item = {
+                    barcode: it.product_barcode,
+                    name: it.name || (prod && prod.name) || it.product_barcode,
+                    unit: (prod && prod.selling_unit) || 'Pc(s)',
+                    currentStock: prod ? getProductStock(prod) : 0,
+                    qty: Number(it.quantity || 0),
+                    unitCostBeforeDiscount: cost,
+                    discountPercent: Number(it.discount_percent || 0),
+                    unitCostBeforeTax: Number(it.unit_cost || cost),
+                    lineTotal: Number(it.line_total || 0),
+                    profitMargin: Number(it.profit_margin || 0),
+                    sellingPrice: Number(it.selling_price || 0)
+                };
+                computeItemFields(item);
+                return item;
+            });
+            renderItems();
+        }
+
+        loadLookups().then(() => { if (editId) return loadForEdit(); }).catch((e) => console.error(e));
     })();
     </script>
 </body>

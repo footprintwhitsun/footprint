@@ -793,7 +793,34 @@
         document.getElementById('btnTopPrint').addEventListener('click', printLabelsNow);
         document.getElementById('btnPrintFromPreview').addEventListener('click', printLabelsNow);
 
-        document.addEventListener('DOMContentLoaded', bootstrap);
+        // /print-labels?po=ID pre-fills the queue with the products on a purchase (one label per unit bought)
+        async function loadFromPurchase() {
+            const poId = new URLSearchParams(window.location.search).get('po');
+            if (!poId) return;
+            try {
+                const token = localStorage.getItem('authToken') || localStorage.getItem('token') || sessionStorage.getItem('token');
+                const headers = (token && token !== 'null' && token !== 'undefined') ? { 'Authorization': 'Bearer ' + token } : {};
+                const r = await fetch('/api/purchase-orders/' + encodeURIComponent(poId), { headers, credentials: 'include' });
+                const po = await r.json().catch(() => ({}));
+                if (!r.ok) { OkwUI.toast(po.message || 'Could not load that purchase', 'danger'); return; }
+                let added = 0;
+                (po.items || []).forEach((it) => {
+                    const prod = allProducts.find((p) => String(p.barcode) === String(it.product_barcode));
+                    if (!prod) return;
+                    addProductToQueue(prod, null, '', true);
+                    const row = queue.find((q) => String(q.barcode) === String(prod.barcode));
+                    if (row) row.qty = Math.max(1, Math.round(Number(it.quantity || 1)));
+                    added++;
+                });
+                renderQueue();
+                OkwUI.toast(added ? ('Loaded ' + added + ' product(s) from ' + (po.reference_no || ('PO-' + po.id))) : 'None of this purchase\'s products were found in the catalogue', added ? 'success' : 'warning');
+            } catch (e) {
+                console.error(e);
+                OkwUI.toast('Could not load that purchase', 'danger');
+            }
+        }
+
+        document.addEventListener('DOMContentLoaded', () => { bootstrap().then(loadFromPurchase); });
     })();
     </script>
 </body>

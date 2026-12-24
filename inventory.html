@@ -4635,7 +4635,7 @@ document.getElementById('btnCloseSupStmt').addEventListener('click', function(){
                 const payStatus = p.payment_status || (paid >= total && total > 0 ? 'Paid' : (paid > 0 ? 'Partial' : 'Due'));
                 const due = String(payStatus).toLowerCase() === 'paid' ? 0 : Math.max(0, total - paid);
                 const addedBy = p.added_by_name || p.created_by_name || '—';
-                const isPending = String(status).toLowerCase() === 'pending';
+                const isPending = ['pending', 'ordered'].includes(String(status).toLowerCase());
                 const payCls = String(payStatus).toLowerCase() === 'paid' ? 'stock-ok' : 'stock-low';
 
                 return `
@@ -4659,6 +4659,223 @@ document.getElementById('btnCloseSupStmt').addEventListener('click', function(){
             updatePagination('po', filteredPOs.length, poPage, poRows);
         }
 
+        // --- Purchase list actions: delete / payments / return / status ---
+        function poApi(path, opts = {}) {
+            const token = localStorage.getItem('authToken') || localStorage.getItem('token') || sessionStorage.getItem('token');
+            const headers = { 'Content-Type': 'application/json' };
+            if (token && token !== 'null' && token !== 'undefined') headers.Authorization = `Bearer ${token}`;
+            return fetch(path, { credentials: 'include', ...opts, headers: { ...headers, ...(opts.headers || {}) } })
+                .then(async (r) => ({ ok: r.ok, status: r.status, data: await r.json().catch(() => ({})) }));
+        }
+
+        function poModal(title, bodyHtml, { wide = false } = {}) {
+            const old = document.getElementById('poActionModal');
+            if (old) old.remove();
+            const bd = document.createElement('div');
+            bd.id = 'poActionModal';
+            bd.setAttribute('role', 'dialog');
+            bd.setAttribute('aria-modal', 'true');
+            bd.style.cssText = 'position:fixed;inset:0;background:rgba(15,23,42,0.55);z-index:10060;display:flex;align-items:center;justify-content:center;padding:16px;';
+            bd.innerHTML = `
+                <div class="okw-card" style="width:100%;max-width:${wide ? 760 : 480}px;max-height:90vh;overflow-y:auto;padding:22px 24px;box-shadow:0 24px 60px rgba(0,0,0,0.3);">
+                    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
+                        <h3 style="margin:0;font-size:17px;">${OkwUI.escapeHtml(title)}</h3>
+                        <button type="button" data-po-modal-close aria-label="Close" style="background:none;border:none;font-size:22px;cursor:pointer;color:var(--muted,#586679);line-height:1;">&times;</button>
+                    </div>
+                    ${bodyHtml}
+                </div>`;
+            document.body.appendChild(bd);
+            const close = () => { document.removeEventListener('keydown', onKey); bd.remove(); };
+            const onKey = (e) => { if (e.key === 'Escape') close(); };
+            document.addEventListener('keydown', onKey);
+            bd.addEventListener('click', (e) => { if (e.target === bd || e.target.closest('[data-po-modal-close]')) close(); });
+            return { el: bd, close };
+        }
+
+        const PO_FIELD = 'width:100%;box-sizing:border-box;height:38px;';
+        const poErr = (m) => OkwUI.toast(m, 'danger');
+
+        async function poDelete(id) {
+            const ok = await OkwUI.confirm('Delete purchase', 'Delete this purchase and its payments? This cannot be undone.', { confirmText: 'Delete', danger: true });
+            if (!ok) return;
+            const r = await poApi(`/api/purchase-orders/${id}`, { method: 'DELETE' });
+            if (!r.ok) return poErr(r.data.message || 'Could not delete the purchase');
+            OkwUI.toast('Purchase deleted', 'success');
+            loadPOs();
+        }
+
+        async function poAddPayment(id) {
+            const r = await poApi(`/api/purchase-orders/${id}/payments`);
+            if (!r.ok) return poErr(r.data.message || 'Could not load the purchase');
+            const d = r.data;
+            if (d.due <= 0) return OkwUI.toast('This purchase is already fully paid', 'info');
+            const now = new Date(); const pad = (n) => String(n).padStart(2, '0');
+            const nowLocal = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}T${pad(now.getHours())}:${pad(now.getMinutes())}`;
+            const m = poModal('Add payment', `
+                <div style="display:flex;justify-content:space-between;font-size:13px;margin-bottom:12px;padding:10px 12px;border-radius:8px;background:var(--frame,#f8fafc);border:1px solid var(--edge,#e2e8f0);">
+                    <span>${OkwUI.escapeHtml(d.reference_no || ('PO-' + d.po_id))}</span>
+                    <span>Total ${formatCurrency(d.total)} · Paid ${formatCurrency(d.paid)} · <strong>Due ${formatCurrency(d.due)}</strong></span>
+                </div>
+                <form id="poPayForm" style="display:flex;flex-direction:column;gap:12px;">
+                    <div class="okw-field" style="margin:0;"><label class="okw-label" for="poPayAmt">Amount *</label>
+                        <input id="poPayAmt" class="okw-input" type="number" step="0.01" min="0.01" max="${d.due}" value="${d.due}" required style="${PO_FIELD}"></div>
+                    <div class="okw-field" style="margin:0;"><label class="okw-label" for="poPayMethod">Payment method</label>
+                        <select id="poPayMethod" class="okw-input" style="${PO_FIELD}">
+                            <option>Cash</option><option>Mobile Money</option><option>Bank Transfer</option><option>Cheque</option><option>Card</option><option>Other</option>
+                        </select></div>
+                    <div class="okw-field" style="margin:0;"><label class="okw-label" for="poPayOn">Paid on</label>
+                        <input id="poPayOn" class="okw-input" type="datetime-local" value="${nowLocal}" style="${PO_FIELD}"></div>
+                    <div class="okw-field" style="margin:0;"><label class="okw-label" for="poPayRef">Reference</label>
+                        <input id="poPayRef" class="okw-input" type="text" maxlength="120" placeholder="Receipt / transaction no." style="${PO_FIELD}"></div>
+                    <div class="okw-field" style="margin:0;"><label class="okw-label" for="poPayNote">Note</label>
+                        <input id="poPayNote" class="okw-input" type="text" maxlength="500" style="${PO_FIELD}"></div>
+                    <div style="display:flex;justify-content:flex-end;gap:8px;padding-top:10px;border-top:1px solid var(--edge,#e2e8f0);">
+                        <button type="button" class="okw-btn okw-btn-outline" data-po-modal-close>Cancel</button>
+                        <button type="submit" class="okw-btn okw-btn-primary" id="poPaySave">Save payment</button>
+                    </div>
+                </form>`);
+            m.el.querySelector('#poPayForm').addEventListener('submit', async (e) => {
+                e.preventDefault();
+                const btn = m.el.querySelector('#poPaySave'); btn.disabled = true;
+                const res = await poApi(`/api/purchase-orders/${id}/payments`, { method: 'POST', body: JSON.stringify({
+                    amount: Number(m.el.querySelector('#poPayAmt').value),
+                    paymentMethod: m.el.querySelector('#poPayMethod').value,
+                    paidOn: m.el.querySelector('#poPayOn').value || null,
+                    reference: m.el.querySelector('#poPayRef').value.trim(),
+                    notes: m.el.querySelector('#poPayNote').value.trim()
+                }) });
+                btn.disabled = false;
+                if (!res.ok) return poErr(res.data.message || 'Could not save the payment');
+                m.close();
+                OkwUI.toast('Payment recorded', 'success');
+                loadPOs();
+            });
+        }
+
+        async function poViewPayments(id) {
+            const r = await poApi(`/api/purchase-orders/${id}/payments`);
+            if (!r.ok) return poErr(r.data.message || 'Could not load payments');
+            const d = r.data;
+            const esc = OkwUI.escapeHtml;
+            const rows = d.payments.length ? d.payments.map((p) => `
+                <tr>
+                    <td style="padding:8px 10px;border-bottom:1px solid var(--edge,#e2e8f0);white-space:nowrap;">${p.created_at ? esc(new Date(p.created_at).toLocaleString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })) : '—'}</td>
+                    <td style="padding:8px 10px;border-bottom:1px solid var(--edge,#e2e8f0);">${esc(p.payment_method || '—')}</td>
+                    <td style="padding:8px 10px;border-bottom:1px solid var(--edge,#e2e8f0);">${esc(p.reference || '')}${p.notes ? `<div style="font-size:12px;color:var(--muted,#586679);">${esc(p.notes)}</div>` : ''}</td>
+                    <td style="padding:8px 10px;border-bottom:1px solid var(--edge,#e2e8f0);">${esc(p.paid_by_name || '')}</td>
+                    <td style="padding:8px 10px;border-bottom:1px solid var(--edge,#e2e8f0);text-align:right;font-variant-numeric:tabular-nums;font-weight:600;">${formatCurrency(p.amount)}</td>
+                </tr>`).join('') : '<tr><td colspan="5" style="padding:22px;text-align:center;color:var(--muted,#586679);">No payments recorded yet</td></tr>';
+            const m = poModal(`Payments · ${d.reference_no || ('PO-' + d.po_id)}`, `
+                <div style="display:flex;gap:18px;flex-wrap:wrap;font-size:13px;margin-bottom:12px;">
+                    <span>Total <strong>${formatCurrency(d.total)}</strong></span>
+                    <span>Paid <strong style="color:#15803d;">${formatCurrency(d.paid)}</strong></span>
+                    <span>Due <strong style="color:${d.due > 0 ? '#b91c1c' : '#15803d'};">${formatCurrency(d.due)}</strong></span>
+                    <span>Status <strong>${esc(d.payment_status || '')}</strong></span>
+                </div>
+                <div style="overflow-x:auto;border:1px solid var(--edge,#e2e8f0);border-radius:10px;padding:6px;">
+                    <table style="width:100%;border-collapse:collapse;font-size:13px;">
+                        <thead><tr style="text-align:left;color:var(--muted,#586679);font-size:12px;text-transform:uppercase;">
+                            <th style="padding:8px 10px;">Date</th><th style="padding:8px 10px;">Method</th><th style="padding:8px 10px;">Reference</th><th style="padding:8px 10px;">Paid by</th><th style="padding:8px 10px;text-align:right;">Amount</th>
+                        </tr></thead>
+                        <tbody>${rows}</tbody>
+                    </table>
+                </div>
+                <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px;">
+                    ${d.due > 0 ? '<button type="button" class="okw-btn okw-btn-primary" id="poPayFromView">Add payment</button>' : ''}
+                    <button type="button" class="okw-btn okw-btn-outline" data-po-modal-close>Close</button>
+                </div>`, { wide: true });
+            const addBtn = m.el.querySelector('#poPayFromView');
+            if (addBtn) addBtn.addEventListener('click', () => { m.close(); poAddPayment(id); });
+        }
+
+        async function poUpdateStatus(id) {
+            const po = (allPurchaseOrders || []).find(p => String(p.PO_ID || p.id) === String(id)) || {};
+            const cur = po.Status || po.status || 'Pending';
+            const m = poModal('Update status', `
+                <form id="poStatusForm" style="display:flex;flex-direction:column;gap:12px;">
+                    <div class="okw-field" style="margin:0;"><label class="okw-label" for="poStatusSel">Purchase status</label>
+                        <select id="poStatusSel" class="okw-input" style="${PO_FIELD}">
+                            <option value="Pending"${cur === 'Pending' ? ' selected' : ''}>Pending</option>
+                            <option value="Ordered"${cur === 'Ordered' ? ' selected' : ''}>Ordered</option>
+                        </select>
+                        <div style="font-size:12px;color:var(--muted,#586679);margin-top:6px;">To mark goods as received (and add the stock), use "Receive goods".</div></div>
+                    <div style="display:flex;justify-content:flex-end;gap:8px;padding-top:10px;border-top:1px solid var(--edge,#e2e8f0);">
+                        <button type="button" class="okw-btn okw-btn-outline" data-po-modal-close>Cancel</button>
+                        <button type="submit" class="okw-btn okw-btn-primary">Update</button>
+                    </div>
+                </form>`);
+            m.el.querySelector('#poStatusForm').addEventListener('submit', async (e) => {
+                e.preventDefault();
+                const res = await poApi(`/api/purchase-orders/${id}/status`, { method: 'PUT', body: JSON.stringify({ status: m.el.querySelector('#poStatusSel').value }) });
+                if (!res.ok) return poErr(res.data.message || 'Could not update the status');
+                m.close();
+                OkwUI.toast('Status updated', 'success');
+                loadPOs();
+            });
+        }
+
+        async function poPurchaseReturn(id) {
+            const r = await poApi(`/api/purchase-orders/${id}`);
+            if (!r.ok) return poErr(r.data.message || 'Could not load the purchase');
+            const po = r.data;
+            const esc = OkwUI.escapeHtml;
+            const items = po.items || [];
+            if (!items.length) return OkwUI.toast('This purchase has no items to return', 'info');
+            const m = poModal(`Purchase return · ${po.reference_no || ('PO-' + po.id)}`, `
+                <div style="font-size:13px;margin-bottom:10px;color:var(--muted,#586679);">Supplier: <strong style="color:var(--ink,#0f172a);">${esc(po.supplier_name || 'Unknown')}</strong>. Enter the quantity to send back for each product. Stock is reduced for the returned quantity.</div>
+                <form id="poRetForm">
+                    <div style="overflow-x:auto;border:1px solid var(--edge,#e2e8f0);border-radius:10px;padding:6px;">
+                        <table style="width:100%;border-collapse:collapse;font-size:13px;">
+                            <thead><tr style="text-align:left;color:var(--muted,#586679);font-size:12px;text-transform:uppercase;">
+                                <th style="padding:8px 10px;">Product</th><th style="padding:8px 10px;text-align:right;">Bought</th><th style="padding:8px 10px;text-align:right;">Unit cost</th><th style="padding:8px 10px;width:120px;">Return qty</th>
+                            </tr></thead>
+                            <tbody>${items.map((it, i) => `
+                                <tr data-ret-i="${i}">
+                                    <td style="padding:8px 10px;border-bottom:1px solid var(--edge,#e2e8f0);">${esc(it.name || it.product_barcode)}<div style="font-size:12px;color:var(--muted,#586679);">${esc(it.product_barcode)}</div></td>
+                                    <td style="padding:8px 10px;border-bottom:1px solid var(--edge,#e2e8f0);text-align:right;">${Number(it.quantity)}</td>
+                                    <td style="padding:8px 10px;border-bottom:1px solid var(--edge,#e2e8f0);text-align:right;">${formatCurrency(it.unit_cost)}</td>
+                                    <td style="padding:8px 10px;border-bottom:1px solid var(--edge,#e2e8f0);"><input type="number" class="okw-input" data-ret-qty min="0" max="${Number(it.quantity)}" step="any" value="0" style="width:100%;box-sizing:border-box;height:34px;"></td>
+                                </tr>`).join('')}</tbody>
+                        </table>
+                    </div>
+                    <div class="okw-field" style="margin:12px 0 0;"><label class="okw-label" for="poRetReason">Reason / notes</label>
+                        <input id="poRetReason" class="okw-input" type="text" placeholder="e.g. Damaged on arrival, wrong item" style="${PO_FIELD}"></div>
+                    <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px;padding-top:10px;border-top:1px solid var(--edge,#e2e8f0);">
+                        <button type="button" class="okw-btn okw-btn-outline" data-po-modal-close>Cancel</button>
+                        <button type="submit" class="okw-btn okw-btn-primary" id="poRetSave">Save return</button>
+                    </div>
+                </form>`, { wide: true });
+            m.el.querySelector('#poRetForm').addEventListener('submit', async (e) => {
+                e.preventDefault();
+                const lines = [...m.el.querySelectorAll('tr[data-ret-i]')].map((tr) => ({
+                    it: items[Number(tr.dataset.retI)],
+                    qty: Number(tr.querySelector('[data-ret-qty]').value || 0)
+                })).filter((l) => l.qty > 0);
+                if (!lines.length) return OkwUI.toast('Enter a return quantity for at least one product', 'warning');
+                const tooMany = lines.find((l) => l.qty > Number(l.it.quantity));
+                if (tooMany) return OkwUI.toast('You cannot return more than was bought', 'warning');
+                const btn = m.el.querySelector('#poRetSave'); btn.disabled = true;
+                const reasonTxt = [`Return of ${po.reference_no || ('PO-' + po.id)}`, m.el.querySelector('#poRetReason').value.trim()].filter(Boolean).join(' · ');
+                let done = 0;
+                for (const l of lines) {
+                    const res = await poApi('/api/purchase-returns', { method: 'POST', body: JSON.stringify({
+                        product_barcode: l.it.product_barcode, supplier_name: po.supplier_name || '',
+                        quantity: l.qty, unit_cost: Number(l.it.unit_cost || 0), reason: reasonTxt
+                    }) });
+                    if (!res.ok) {
+                        btn.disabled = false;
+                        poErr(`${l.it.name || l.it.product_barcode}: ${res.data.message || 'return failed'}${done ? ` (${done} earlier line(s) were saved)` : ''}`);
+                        if (done) loadPOs();
+                        return;
+                    }
+                    done++;
+                }
+                m.close();
+                OkwUI.toast(`Purchase return saved (${done} product${done === 1 ? '' : 's'})`, 'success');
+                loadPOs();
+            });
+        }
+
         function closePOActionMenu() {
             const m = document.getElementById('poFloatingActionMenu');
             if (m) m.remove();
@@ -4677,11 +4894,26 @@ document.getElementById('btnCloseSupStmt').addEventListener('click', function(){
             menu.style.cssText = 'position:fixed; min-width:170px; background:#ffffff; border:1px solid #cbd5e1; border-radius:10px; box-shadow:0 14px 32px rgba(15,23,42,0.18); z-index:9999; padding:5px; display:flex; flex-direction:column; gap:2px;';
 
             const itemStyle = 'width:100%; text-align:left; background:transparent; border:none; padding:8px 11px; border-radius:6px; font-size:12.5px; font-weight:500; cursor:pointer; display:block; text-decoration:none; box-sizing:border-box;';
+            const poRow = (allPurchaseOrders || []).find(p => String(p.PO_ID || p.id) === String(id)) || {};
+            const poStatusLc = String(poRow.Status || poRow.status || '').toLowerCase();
+            const poTotal = Number(poRow.TotalValue ?? poRow.total_amount ?? 0);
+            const poPaid = Number(poRow.paid_amount ?? 0);
+            const poDue = Math.max(0, poTotal - poPaid);
+            const poReceived = poStatusLc === 'received';
+            const sep = '<div style="height:1px;background:#e2e8f0;margin:4px 2px;"></div>';
+            const mi = (act, label, color) => `<button type="button" role="menuitem" data-po-act="${act}" style="${itemStyle} color:${color || '#0f172a'};">${label}</button>`;
             menu.innerHTML = `
-                <button type="button" role="menuitem" data-po-act="view" style="${itemStyle} color:#0f172a;">View Purchase</button>
-                ${isPending ? `<button type="button" role="menuitem" data-po-act="receive" style="${itemStyle} font-weight:600; color:#15803d;">Receive Goods</button>` : ''}
-                <button type="button" role="menuitem" data-po-act="print" style="${itemStyle} color:#334155;">Print / PDF</button>
-                <a href="/inventory?tab=purchase_returns" role="menuitem" style="${itemStyle} color:#b45309;">Purchase Return</a>
+                ${mi('view', 'View')}
+                ${mi('print', 'Print', '#334155')}
+                ${poReceived ? '' : mi('edit', 'Edit')}
+                ${poReceived ? '' : mi('delete', 'Delete', '#b91c1c')}
+                ${mi('labels', 'Labels', '#334155')}
+                ${sep}
+                ${poDue > 0 ? mi('add-payment', 'Add payment', '#15803d') : ''}
+                ${mi('view-payments', 'View payments')}
+                ${poReceived ? mi('return', 'Purchase return', '#b45309') : ''}
+                ${poReceived ? '' : mi('status', 'Update status')}
+                ${isPending ? mi('receive', 'Receive goods', '#15803d') : ''}
             `;
             document.body.appendChild(menu);
 
@@ -4702,8 +4934,16 @@ document.getElementById('btnCloseSupStmt').addEventListener('click', function(){
                 ev.stopPropagation();
                 const act = actBtn.getAttribute('data-po-act');
                 closePOActionMenu();
-                if (act === 'view' || act === 'print') viewPO(id);
+                if (act === 'view') viewPO(id);
+                else if (act === 'print') viewPO(id, { print: true });
                 else if (act === 'receive') receiveGoods(id);
+                else if (act === 'edit') window.location.href = `/add-purchase?edit=${encodeURIComponent(id)}`;
+                else if (act === 'labels') window.location.href = `/print-labels?po=${encodeURIComponent(id)}`;
+                else if (act === 'delete') poDelete(id);
+                else if (act === 'add-payment') poAddPayment(id);
+                else if (act === 'view-payments') poViewPayments(id);
+                else if (act === 'return') poPurchaseReturn(id);
+                else if (act === 'status') poUpdateStatus(id);
             });
         }
 
@@ -4815,7 +5055,7 @@ document.getElementById('btnCloseSupStmt').addEventListener('click', function(){
             document.getElementById('poModal').classList.add('active');
         }
 
-        async function viewPO(id) {
+        async function viewPO(id, opts = {}) {
             try {
                 const token = localStorage.getItem('authToken') || localStorage.getItem('token') || sessionStorage.getItem('token');
                 const headers = (token && token !== 'null' && token !== 'undefined') ? { 'Authorization': `Bearer ${token}` } : {};
@@ -4861,6 +5101,10 @@ document.getElementById('btnCloseSupStmt').addEventListener('click', function(){
                         balanceDue: balance,
                         notes: po.notes || ''
                     });
+                    if (opts.print) {
+                        const pb = document.getElementById('okw-pr-print');
+                        if (pb) pb.click();
+                    }
                 }
             } catch (e) {
                 console.error(e);
