@@ -33,6 +33,51 @@
         .super-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 14px; margin-bottom: 18px; }
         .super-head h1 { margin: 0; font-size: 24px; font-weight: 800; color: var(--ink, #0f172a); letter-spacing: -0.02em; }
         .super-head p { margin: 3px 0 0; color: var(--muted, #64748b); font-size: 13.5px; }
+
+        /* Home header: solid band in the selected theme colour, white text (this page only) */
+        .main-content > header.okw-page-header {
+            --hdr-bg: var(--brand);
+            background: var(--hdr-bg) !important;
+            border: 0 !important;
+            border-radius: 14px !important;
+            padding: 20px 24px !important;
+            margin-bottom: 22px !important;
+        }
+        :root[data-theme="dark"] .main-content > header.okw-page-header {
+            --hdr-bg: color-mix(in srgb, var(--brand) 45%, #0b1017);
+        }
+        .main-content > header.okw-page-header .okw-page-header-text > div:first-child { color: rgba(255,255,255,0.85) !important; }
+        .main-content > header.okw-page-header .okw-page-title { color: #fff !important; }
+        .main-content > header.okw-page-header .okw-page-subtitle { color: rgba(255,255,255,0.88) !important; }
+        .main-content > header.okw-page-header .super-select,
+        .main-content > header.okw-page-header .okw-select,
+        .main-content > header.okw-page-header .okw-input,
+        .main-content > header.okw-page-header .okw-dp,
+        .main-content > header.okw-page-header .super-btn {
+            background: rgba(255,255,255,0.14) !important;
+            border: 1px solid rgba(255,255,255,0.45) !important;
+            color: #fff !important;
+        }
+        :root[data-theme="dark"] .main-content > header.okw-page-header .super-select,
+        :root[data-theme="dark"] .main-content > header.okw-page-header .okw-select,
+        :root[data-theme="dark"] .main-content > header.okw-page-header .okw-input,
+        :root[data-theme="dark"] .main-content > header.okw-page-header .okw-dp,
+        :root[data-theme="dark"] .main-content > header.okw-page-header .super-btn:not(.super-btn-primary) {
+            background: rgba(255,255,255,0.14) !important;
+            border-color: rgba(255,255,255,0.45) !important;
+            color: #fff !important;
+        }
+        .main-content > header.okw-page-header .super-btn:hover { background: rgba(255,255,255,0.24) !important; }
+        .main-content > header.okw-page-header .super-btn-primary {
+            background: #fff !important;
+            border-color: #fff !important;
+            color: var(--brand) !important;
+        }
+        :root[data-theme="dark"] .main-content > header.okw-page-header .super-btn-primary { color: #0b1017 !important; }
+        .main-content > header.okw-page-header .super-btn-primary:hover { background: rgba(255,255,255,0.88) !important; }
+        .main-content > header.okw-page-header .okw-date-row span { color: rgba(255,255,255,0.88) !important; }
+        .main-content > header.okw-page-header select option { color: #0f172a; background: #fff; }
+        .main-content > header.okw-page-header ::placeholder { color: rgba(255,255,255,0.7); }
         .super-controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; }
         .super-select {
             height: 32px; padding: 0 10px; border-radius: 7px; border: 1px solid var(--edge, #cbd5e1);
