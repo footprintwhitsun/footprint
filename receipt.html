@@ -152,36 +152,36 @@
 
         .items-table {
             width: 100%;
-            font-size: 10.5px;
+            font-size: 9.5px;
             border-collapse: collapse;
             table-layout: fixed;
             margin-bottom: 4px;
-            border: 1px solid #cbd5e1;
+            border: 1px solid #94a3b8;
         }
 
         .items-table th {
             text-align: left;
             background: #f1f5f9;
-            border: 1px solid #cbd5e1;
-            padding: 5px 4px;
+            border: 1px solid #94a3b8;
+            padding: 4px 3px;
             font-weight: 700;
             color: #182888;
-            font-size: 9.5px;
+            font-size: 8.5px;
             text-transform: uppercase;
             letter-spacing: 0.2px;
         }
 
         .items-table td {
-            padding: 5px 4px;
+            padding: 4px 3px;
             vertical-align: top;
-            border: 1px solid #e2e8f0;
+            border: 1px solid #cbd5e1;
             font-weight: 500;
-            line-height: 1.3;
+            line-height: 1.25;
             font-variant-numeric: tabular-nums;
         }
 
         .item-name {
-            width: 40%;
+            width: 36%;
             font-weight: 600;
             color: #0f172a;
             word-break: break-word;
@@ -189,22 +189,24 @@
         }
 
         .qty-col {
-            width: 14%;
+            width: 20%;
             text-align: center !important;
             font-weight: 700;
+            word-break: break-word;
+            overflow-wrap: anywhere;
         }
 
         .unit-price-col {
-            width: 22%;
+            width: 21%;
             text-align: right !important;
             color: #334155;
-            white-space: nowrap;
+            overflow-wrap: anywhere;
         }
 
         .price-col {
-            width: 24%;
+            width: 23%;
             text-align: right !important;
-            white-space: nowrap;
+            overflow-wrap: anywhere;
             font-weight: 700;
             color: #0f172a;
         }
@@ -301,9 +303,9 @@
             .receipt-container {
                 box-shadow: none;
                 width: 100%;
-                max-width: 72mm;
+                max-width: 68mm;
                 margin: 0 auto;
-                padding: 2mm;
+                padding: 1mm;
                 border: none;
                 border-radius: 0;
             }
@@ -313,8 +315,22 @@
             }
 
             @page {
-                margin: 2mm;
+                margin: 1mm;
                 size: 80mm auto;
+            }
+
+            .txn-details {
+                font-size: 9px;
+                padding: 4px 5px;
+            }
+
+            .totals-section {
+                font-size: 9px;
+                padding: 4px 5px;
+            }
+
+            .grand-total {
+                font-size: 10.5px;
             }
 
             .barcode-section,
@@ -324,10 +340,21 @@
                 background: white;
             }
 
-            .items-table,
-            .items-table th,
+            .items-table {
+                font-size: 8px;
+                border: 1px solid #333;
+            }
+
+            .items-table th {
+                font-size: 7.5px;
+                padding: 3px 2px;
+                border: 1px solid #333;
+                color: #000;
+            }
+
             .items-table td {
-                border-color: #333;
+                padding: 3px 2px;
+                border: 1px solid #333;
                 color: #000;
             }
         }
@@ -500,7 +527,7 @@
                     if (settings.store_name && document.getElementById('rStoreName')) {
                         document.getElementById('rStoreName').textContent = settings.store_name.toUpperCase();
                     }
-                    if(settings.address && document.getElementById('rCompanyAddress')) {
+                    if (settings.address && document.getElementById('rCompanyAddress')) {
                         document.getElementById('rCompanyAddress').textContent = String(settings.address).trim().toUpperCase();
                         document.getElementById('rCompanyAddress').style.display = 'block';
                     }
@@ -565,9 +592,13 @@
                 let items = data.items;
                 if (typeof items === 'string') items = JSON.parse(items);
 
+                const fmtNum = (n) => Number(n || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
                 tbody.innerHTML = items.map(item => {
                     const unitPrice = Number(item.price ?? item.unit_price ?? 0) || 0;
                     const qty = Number(item.qty ?? item.quantity ?? 0) || 0;
+                    const unitLabel = String(item.unit || item.unit_name || item.unit_short || item.uom || '').trim();
+                    const qtyDisplay = unitLabel ? `${qty} ${unitLabel}` : String(qty);
                     const itemTotal = unitPrice * qty;
                     const itemDiscount = Number(item.discount || 0) || 0;
                     const finalTotal = itemTotal - itemDiscount;
@@ -594,9 +625,9 @@
                                 ${itemDiscount > 0 ? `<div style="font-size:9px; color:#182888;">Discount: ${formatCurrency(itemDiscount)}</div>` : ''}
                                 ${warrantyLine}
                             </td>
-                            <td class="qty-col">${escHtml(qty)}</td>
-                            <td class="unit-price-col">${formatCurrency(unitPrice)}</td>
-                            <td class="price-col">${formatCurrency(netTotal)}</td>
+                            <td class="qty-col">${escHtml(qtyDisplay)}</td>
+                            <td class="unit-price-col">${fmtNum(unitPrice)}</td>
+                            <td class="price-col">${fmtNum(netTotal)}</td>
                         </tr>
                     `;
                 }).join('');
