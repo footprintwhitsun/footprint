@@ -1,19 +1,28 @@
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" media="print" data-media-swap>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet"
+        media="print" data-media-swap>
     <script src="auth-guard.js"></script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@500;600;700&family=Poppins:wght@300;400;500;600;700&display=swap" rel="stylesheet" media="print" data-media-swap>
+    <link
+        href="https://fonts.googleapis.com/css2?family=Montserrat:wght@500;600;700&family=Poppins:wght@300;400;500;600;700&display=swap"
+        rel="stylesheet" media="print" data-media-swap>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>OKWESIWA CO LTD | Receipt</title>
     <link rel="icon" type="image/svg+xml" href="/okwesiwa-logo.svg">
     <style>
-        *, *::before, *::after { box-sizing: border-box; }
+        *,
+        *::before,
+        *::after {
+            box-sizing: border-box;
+        }
+
         body {
             font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
             background: #f1f5f9;
@@ -25,6 +34,7 @@
             margin: 0;
             padding: 16px 10px 28px;
         }
+
         .receipt-container {
             background: #ffffff;
             width: 340px;
@@ -36,8 +46,16 @@
             border-radius: 10px;
             overflow: hidden;
         }
-        .header { text-align: center; margin-bottom: 8px; }
-        .store-logo { margin-bottom: 6px; }
+
+        .header {
+            text-align: center;
+            margin-bottom: 8px;
+        }
+
+        .store-logo {
+            margin-bottom: 6px;
+        }
+
         .store-logo img {
             width: auto;
             max-width: 120px;
@@ -48,28 +66,30 @@
             padding: 2px 6px;
             border: 1px solid #cbd5e1;
         }
-        .store-name { 
-            font-size: 14px; 
-            font-weight: 800; 
-            text-transform: uppercase; 
+
+        .store-name {
+            font-size: 14px;
+            font-weight: 800;
+            text-transform: uppercase;
             margin: 2px 0 3px;
             color: #0f172a;
             letter-spacing: 0.3px;
         }
-        .store-info { 
-            font-size: 10.5px; 
+
+        .store-info {
+            font-size: 10.5px;
             font-weight: 500;
-            color: #475569; 
+            color: #475569;
             margin-bottom: 2px;
             line-height: 1.35;
             overflow-wrap: anywhere;
         }
-        
-        .divider { 
-            border-top: 1px dashed #cbd5e1; 
-            margin: 8px 0; 
+
+        .divider {
+            border-top: 1px dashed #cbd5e1;
+            margin: 8px 0;
         }
-        
+
         .barcode-section {
             text-align: center;
             margin: 8px 0 6px;
@@ -78,6 +98,7 @@
             border: 1px solid #e2e8f0;
             border-radius: 6px;
         }
+
         .barcode-label {
             font-size: 9px;
             font-weight: 700;
@@ -86,52 +107,60 @@
             letter-spacing: 0.5px;
             text-transform: uppercase;
         }
+
         #barcode {
             max-width: 100%;
             height: auto;
             display: block;
             margin: 0 auto;
         }
-        
-        .txn-details { 
-            font-size: 11px; 
+
+        .txn-details {
+            font-size: 11px;
             margin-bottom: 6px;
             background: #f8fafc;
             border: 1px solid #e2e8f0;
             padding: 8px 10px;
             border-radius: 6px;
         }
-        .detail-row { 
-            display: flex; 
+
+        .detail-row {
+            display: flex;
             justify-content: space-between;
             align-items: flex-start;
             gap: 8px;
             margin-bottom: 3px;
             line-height: 1.35;
         }
-        .detail-row:last-child { margin-bottom: 0; }
+
+        .detail-row:last-child {
+            margin-bottom: 0;
+        }
+
         .detail-label {
             font-weight: 600;
             color: #475569;
             white-space: nowrap;
         }
-        .detail-row > span:last-child {
+
+        .detail-row>span:last-child {
             font-weight: 600;
             color: #0f172a;
             text-align: right;
             overflow-wrap: anywhere;
         }
-        
-        .items-table { 
-            width: 100%; 
-            font-size: 10.5px; 
+
+        .items-table {
+            width: 100%;
+            font-size: 10.5px;
             border-collapse: collapse;
             table-layout: fixed;
             margin-bottom: 4px;
             border: 1px solid #cbd5e1;
         }
-        .items-table th { 
-            text-align: left; 
+
+        .items-table th {
+            text-align: left;
             background: #f1f5f9;
             border: 1px solid #cbd5e1;
             padding: 5px 4px;
@@ -141,7 +170,8 @@
             text-transform: uppercase;
             letter-spacing: 0.2px;
         }
-        .items-table td { 
+
+        .items-table td {
             padding: 5px 4px;
             vertical-align: top;
             border: 1px solid #e2e8f0;
@@ -149,6 +179,7 @@
             line-height: 1.3;
             font-variant-numeric: tabular-nums;
         }
+
         .item-name {
             width: 40%;
             font-weight: 600;
@@ -156,27 +187,30 @@
             word-break: break-word;
             overflow-wrap: anywhere;
         }
-        .qty-col { 
-            width: 14%; 
-            text-align: center !important; 
+
+        .qty-col {
+            width: 14%;
+            text-align: center !important;
             font-weight: 700;
         }
+
         .unit-price-col {
             width: 22%;
             text-align: right !important;
             color: #334155;
             white-space: nowrap;
         }
-        .price-col { 
+
+        .price-col {
             width: 24%;
-            text-align: right !important; 
+            text-align: right !important;
             white-space: nowrap;
             font-weight: 700;
             color: #0f172a;
         }
-        
-        .totals-section { 
-            margin-top: 6px; 
+
+        .totals-section {
+            margin-top: 6px;
             font-size: 11px;
             font-weight: 600;
             background: #f8fafc;
@@ -184,95 +218,112 @@
             padding: 8px 10px;
             border-radius: 6px;
         }
-        .total-row { 
-            display: flex; 
+
+        .total-row {
+            display: flex;
             justify-content: space-between;
             gap: 8px;
             margin-bottom: 3px;
             line-height: 1.35;
             font-variant-numeric: tabular-nums;
         }
-        .grand-total { 
-            font-size: 13px; 
-            font-weight: 800; 
-            margin-top: 5px; 
-            border-top: 1.5px solid #182888; 
+
+        .grand-total {
+            font-size: 13px;
+            font-weight: 800;
+            margin-top: 5px;
+            border-top: 1.5px solid #182888;
             padding-top: 5px;
             color: #182888;
         }
-        
-        .footer { 
-            text-align: center; 
-            font-size: 9.5px; 
+
+        .footer {
+            text-align: center;
+            font-size: 9.5px;
             font-weight: 500;
-            margin-top: 8px; 
+            margin-top: 8px;
             color: #475569;
             padding-top: 6px;
             border-top: 1px dashed #cbd5e1;
             line-height: 1.35;
         }
-        .footer p { margin: 2px 0; }
-        
-        .actions { 
-            display: flex; 
-            gap: 8px; 
+
+        .footer p {
+            margin: 2px 0;
+        }
+
+        .actions {
+            display: flex;
+            gap: 8px;
             width: 340px;
             max-width: 100%;
         }
-        .btn { 
-            flex: 1; 
-            padding: 10px 12px; 
-            border: none; 
-            border-radius: 8px; 
-            cursor: pointer; 
-            font-weight: 700; 
+
+        .btn {
+            flex: 1;
+            padding: 10px 12px;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            font-weight: 700;
             font-family: inherit;
             font-size: 13px;
             transition: all 0.2s;
         }
-        .btn-print { 
-            background: #182888; 
-            color: white; 
+
+        .btn-print {
+            background: #182888;
+            color: white;
         }
+
         .btn-print:hover {
             background: #273990;
         }
-        .btn-back { 
-            background: #e2e8f0; 
-            color: #1e293b; 
+
+        .btn-back {
+            background: #e2e8f0;
+            color: #1e293b;
         }
+
         .btn-back:hover {
             background: #cbd5e1;
         }
 
         @media print {
-            body { 
-                background: white; 
-                padding: 0; 
-                margin: 0; 
-                display: block; 
+            body {
+                background: white;
+                padding: 0;
+                margin: 0;
+                display: block;
                 color: #000;
             }
-            .receipt-container { 
-                box-shadow: none; 
+
+            .receipt-container {
+                box-shadow: none;
                 width: 100%;
                 max-width: 72mm;
-                margin: 0 auto; 
+                margin: 0 auto;
                 padding: 2mm;
                 border: none;
                 border-radius: 0;
             }
-            .actions { display: none; }
-            @page { 
-                margin: 2mm; 
-                size: 80mm auto; 
+
+            .actions {
+                display: none;
             }
+
+            @page {
+                margin: 2mm;
+                size: 80mm auto;
+            }
+
             .barcode-section,
             .txn-details,
             .totals-section,
             .items-table th {
                 background: white;
             }
+
             .items-table,
             .items-table th,
             .items-table td {
@@ -287,6 +338,7 @@
     <link rel="stylesheet" href="sidebar.css">
     <script src="/okw-events.js"></script>
 </head>
+
 <body>
 
     <div class="receipt-container">
@@ -296,7 +348,6 @@
             </div>
             <div class="store-name" id="rStoreName">OKWESIWA CO LTD</div>
             <div class="store-info" id="rCompanyAddress" style="display:none;"></div>
-            <div class="store-info" id="rAddress" style="display:none;"></div>
             <div class="store-info" id="rPhone" style="display:none;"></div>
         </div>
 
@@ -353,7 +404,7 @@
                 <span>Subtotal</span>
                 <span id="rSubtotal">0.00</span>
             </div>
-            
+
             <div id="rTaxContainer">
                 <!-- Dynamic Taxes -->
             </div>
@@ -368,18 +419,22 @@
                 <span id="rTotal">0.00</span>
             </div>
             <div id="rPaymentSplits" style="margin-top:8px;font-size:11.5px;"></div>
-            <div id="rDeliveryBox" style="display:none;margin-top:8px;padding-top:6px;border-top:1px dashed #ccc;font-size:11.5px;"></div>
+            <div id="rDeliveryBox"
+                style="display:none;margin-top:8px;padding-top:6px;border-top:1px dashed #ccc;font-size:11.5px;"></div>
         </div>
 
         <!-- Receipt Number -->
         <div class="barcode-section">
             <div class="barcode-label">Receipt No.</div>
-            <div id="barcodeText" style="font-size: 12px; margin-top: 2px; font-weight: 800; letter-spacing: 0.4px; color: #0f172a;"></div>
+            <div id="barcodeText"
+                style="font-size: 12px; margin-top: 2px; font-weight: 800; letter-spacing: 0.4px; color: #0f172a;">
+            </div>
         </div>
 
         <div class="footer">
             <p id="rFooter">Thank you for shopping with us</p>
-            <p style="font-size:9px; margin-top:5px;">Kindly check receipt &amp; items purchased before exit<br>Developed with ❤️ by Whitsun Systems · +233 24 426 2169</p>
+            <p style="font-size:9px; margin-top:5px;">Kindly check receipt &amp; items purchased before
+                exit<br>Developed with ❤️ by Whitsun Systems · +233 24 426 2169</p>
         </div>
     </div>
 
@@ -393,15 +448,15 @@
             const urlParams = new URLSearchParams(window.location.search);
             const id = urlParams.get('id');
             const source = urlParams.get('source');
-            
+
             // Adjust Back button based on where the receipt was generated
             const backBtn = document.querySelector('.btn-back');
-            if(source === 'portal' && backBtn) {
+            if (source === 'portal' && backBtn) {
                 backBtn.textContent = 'Back to Quick Sale';
                 backBtn.onclick = () => window.location.href = 'company-portal.html';
             }
-            
-            if(!id) {
+
+            if (!id) {
                 alert("No receipt ID provided");
                 window.location.href = 'pos';
                 return;
@@ -409,7 +464,7 @@
 
             try {
                 const token = localStorage.getItem('authToken') || localStorage.getItem('companyToken');
-                
+
                 function formatSupportPhones(rawPhone) {
                     const list = String(rawPhone || '')
                         .split(/[,;/|\n]+/)
@@ -436,13 +491,13 @@
                     if (cachedSettings.receipt_footer && document.getElementById('rFooter')) {
                         document.getElementById('rFooter').textContent = cachedSettings.receipt_footer;
                     }
-                } catch(e) {}
+                } catch (e) { }
 
                 // 1. Fetch Settings (for Store Name/Footer/Phone)
                 const settingsRes = await fetch('/api/settings', { headers: token ? { 'Authorization': `Bearer ${token}` } : {} });
-                if(settingsRes.ok) {
+                if (settingsRes.ok) {
                     const settings = await settingsRes.json();
-                    if(settings.store_name && document.getElementById('rStoreName')) {
+                    if (settings.store_name && document.getElementById('rStoreName')) {
                         document.getElementById('rStoreName').textContent = settings.store_name.toUpperCase();
                     }
                     if(settings.address && document.getElementById('rCompanyAddress')) {
@@ -450,21 +505,21 @@
                         document.getElementById('rCompanyAddress').style.display = 'block';
                     }
                     const formattedPhones = formatSupportPhones(settings.phone);
-                    if(formattedPhones && document.getElementById('rPhone')) {
+                    if (formattedPhones && document.getElementById('rPhone')) {
                         document.getElementById('rPhone').textContent = `Tel: ${formattedPhones}`;
                         document.getElementById('rPhone').style.display = 'block';
                     }
-                    if(settings.receipt_footer && document.getElementById('rFooter')) {
+                    if (settings.receipt_footer && document.getElementById('rFooter')) {
                         document.getElementById('rFooter').textContent = settings.receipt_footer;
                     }
                 }
 
                 // 2. Fetch Transaction
                 const res = await fetch(`/transactions/receipt/${id}`, { headers: token ? { 'Authorization': `Bearer ${token}` } : {} });
-                if(!res.ok) throw new Error("Transaction not found");
-                
+                if (!res.ok) throw new Error("Transaction not found");
+
                 const data = await res.json();
-                
+
                 // Populate Data
                 const date = new Date(data.created_at);
                 document.getElementById('rDate').textContent = date.toLocaleString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
@@ -472,24 +527,12 @@
                 const rawCashier = String(data.cashier_name || 'Staff').replace(/\s*\(@[^)]*\)\s*/g, '').trim();
                 const cashierName = rawCashier.split(/\s+/)[0] || 'Staff';
                 document.getElementById('rCashier').textContent = cashierName;
-                
-                // Set branch address dynamically from transaction data
-                const branchDisplay = data.branch_name || data.store_location || '';
-                const rAddress = document.getElementById('rAddress');
-                if(rAddress) {
-                    if (branchDisplay) {
-                        rAddress.textContent = `Branch: ${branchDisplay.toUpperCase()}`;
-                        rAddress.style.display = 'block';
-                    } else {
-                        rAddress.style.display = 'none';
-                    }
-                }
-                
+
                 if (data.type === 'RETURN') {
                     const headerTitle = document.querySelector('.store-name');
                     if (headerTitle) headerTitle.textContent = 'RECEIPT';
                 }
-                
+
                 // Display Receipt Number (without barcode)
                 if (document.getElementById('rReceiptNo')) {
                     document.getElementById('rReceiptNo').textContent = receiptNumber;
@@ -497,8 +540,8 @@
                 if (document.getElementById('barcodeText')) {
                     document.getElementById('barcodeText').textContent = receiptNumber;
                 }
-                
-                if(data.customer_name) {
+
+                if (data.customer_name) {
                     document.getElementById('rCustomer').textContent = data.customer_name;
                     document.getElementById('rCustomerRow').style.display = 'flex';
                 }
@@ -520,15 +563,15 @@
                 // Items with better formatting
                 const tbody = document.getElementById('rItems');
                 let items = data.items;
-                if(typeof items === 'string') items = JSON.parse(items);
-                
+                if (typeof items === 'string') items = JSON.parse(items);
+
                 tbody.innerHTML = items.map(item => {
                     const unitPrice = Number(item.price ?? item.unit_price ?? 0) || 0;
                     const qty = Number(item.qty ?? item.quantity ?? 0) || 0;
                     const itemTotal = unitPrice * qty;
                     const itemDiscount = Number(item.discount || 0) || 0;
                     const finalTotal = itemTotal - itemDiscount;
-                    
+
                     // Calculate net amount (before tax) for display
                     let totalTaxRate = 0;
                     if (data.taxBreakdown && data.taxBreakdown.length > 0) {
@@ -536,7 +579,7 @@
                     }
                     const netTotal = finalTotal / (1 + totalTaxRate);
                     const itemTax = finalTotal - netTotal;
-                    
+
                     const wName = item.warranty_name || '';
                     const wExp = item.warranty_expires_at ? new Date(item.warranty_expires_at).toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' }) : '';
                     const wSerial = item.serial_no ? ` · S/N: ${escHtml(item.serial_no)}` : '';
@@ -561,37 +604,37 @@
                 // Totals with better formatting - calculate from items for consistency
                 let calculatedSubtotal = 0;
                 let calculatedTotal = 0;
-                
+
                 items.forEach(item => {
                     const itemTotal = (item.price * item.qty);
                     const itemDiscount = item.discount || 0;
                     const finalTotal = itemTotal - itemDiscount;
-                    
+
                     // Calculate net amount for this item
                     let totalTaxRate = 0;
                     if (data.taxBreakdown && data.taxBreakdown.length > 0) {
                         totalTaxRate = data.taxBreakdown.reduce((sum, tax) => sum + (parseFloat(tax.rate) || 0), 0) / 100;
                     }
                     const netTotal = finalTotal / (1 + totalTaxRate);
-                    
+
                     calculatedSubtotal += netTotal;
                     calculatedTotal += finalTotal;
                 });
-                
+
                 const taxAmount = calculatedTotal - calculatedSubtotal;
-                
+
                 document.getElementById('rSubtotal').textContent = formatCurrency(calculatedSubtotal);
                 document.getElementById('rTotal').textContent = formatCurrency(calculatedTotal);
                 document.getElementById('rMethod').textContent = (data.payment_method || 'Cash').toUpperCase();
 
-                if(data.discount > 0) {
+                if (data.discount > 0) {
                     document.getElementById('rDiscount').textContent = formatCurrency(Math.abs(parseFloat(data.discount)));
                     document.getElementById('rDiscountRow').style.display = 'flex';
                 }
 
                 // Dynamic Taxes with better formatting
                 const taxContainer = document.getElementById('rTaxContainer');
-                if(data.taxBreakdown && data.taxBreakdown.length > 0) {
+                if (data.taxBreakdown && data.taxBreakdown.length > 0) {
                     taxContainer.innerHTML = data.taxBreakdown.map(t => `
                         <div class="total-row">
                             <span>${escHtml(t.name)} (${escHtml(t.rate)}%)</span>
@@ -617,8 +660,8 @@
                             <span>${formatCurrency(s.amount || 0)}</span>
                         </div>
                     `).join('')
-                    + (Number(data.change_amount) > 0 ? `<div class="total-row"><span>Change (Cash)</span><span>${formatCurrency(data.change_amount)}</span></div>` : '')
-                    + (Number(data.balance_due) > 0 ? `<div class="total-row"><span>Balance Due</span><span>${formatCurrency(data.balance_due)}</span></div>` : '');
+                        + (Number(data.change_amount) > 0 ? `<div class="total-row"><span>Change (Cash)</span><span>${formatCurrency(data.change_amount)}</span></div>` : '')
+                        + (Number(data.balance_due) > 0 ? `<div class="total-row"><span>Balance Due</span><span>${formatCurrency(data.balance_due)}</span></div>` : '');
                 }
                 const delBox = document.getElementById('rDeliveryBox');
                 if (delBox && data.delivery_info && data.delivery_info.enabled) {
@@ -631,69 +674,107 @@
                     `;
                 }
 
-            } catch(e) {
+            } catch (e) {
                 console.error(e);
                 alert("Error loading receipt");
             }
         });
     </script>
 
-<!-- ================== GLOBAL UX FIXES ================== -->
-<style>
-#custom-toast-container { position: fixed; top: 20px; right: 20px; z-index: 999999; display: flex; flex-direction: column; gap: 10px; pointer-events: none; }
-.custom-toast { background: #0d121f; color: #ffffff; border: 1px solid #f9a51a; padding: 8px 25px; border-radius: 8px; box-shadow: 0 4px 14px rgba(0,0,0,0.3); font-family: "Inter", sans-serif; font-size: 14px; opacity: 0; transform: translateY(-20px); transition: all 0.3s ease; pointer-events: auto; max-width: 350px; word-wrap: break-word; }
-.custom-toast.show { opacity: 1; transform: translateY(0); }
-.custom-toast.error { background: #e74c3c; border-left: 4px solid #c0392b; }
-.custom-toast.success { background: #27ae60; border-left: 4px solid #2ecc71; }
-</style>
-<script>
-(function() {
-    // 1. Toast Notification Override
-    const container = document.createElement('div');
-    container.id = 'custom-toast-container';
-    document.body.appendChild(container);
-
-    window.alert = function(message) {
-        const toast = document.createElement('div');
-        toast.className = 'custom-toast';
-        if (typeof message === 'string') {
-            const msg = message.toLowerCase();
-            if (msg.includes('error') || msg.includes('fail')) toast.classList.add('error');
-            else if (msg.includes('success') || msg.includes('saved')) toast.classList.add('success');
+    <!-- ================== GLOBAL UX FIXES ================== -->
+    <style>
+        #custom-toast-container {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            z-index: 999999;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            pointer-events: none;
         }
-        toast.textContent = message;
-        container.appendChild(toast);
-        toast.offsetHeight; // trigger reflow
-        toast.classList.add('show');
-        setTimeout(() => {
-            toast.classList.remove('show');
-            setTimeout(() => toast.remove(), 300);
-        }, 4000);
-    };
 
-    // 2. Mobile Table Auto-Labeler
-    function applyTableDataLabels() {
-        document.querySelectorAll('.card-table').forEach(table => {
-            const headers = Array.from(table.querySelectorAll('thead th')).map(th => th.textContent.trim());
-            if (headers.length === 0) return;
-            table.querySelectorAll('tbody tr').forEach(tr => {
-                tr.querySelectorAll('td').forEach((td, index) => {
-                    if (headers[index] && !td.hasAttribute('data-label')) {
-                        td.setAttribute('data-label', headers[index]);
-                    }
+        .custom-toast {
+            background: #0d121f;
+            color: #ffffff;
+            border: 1px solid #f9a51a;
+            padding: 8px 25px;
+            border-radius: 8px;
+            box-shadow: 0 4px 14px rgba(0, 0, 0, 0.3);
+            font-family: "Inter", sans-serif;
+            font-size: 14px;
+            opacity: 0;
+            transform: translateY(-20px);
+            transition: all 0.3s ease;
+            pointer-events: auto;
+            max-width: 350px;
+            word-wrap: break-word;
+        }
+
+        .custom-toast.show {
+            opacity: 1;
+            transform: translateY(0);
+        }
+
+        .custom-toast.error {
+            background: #e74c3c;
+            border-left: 4px solid #c0392b;
+        }
+
+        .custom-toast.success {
+            background: #27ae60;
+            border-left: 4px solid #2ecc71;
+        }
+    </style>
+    <script>
+        (function () {
+            // 1. Toast Notification Override
+            const container = document.createElement('div');
+            container.id = 'custom-toast-container';
+            document.body.appendChild(container);
+
+            window.alert = function (message) {
+                const toast = document.createElement('div');
+                toast.className = 'custom-toast';
+                if (typeof message === 'string') {
+                    const msg = message.toLowerCase();
+                    if (msg.includes('error') || msg.includes('fail')) toast.classList.add('error');
+                    else if (msg.includes('success') || msg.includes('saved')) toast.classList.add('success');
+                }
+                toast.textContent = message;
+                container.appendChild(toast);
+                toast.offsetHeight; // trigger reflow
+                toast.classList.add('show');
+                setTimeout(() => {
+                    toast.classList.remove('show');
+                    setTimeout(() => toast.remove(), 300);
+                }, 4000);
+            };
+
+            // 2. Mobile Table Auto-Labeler
+            function applyTableDataLabels() {
+                document.querySelectorAll('.card-table').forEach(table => {
+                    const headers = Array.from(table.querySelectorAll('thead th')).map(th => th.textContent.trim());
+                    if (headers.length === 0) return;
+                    table.querySelectorAll('tbody tr').forEach(tr => {
+                        tr.querySelectorAll('td').forEach((td, index) => {
+                            if (headers[index] && !td.hasAttribute('data-label')) {
+                                td.setAttribute('data-label', headers[index]);
+                            }
+                        });
+                    });
                 });
-            });
-        });
-    }
-    /* Optimized: Global MutationObserver removed to prevent DOM thrashing */
-    
-    if (document.readyState === 'loading') {
-        document.addEventListener('DOMContentLoaded', applyTableDataLabels);
-    } else {
-        applyTableDataLabels();
-    }
-})();
-</script>
-<!-- ====================================================== -->
+            }
+            /* Optimized: Global MutationObserver removed to prevent DOM thrashing */
+
+            if (document.readyState === 'loading') {
+                document.addEventListener('DOMContentLoaded', applyTableDataLabels);
+            } else {
+                applyTableDataLabels();
+            }
+        })();
+    </script>
+    <!-- ====================================================== -->
 </body>
+
 </html>
