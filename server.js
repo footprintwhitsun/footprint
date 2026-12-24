@@ -6168,11 +6168,8 @@ app.put('/api/purchase-orders/:id', authenticateToken, requireRole(MANAGER_ROLES
         );
         if (!cur.rows.length) { await client.query('ROLLBACK'); return res.status(404).json({ message: 'Purchase not found' }); }
         const before = cur.rows[0];
-        const beforeItems = (await client.query('SELECT product_barcode, quantity, unit_cost FROM purchase_order_items WHERE po_id = $1 AND COALESCE(tenant_id, 1) = $2', [poIdParam, tenantId])).rows;
-        if (!PO_EDITABLE_STATUSES.includes(String(before.status || '').toLowerCase())) {
-            await client.query('ROLLBACK');
-            return res.status(409).json({ message: 'Only purchases that are still Pending or Ordered can be edited. Use Purchase Return for received goods.' });
-        }
+        const beforeItems = (await client.query('SELECT product_barcode, quantity, unit_cost, selling_price FROM purchase_order_items WHERE po_id = $1 AND COALESCE(tenant_id, 1) = $2', [poIdParam, tenantId])).rows;
+        const isReceived = String(before.status || '').toLowerCase() === 'received';
         const sup = await client.query('SELECT id FROM suppliers WHERE id = $1 AND COALESCE(tenant_id, 1) = $2', [b.supplierId, tenantId]);
         if (!sup.rows.length) { await client.query('ROLLBACK'); return res.status(404).json({ message: 'Supplier not found' }); }
 
@@ -6200,11 +6197,89 @@ app.put('/api/purchase-orders/:id', authenticateToken, requireRole(MANAGER_ROLES
         const tax = taxRate > 0 ? Number((afterDiscount * taxRate / 100).toFixed(2)) : Number(Math.max(0, Number(b.taxAmount || 0)).toFixed(2));
         const shipping = Number(Math.max(0, Number(b.shippingCost || 0)).toFixed(2));
         const total = Number(Math.max(0, afterDiscount + tax + shipping).toFixed(2));
-        const status = ['Pending', 'Ordered'].includes(String(b.purchaseStatus)) ? String(b.purchaseStatus) : 'Pending';
+        const status = isReceived ? 'Received' : (['Pending', 'Ordered'].includes(String(b.purchaseStatus)) ? String(b.purchaseStatus) : 'Pending');
         const paid = Number(before.paid_amount || 0);
         const payStatus = paid >= total && total > 0 ? 'Paid' : (paid > 0 ? 'Partial' : 'Unpaid');
         const termNum = b.payTermNumber !== null && b.payTermNumber !== '' && Number(b.payTermNumber) > 0 ? Math.floor(Number(b.payTermNumber)) : null;
         const termType = ['Days', 'Months'].includes(String(b.payTermType)) ? String(b.payTermType) : null;
+
+        // A received purchase has already added stock: correct stock by the difference between the old and new quantities.
+        const stockChanges = [];
+        if (isReceived) {
+            const oldQty = new Map(); const oldCost = new Map(); const oldSell = new Map();
+            beforeItems.forEach((r) => {
+                oldQty.set(r.product_barcode, Number(((oldQty.get(r.product_barcode) || 0) + Number(r.quantity || 0)).toFixed(3)));
+                oldCost.set(r.product_barcode, Number(r.unit_cost || 0));
+                oldSell.set(r.product_barcode, Number(r.selling_price || 0));
+            });
+            const newQty = new Map();
+            items.forEach((it) => newQty.set(it.barcode, Number(((newQty.get(it.barcode) || 0) + it.qty).toFixed(3))));
+            const brRow = before.branch_id ? await client.query('SELECT name FROM branches WHERE id = $1', [before.branch_id]) : { rows: [] };
+            const branchName = (brRow.rows[0] && brRow.rows[0].name) || DEFAULT_BRANCH_NAME;
+            for (const bc of new Set([...oldQty.keys(), ...newQty.keys()])) {
+                const delta = Number(((newQty.get(bc) || 0) - (oldQty.get(bc) || 0)).toFixed(3));
+                const ni = items.find((i) => i.barcode === bc);
+                const costChanged = !!ni && ni.unitCost > 0 && Math.abs(ni.unitCost - (oldCost.get(bc) || 0)) > 0.0049;
+                const sellChanged = !!ni && ni.sellingPrice > 0 && Math.abs(ni.sellingPrice - (oldSell.get(bc) || 0)) > 0.0049;
+                if (delta === 0 && !costChanged && !sellChanged) continue;
+                const pr = await client.query('SELECT id, name, stock, stock_levels FROM products WHERE barcode = $1 AND COALESCE(tenant_id, 1) = $2 FOR UPDATE', [bc, tenantId]);
+                if (!pr.rows.length) {
+                    if (delta !== 0) { await client.query('ROLLBACK'); return res.status(409).json({ message: `Product ${bc} no longer exists, so its stock cannot be corrected.` }); }
+                    continue;
+                }
+                const prod = pr.rows[0];
+                const levels = (prod.stock_levels && typeof prod.stock_levels === 'object') ? prod.stock_levels : {};
+                const prevBranch = Object.prototype.hasOwnProperty.call(levels, branchName) ? Number(levels[branchName] || 0) : Number(prod.stock || 0);
+                if (delta < 0 && prevBranch + delta < -0.0005) {
+                    await client.query('ROLLBACK');
+                    return res.status(409).json({ message: `Cannot reduce "${prod.name}" by ${Math.abs(delta)}: only ${prevBranch} in stock at ${branchName} (the rest has already been sold or moved).` });
+                }
+                const newBranch = Number((prevBranch + delta).toFixed(3));
+                const newTotal = Number((Number(prod.stock || 0) + delta).toFixed(3));
+                await client.query(
+                    `UPDATE products SET stock = $1::numeric,
+                         stock_levels = jsonb_set(COALESCE(stock_levels, '{}'::jsonb), ARRAY[$2::text], to_jsonb($3::numeric)),
+                         cost_price = CASE WHEN $4::boolean THEN $5::numeric ELSE cost_price END,
+                         price = CASE WHEN $6::boolean THEN $7::numeric ELSE price END
+                     WHERE id = $8 AND COALESCE(tenant_id, 1) = $9`,
+                    [newTotal, branchName, newBranch, costChanged, ni ? ni.unitCost : 0, sellChanged, ni ? ni.sellingPrice : 0, prod.id, tenantId]
+                );
+                if (delta !== 0) {
+                    // Batches and the stock audit trail are best-effort: a problem here must not undo the correction itself.
+                    await client.query('SAVEPOINT po_edit_extras');
+                    try {
+                        let remaining = Math.round(Math.abs(delta));
+                        if (remaining > 0 && before.branch_id) {
+                            if (delta > 0) {
+                                await client.query(
+                                    `UPDATE product_batches SET quantity = quantity + $1, quantity_available = quantity_available + $1, quantity_received = quantity_received + $1
+                                     WHERE id = (SELECT id FROM product_batches WHERE product_barcode = $2 AND branch_id = $3 AND COALESCE(tenant_id, 1) = $4 AND status = 'Active' ORDER BY created_at DESC, id DESC LIMIT 1)`,
+                                    [remaining, bc, before.branch_id, tenantId]);
+                            } else {
+                                const bs = await client.query(
+                                    `SELECT id, quantity_available FROM product_batches WHERE product_barcode = $1 AND branch_id = $2 AND COALESCE(tenant_id, 1) = $3 AND quantity_available > 0
+                                     ORDER BY created_at DESC, id DESC FOR UPDATE`, [bc, before.branch_id, tenantId]);
+                                for (const bt of bs.rows) {
+                                    if (remaining <= 0) break;
+                                    const take = Math.min(remaining, Number(bt.quantity_available));
+                                    await client.query('UPDATE product_batches SET quantity = GREATEST(0, quantity - $1), quantity_available = quantity_available - $1 WHERE id = $2', [take, bt.id]);
+                                    remaining -= take;
+                                }
+                            }
+                        }
+                        await client.query(
+                            `INSERT INTO inventory_audit_log (action_type, product_barcode, quantity_before, quantity_after, reference_id, reference_type, user_id, branch_id, tenant_id, notes)
+                             VALUES ('Stock Adjustment', $1, ROUND($2::numeric), ROUND($3::numeric), $4, 'Purchase Order Edit', $5, $6, $7, $8)`,
+                            [bc, prevBranch, newBranch, poIdParam, req.user.id || null, before.branch_id || null, tenantId, `Purchase ${before.reference_no || poIdParam} edited: quantity ${oldQty.get(bc) || 0} -> ${newQty.get(bc) || 0}`]);
+                        await client.query('RELEASE SAVEPOINT po_edit_extras');
+                    } catch (extraErr) {
+                        console.warn('PO edit: batch/audit-trail update skipped:', extraErr.message);
+                        await client.query('ROLLBACK TO SAVEPOINT po_edit_extras');
+                    }
+                }
+                stockChanges.push({ barcode: bc, name: prod.name, branch: branchName, old_qty: prevBranch, new_qty: newBranch, variance: delta, purchase_qty_before: oldQty.get(bc) || 0, purchase_qty_after: newQty.get(bc) || 0, cost_updated: costChanged, price_updated: sellChanged });
+            }
+        }
 
         await client.query(
             `UPDATE purchase_orders SET
@@ -6256,10 +6331,12 @@ app.put('/api/purchase-orders/:id', authenticateToken, requireRole(MANAGER_ROLES
             paid_amount: paid,
             item_count: items.length,
             changes,
+            stock_adjusted: stockChanges.length > 0,
+            stock_changes: stockChanges,
             items_before: beforeItems.map((r) => ({ barcode: r.product_barcode, qty: Number(r.quantity), price: Number(r.unit_cost) })),
             items: items.map((it) => ({ barcode: it.barcode, qty: it.qty, price: it.unitCost, selling_price: it.sellingPrice, line_total: it.lineTotal }))
         }).catch(() => {});
-        res.json({ success: true, id: poIdParam, total, payment_status: payStatus });
+        res.json({ success: true, id: poIdParam, total, payment_status: payStatus, stock_changes: stockChanges });
     } catch (err) {
         await client.query('ROLLBACK').catch(() => {});
         console.error('PUT /api/purchase-orders/:id error:', err);

@@ -924,6 +924,10 @@
         if (d.quantity_adjusted !== undefined && !(Array.isArray(d.items) && d.items.length)) {
             parts.push(`${d.product_name || d.product_barcode || ''} (${Number(d.quantity_adjusted) >= 0 ? '+' : ''}${d.quantity_adjusted})`);
         }
+        if (Array.isArray(d.stock_changes) && d.stock_changes.length) {
+            const sc = d.stock_changes.slice(0, 2).map(c => `${c.name || c.barcode} (${c.old_qty} → ${c.new_qty}, ${Number(c.variance) >= 0 ? '+' : ''}${c.variance})`).join(', ');
+            parts.push(`Stock adjusted: ${sc}${d.stock_changes.length > 2 ? ', …' : ''}`);
+        }
         if (d.reason) parts.push(`Reason: ${d.reason}`);
 
         if (!parts.length) {

@@ -1100,12 +1100,7 @@
                 OkwUI.toast(po.message || 'Could not load this purchase', 'danger');
                 return;
             }
-            if (!['pending', 'ordered'].includes(String(po.status || '').toLowerCase())) {
-                OkwUI.toast('Only Pending or Ordered purchases can be edited', 'warning');
-                OkwUI.allowLeave();
-                setTimeout(() => { window.location.href = '/inventory?tab=orders'; }, 1200);
-                return;
-            }
+            const isReceivedPo = String(po.status || '').toLowerCase() === 'received';
             document.title = 'Edit Purchase';
             const h = document.querySelector('.okw-page-title');
             if (h) h.textContent = 'Edit Purchase';
@@ -1119,8 +1114,15 @@
             const stSel = document.getElementById('poStatus');
             if (stSel) {
                 const rcv = stSel.querySelector('option[value="Received"]');
-                if (rcv) rcv.remove();
-                stSel.value = po.status;
+                if (isReceivedPo) { stSel.value = 'Received'; stSel.disabled = true; }
+                else { if (rcv) rcv.remove(); stSel.value = po.status; }
+            }
+            if (isReceivedPo) {
+                const note = document.createElement('div');
+                note.style.cssText = 'margin:0 0 14px;padding:10px 14px;border-radius:10px;border:1px solid #f59e0b;background:#fffbeb;color:#78350f;font-size:13px;';
+                note.textContent = 'This purchase has already been received. Changing a quantity corrects the stock by the difference (for example 10 changed to 8 removes 2 from stock). Stock cannot go below zero.';
+                const form = document.getElementById('addPurchaseForm');
+                if (form) form.parentNode.insertBefore(note, form);
             }
             setVal('poPayTermNumber', po.pay_term_number || '');
             setVal('poPayTermType', po.pay_term_type || '');
