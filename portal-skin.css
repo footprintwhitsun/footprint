@@ -104,6 +104,17 @@
     --info-bg: rgba(125, 195, 235, 0.14);
 }
 
+:root[data-color-scheme] {
+    --color-primary: var(--brand) !important;
+    --color-primary-hover: var(--brand-hover) !important;
+    --primary-color: var(--brand) !important;
+    --secondary-color: var(--brand-hover) !important;
+    --p-color-primary: var(--brand) !important;
+    --p-color-primary-hover: var(--brand-hover) !important;
+    --color-accent: var(--brick) !important;
+    --accent-color: var(--brick) !important;
+}
+
 /* ---- 1b. Color Schemes (5 curated palettes, light + dark) -------------- */
 :root[data-color-scheme="emerald"],
 [data-theme="light"][data-color-scheme="emerald"] {
@@ -772,12 +783,12 @@ body.sidebar-collapsed .sidebar .nav-subgroup-label {
     transform: none !important;
 }
 
-/* active: a neutral pill, label unchanged in size; no coloured bar, no glow */
+/* active: tinted pill with brand text & icon so color theme shows in nav */
 .sidebar .nav-item.active,
 .sidebar .nav-links a.active {
     background: var(--frame-active) !important;
-    color: var(--ink) !important;
-    font-weight: 500 !important;
+    color: var(--brand) !important;
+    font-weight: 600 !important;
     box-shadow: none !important;
 }
 
@@ -785,7 +796,7 @@ body.sidebar-collapsed .sidebar .nav-subgroup-label {
 .sidebar .nav-item.active svg,
 .sidebar .nav-links a.active i,
 .sidebar .nav-links a.active svg {
-    color: var(--ink) !important;
+    color: var(--brand) !important;
     transform: none !important;
 }
 
@@ -1495,7 +1506,30 @@ a.okw-btn {
 
 .btn-primary,
 .btn-pay-main,
-.btn-invoice {
+.btn-invoice,
+.btn-add,
+.btn-save,
+.btn-submit,
+.pf-submit,
+.um-btn-primary,
+.super-btn-primary,
+.btn-upload,
+.btn-confirm,
+.cd-btn-primary,
+.pf-theme-btn.active,
+.okw-pos-nav-btn.active,
+.okw-expand-btn-primary,
+.cart-summary .actions .btn-payment-cash,
+button[style*="background:#273990" i],
+button[style*="background: #273990" i],
+button[style*="background:#1F3A60" i],
+button[style*="background: #1F3A60" i],
+button[style*="background:#182888" i],
+button[style*="background: #182888" i],
+a[style*="background:#273990" i],
+a[style*="background: #273990" i],
+a[style*="background:#1F3A60" i],
+a[style*="background: #1F3A60" i] {
     background: var(--brand) !important;
     background-image: none !important;
     border: 1px solid var(--brand) !important;
@@ -1504,15 +1538,58 @@ a.okw-btn {
 
 [data-theme="dark"] .btn-primary,
 [data-theme="dark"] .btn-pay-main,
-[data-theme="dark"] .btn-invoice {
+[data-theme="dark"] .btn-invoice,
+[data-theme="dark"] .btn-add,
+[data-theme="dark"] .btn-save,
+[data-theme="dark"] .btn-submit,
+[data-theme="dark"] .pf-submit,
+[data-theme="dark"] .um-btn-primary,
+[data-theme="dark"] .super-btn-primary,
+[data-theme="dark"] .btn-upload,
+[data-theme="dark"] .btn-confirm,
+[data-theme="dark"] .cd-btn-primary,
+[data-theme="dark"] .pf-theme-btn.active,
+[data-theme="dark"] .okw-pos-nav-btn.active,
+[data-theme="dark"] .okw-expand-btn-primary,
+[data-theme="dark"] .cart-summary .actions .btn-payment-cash,
+[data-theme="dark"] button[style*="background:#273990" i],
+[data-theme="dark"] button[style*="background: #273990" i],
+[data-theme="dark"] button[style*="background:#1F3A60" i],
+[data-theme="dark"] button[style*="background: #1F3A60" i],
+[data-theme="dark"] button[style*="background:#182888" i],
+[data-theme="dark"] button[style*="background: #182888" i],
+[data-theme="dark"] a[style*="background:#273990" i],
+[data-theme="dark"] a[style*="background: #273990" i],
+[data-theme="dark"] a[style*="background:#1F3A60" i],
+[data-theme="dark"] a[style*="background: #1F3A60" i] {
+    background: var(--brand) !important;
+    border-color: var(--brand) !important;
     color: #0E131A !important;
 }
 
 .btn-primary:hover,
 .btn-pay-main:hover,
-.btn-invoice:hover {
+.btn-invoice:hover,
+.btn-add:hover,
+.btn-save:hover,
+.btn-submit:hover,
+.pf-submit:hover,
+.um-btn-primary:hover,
+.super-btn-primary:hover,
+.btn-upload:hover,
+.btn-confirm:hover,
+.cd-btn-primary:hover,
+.okw-expand-btn-primary:hover,
+.cart-summary .actions .btn-payment-cash:hover {
     background: var(--brand-hover) !important;
     border-color: var(--brand-hover) !important;
+}
+
+.super-btn-amber,
+.btn-sample {
+    background: var(--brick) !important;
+    border-color: var(--brick) !important;
+    color: #0f172a !important;
 }
 
 .btn-white,
@@ -1583,10 +1660,14 @@ a.okw-btn {
 }
 
 .okw-btn-outline:hover,
-.pos-btn-action:not(.primary):hover {
-    background: var(--sheet-2) !important;
-    border-color: var(--ink-2) !important;
-    color: var(--ink) !important;
+.pos-btn-action:not(.primary):hover,
+.super-btn:not(.super-btn-primary):not(.super-btn-amber):hover,
+.um-btn:not(.um-btn-primary):hover,
+.cust-act-btn:hover,
+.sr-hist-btn:hover {
+    background: var(--frame-hover) !important;
+    border-color: var(--brand) !important;
+    color: var(--brand) !important;
 }
 
 input[type="text"],
@@ -2683,11 +2764,11 @@ h1 {
 }
 
 .sidebar .nav-item:hover:not(.active) {
-    background: rgba(39, 57, 144, 0.05);
+    background: var(--frame-hover);
 }
 
 .sidebar .nav-item.active {
-    background: rgba(39, 57, 144, 0.10);
+    background: var(--frame-active);
     color: var(--brand);
     font-weight: 600;
 }
