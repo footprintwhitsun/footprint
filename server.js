@@ -3603,7 +3603,7 @@ app.get('/api/products/full', authenticateToken, async (req, res) => {
             if (pageIds.length === 0) {
                 finalRows = [];
             } else {
-                const full = await fullSelect(`WHERE p.id = ANY($1::int[])`, [pageIds]);
+                const full = await fullSelect(`WHERE p.tenant_id = $1 AND p.id = ANY($2::int[])`, [_initTenant, pageIds]);
                 finalRows = full.rows.map(p => { displayStock(p); delete p.calculated_total; return p; });
             }
         } else {

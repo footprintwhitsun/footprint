@@ -251,6 +251,20 @@
             </div>
 
             <div class="um-card">
+                <div class="um-pager" style="border-top:none;border-bottom:1px solid var(--edge,#e2e8f0);">
+                    <span id="userCountInfo">Showing 0 users</span>
+                    <div class="um-pager-right">
+                        <span>Rows:</span>
+                        <select id="rowsPerPage" class="um-select" style="height:30px;" data-onchange="changeRowsPerPage()">
+                            <option value="10">10</option>
+                            <option value="25">25</option>
+                            <option value="100">100</option>
+                        </select>
+                        <span id="pageInfo">Page 1 of 1</span>
+                        <button type="button" class="um-pg-btn" id="btnPrev" data-onclick="changePage(-1)" disabled aria-label="Previous page"><i class="fas fa-chevron-left"></i></button>
+                        <button type="button" class="um-pg-btn" id="btnNext" data-onclick="changePage(1)" disabled aria-label="Next page"><i class="fas fa-chevron-right"></i></button>
+                    </div>
+                </div>
                 <div class="um-tbl-wrap">
                     <table id="usersTable" class="users-table" data-print-title="Users Directory">
                         <thead>
@@ -272,20 +286,6 @@
                             <tr class="okw-sk-tr" aria-hidden="true"><td><span class="okw-sk-bar" style="width:136px;"></span></td><td><span class="okw-sk-bar" style="width:68px;"></span></td><td><span class="okw-sk-bar" style="width:94px;"></span></td><td><span class="okw-sk-bar" style="width:74px;"></span></td><td><span class="okw-sk-bar" style="width:86px;"></span></td><td><span class="okw-sk-bar" style="width:62px;"></span></td><td><span class="okw-sk-bar" style="width:110px;"></span></td></tr>
                         </tbody>
                     </table>
-                </div>
-                <div class="um-pager">
-                    <span id="userCountInfo">Showing 0 users</span>
-                    <div class="um-pager-right">
-                        <span>Rows:</span>
-                        <select id="rowsPerPage" class="um-select" style="height:30px;" data-onchange="changeRowsPerPage()">
-                            <option value="10">10</option>
-                            <option value="25">25</option>
-                            <option value="100">100</option>
-                        </select>
-                        <span id="pageInfo">Page 1 of 1</span>
-                        <button type="button" class="um-pg-btn" id="btnPrev" data-onclick="changePage(-1)" disabled aria-label="Previous page"><i class="fas fa-chevron-left"></i></button>
-                        <button type="button" class="um-pg-btn" id="btnNext" data-onclick="changePage(1)" disabled aria-label="Next page"><i class="fas fa-chevron-right"></i></button>
-                    </div>
                 </div>
             </div>
         </div>

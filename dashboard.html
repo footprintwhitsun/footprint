@@ -173,11 +173,15 @@
             .kpi-cell { border-left: 0; border-top: 1px solid var(--edge, #e2e8f0); }
             .kpi-cell.lead { grid-column: 1 / -1; border-top: 0; }
         }
-        @media (max-width: 768px) {
+        @media (max-width: 992px) {
             .okw-page-header {
                 flex-direction: column !important;
                 align-items: stretch !important;
-                gap: 12px !important;
+                gap: 10px !important;
+            }
+            .okw-page-header-text {
+                flex: 0 0 auto !important;
+                width: 100% !important;
             }
             .okw-page-header-actions.super-controls {
                 display: grid !important;

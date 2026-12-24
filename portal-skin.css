@@ -1558,6 +1558,19 @@ footer.okw-sub-footer,
         margin: 0 !important;
     }
 
+    .okw-page-header {
+        flex-direction: column !important;
+        align-items: stretch !important;
+        gap: 10px !important;
+        padding: 0 0 12px 0 !important;
+        margin: 0 0 12px 0 !important;
+    }
+
+    .okw-page-header-text {
+        flex: 0 0 auto !important;
+        width: 100% !important;
+    }
+
     .header,
     header.header {
         flex-direction: column;
@@ -2692,7 +2705,8 @@ html, body {
         display: none;
         position: fixed !important;
         inset: 0 !important;
-        background: rgba(15, 23, 42, 0.45) !important;
+        background: rgba(15, 23, 42, 0.25) !important;
+        pointer-events: none !important;
         z-index: 10010 !important;
     }
 

@@ -1527,6 +1527,18 @@ tr:last-child td {
                         <i class="fas fa-search" style="position: absolute; left: 15px; top: 50%; transform: translateY(-50%); color: #888;"></i>
                     </div>
                 </div>
+                <!-- Pagination -->
+                <div id="proformaPagination" class="pagination-container" style="margin-top:0;margin-bottom:12px;">
+                    <div class="pagination-info" id="proformaPaginationInfo">Showing 0-0 of 0</div>
+                    <div class="pagination-controls">
+                        <button class="pagination-btn" id="proformaPrevBtn" data-onclick="changePage('proforma', -1)" disabled>
+                            <i class="fas fa-chevron-left"></i> Previous
+                        </button>
+                        <button class="pagination-btn" id="proformaNextBtn" data-onclick="changePage('proforma', 1)" disabled>
+                            Next <i class="fas fa-chevron-right"></i>
+                        </button>
+                    </div>
+                </div>
                 <div class="table-container">
                     <table class="proforma-table">
                         <thead>
@@ -1548,19 +1560,6 @@ tr:last-child td {
                             </tr>
                         </tbody>
                     </table>
-                </div>
-                
-                <!-- Pagination -->
-                <div id="proformaPagination" class="pagination-container">
-                    <div class="pagination-info" id="proformaPaginationInfo">Showing 0-0 of 0</div>
-                    <div class="pagination-controls">
-                        <button class="pagination-btn" id="proformaPrevBtn" data-onclick="changePage('proforma', -1)" disabled>
-                            <i class="fas fa-chevron-left"></i> Previous
-                        </button>
-                        <button class="pagination-btn" id="proformaNextBtn" data-onclick="changePage('proforma', 1)" disabled>
-                            Next <i class="fas fa-chevron-right"></i>
-                        </button>
-                    </div>
                 </div>
             </div>
         </div>
@@ -1809,6 +1808,18 @@ tr:last-child td {
                         <i class="fas fa-search" style="position: absolute; left: 15px; top: 50%; transform: translateY(-50%); color: #888;"></i>
                     </div>
                 </div>
+                <!-- Pagination -->
+                <div id="transactionsPagination" class="pagination-container" style="margin-top:0;margin-bottom:12px;">
+                    <div class="pagination-info" id="transactionsPaginationInfo">Showing 0-0 of 0</div>
+                    <div class="pagination-controls">
+                        <button class="pagination-btn" id="transactionsPrevBtn" data-onclick="changePage('transactions', -1)" disabled>
+                            <i class="fas fa-chevron-left"></i> Previous
+                        </button>
+                        <button class="pagination-btn" id="transactionsNextBtn" data-onclick="changePage('transactions', 1)" disabled>
+                            Next <i class="fas fa-chevron-right"></i>
+                        </button>
+                    </div>
+                </div>
                 <div class="table-container">
                     <table class="transactions-table">
                         <thead>
@@ -1829,19 +1840,6 @@ tr:last-child td {
                             </tr>
                         </tbody>
                     </table>
-                </div>
-                
-                <!-- Pagination -->
-                <div id="transactionsPagination" class="pagination-container">
-                    <div class="pagination-info" id="transactionsPaginationInfo">Showing 0-0 of 0</div>
-                    <div class="pagination-controls">
-                        <button class="pagination-btn" id="transactionsPrevBtn" data-onclick="changePage('transactions', -1)" disabled>
-                            <i class="fas fa-chevron-left"></i> Previous
-                        </button>
-                        <button class="pagination-btn" id="transactionsNextBtn" data-onclick="changePage('transactions', 1)" disabled>
-                            Next <i class="fas fa-chevron-right"></i>
-                        </button>
-                    </div>
                 </div>
             </div>
         </div>

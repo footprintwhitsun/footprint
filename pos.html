@@ -5329,9 +5329,7 @@
 
         // Sidebar stays open unless the user toggles it (or taps backdrop / presses Escape on mobile).
 
-        if (backdrop) {
-            backdrop.addEventListener('click', () => setMobileOpen(false));
-        }
+        // Mobile sidebar only closes via the hamburger toggle button or Escape.
         document.addEventListener('keydown', (e) => {
             if (e.key === 'Escape' && sidebar.classList.contains('mobile-open')) {
                 setMobileOpen(false);
