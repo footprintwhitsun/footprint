@@ -699,6 +699,20 @@
                                 <button type="button" class="pf-theme-btn" id="btnThemeDark" data-onclick="setProfileTheme('dark')"><i class="fas fa-moon"></i> Dark</button>
                             </div>
                         </div>
+
+                        <div class="pf-pref-row" style="margin-top:12px;flex-direction:column;align-items:stretch;gap:10px;">
+                            <div>
+                                <div style="font-size:13.5px;font-weight:600;color:var(--ink,#0f172a);">Color Theme</div>
+                                <div style="font-size:12px;color:var(--muted,#64748b);">Choose an accent palette for buttons, navigation, and highlights</div>
+                            </div>
+                            <div style="display:flex;flex-wrap:wrap;gap:8px;" id="pfColorSchemes">
+                                <button type="button" class="pf-theme-btn" data-scheme="navy" data-onclick="setProfileColorScheme('navy')"><span style="width:12px;height:12px;border-radius:4px;background:linear-gradient(135deg,#273990 62%,#F9A51A 62%);display:inline-block;"></span> Royal Navy</button>
+                                <button type="button" class="pf-theme-btn" data-scheme="emerald" data-onclick="setProfileColorScheme('emerald')"><span style="width:12px;height:12px;border-radius:4px;background:linear-gradient(135deg,#047857 62%,#D97706 62%);display:inline-block;"></span> Emerald Forest</button>
+                                <button type="button" class="pf-theme-btn" data-scheme="slate" data-onclick="setProfileColorScheme('slate')"><span style="width:12px;height:12px;border-radius:4px;background:linear-gradient(135deg,#334155 62%,#0284C7 62%);display:inline-block;"></span> Slate Charcoal</button>
+                                <button type="button" class="pf-theme-btn" data-scheme="plum" data-onclick="setProfileColorScheme('plum')"><span style="width:12px;height:12px;border-radius:4px;background:linear-gradient(135deg,#6D28D9 62%,#EC4899 62%);display:inline-block;"></span> Royal Plum</button>
+                                <button type="button" class="pf-theme-btn" data-scheme="amber" data-onclick="setProfileColorScheme('amber')"><span style="width:12px;height:12px;border-radius:4px;background:linear-gradient(135deg,#B45309 62%,#0F766E 62%);display:inline-block;"></span> Amber Terracotta</button>
+                            </div>
+                        </div>
                     </section>
                 </div>
 
@@ -843,6 +857,10 @@
             const theme = document.documentElement.getAttribute('data-theme') || localStorage.getItem('okwesiwa_theme') || 'light';
             document.getElementById('btnThemeLight')?.classList.toggle('active', theme !== 'dark');
             document.getElementById('btnThemeDark')?.classList.toggle('active', theme === 'dark');
+            const scheme = document.documentElement.getAttribute('data-color-scheme') || localStorage.getItem('okwesiwa_color_scheme') || 'navy';
+            document.querySelectorAll('#pfColorSchemes [data-scheme]').forEach(el => {
+                el.classList.toggle('active', el.getAttribute('data-scheme') === scheme);
+            });
         }
 
         function setProfileTheme(mode) {
@@ -859,7 +877,18 @@
             const df = document.getElementById('okw-dark-fixes');
             if (df) df.disabled = mode !== 'dark';
             syncThemeButtons();
+            window.dispatchEvent(new CustomEvent('okw:themechange'));
         }
+
+        function setProfileColorScheme(scheme) {
+            document.documentElement.setAttribute('data-color-scheme', scheme);
+            localStorage.setItem('okwesiwa_color_scheme', scheme);
+            if (user && user.id) localStorage.setItem(`okwesiwa_color_scheme_${user.id}`, scheme);
+            syncThemeButtons();
+            window.dispatchEvent(new CustomEvent('okw:themechange'));
+        }
+
+        window.addEventListener('okw:themechange', syncThemeButtons);
 
         populateProfile(user);
         syncThemeButtons();

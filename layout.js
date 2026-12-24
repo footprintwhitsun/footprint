@@ -284,6 +284,7 @@
         localStorage.setItem(themeKey(), t);
         localStorage.setItem('okwesiwa_theme', t);
         updateThemeDropdownUI(t, getColorScheme());
+        window.dispatchEvent(new CustomEvent('okw:themechange'));
     }
 
     function applyColorScheme(scheme) {
@@ -292,7 +293,12 @@
         localStorage.setItem(colorSchemeKey(), valid);
         localStorage.setItem('okwesiwa_color_scheme', valid);
         updateThemeDropdownUI(getTheme(), valid);
+        window.dispatchEvent(new CustomEvent('okw:themechange'));
     }
+
+    window.addEventListener('okw:themechange', () => {
+        updateThemeDropdownUI(getTheme(), getColorScheme());
+    });
 
     applyTheme(getTheme());
     applyColorScheme(getColorScheme());
