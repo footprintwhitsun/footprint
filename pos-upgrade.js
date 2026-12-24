@@ -465,6 +465,9 @@
         try {
             box.style.display = 'block';
             if (!list.length) {
+                // buzz once when the typed search stops finding anything (not on every extra key)
+                if (!window.__okwLastSearchEmpty && typeof window.okwSound === 'function') window.okwSound('error');
+                window.__okwLastSearchEmpty = true;
                 box.innerHTML = `
                     <div style="display:flex;justify-content:space-between;align-items:center;padding:6px 12px;background:#f8fafc;border-bottom:1px solid #e2e8f0;font-size:11.5px;color:#64748b;">
                         <span>0 matches</span>
@@ -475,6 +478,7 @@
                 box.querySelector('[data-collapse-search]').onclick = collapseSearchResults;
                 return;
             }
+            window.__okwLastSearchEmpty = false;
             const t = activeTab();
             box.innerHTML = `
                 <div style="display:flex;justify-content:space-between;align-items:center;padding:6px 12px;background:#f8fafc;border-bottom:1px solid #e2e8f0;font-size:11.5px;color:#64748b;position:sticky;top:0;z-index:1;">
@@ -529,6 +533,7 @@
 
     function addProductToCart(product, qty = 1) {
         if (Number(product.stock || 0) <= 0) {
+            if (typeof window.okwSound === 'function') window.okwSound('error');
             OkwUI.toast(`${product.name || 'This item'} is out of stock and cannot be sold.`, 'danger');
             return;
         }

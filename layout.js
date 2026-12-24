@@ -290,6 +290,10 @@
         window.dispatchEvent(new CustomEvent('okw:themechange'));
     }
 
+    function toggleTheme() {
+        applyTheme(getTheme() === 'dark' ? 'light' : 'dark');
+    }
+
     function applyColorScheme(scheme) {
         const valid = COLOR_SCHEMES.some(s => s.id === scheme) ? scheme : 'navy';
         document.documentElement.setAttribute('data-color-scheme', valid);

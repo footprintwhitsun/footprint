@@ -7096,5 +7096,31 @@ document.getElementById('btnCloseSupStmt').addEventListener('click', function(){
 })();
 </script>
 <!-- ====================================================== -->
+    <script>
+        // Product form: suggest the company's own units (Products > Units) instead of the sample list.
+        (function loadUnitSuggestions() {
+            const run = async () => {
+                const list = document.getElementById('unitPresetList');
+                if (!list) return;
+                try {
+                    const t = localStorage.getItem('authToken') || localStorage.getItem('token') || sessionStorage.getItem('token');
+                    const headers = (t && t !== 'null' && t !== 'undefined') ? { 'Authorization': `Bearer ${t}` } : {};
+                    const r = await fetch('/api/units', { headers, credentials: 'include' });
+                    if (!r.ok) return;
+                    const d = await r.json().catch(() => ({}));
+                    const units = (Array.isArray(d) ? d : (d.units || [])).filter(u => u && !u.is_multiple && (u.name || u.alt_unit));
+                    if (!units.length) return;
+                    list.innerHTML = '';
+                    units.forEach(u => {
+                        const o = document.createElement('option');
+                        o.value = u.name || u.alt_unit;
+                        if (u.short_name && u.short_name !== o.value) o.label = u.short_name;
+                        list.appendChild(o);
+                    });
+                } catch (_) { /* keep the built-in suggestions */ }
+            };
+            if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', run); else run();
+        })();
+    </script>
 </body>
 </html>

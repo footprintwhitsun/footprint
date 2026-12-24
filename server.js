@@ -1396,6 +1396,90 @@ async function initDb() {
             }
         }
 
+        // One-time data fix: load Okwesiwa's units (from their old system's Units export) and point existing
+        // products at them, so the till, stock and receipts show BOX / BAG / LITRE etc. instead of a generic PC.
+        // Runs once (recorded in okw_data_fixes); units already present are kept and only get their short name set.
+        {
+            const OKW_UNITS = [
+                ['BAG', 'BAG', ['bag', 'bags']],
+                ['BOX', 'BX', ['box', 'boxes', 'bx']],
+                ['BUCKETS', 'BKT', ['bucket', 'buckets', 'bkt']],
+                ['BUNDLE', 'BND', ['bundle', 'bundles', 'bnd', 'bdl']],
+                ['DOZEN', 'DZN', ['dozen', 'dozens', 'dzn']],
+                ['GALLON', 'gal', ['gallon', 'gallons', 'gal']],
+                ['KILO GRAM', 'KG', ['kilo gram', 'kilogram', 'kilograms', 'kilo', 'kg', 'kgs']],
+                ['LITRE', 'LTR', ['litre', 'litres', 'liter', 'liters', 'ltr', 'lt']],
+                ['PACK', 'PK', ['pack', 'packs', 'pk']],
+                ['PAIRS', 'PR', ['pair', 'pairs', 'pr']],
+                ['PIECES', 'Pc(s)', ['piece', 'pieces', 'pc', 'pcs', 'pc(s)', 'pieces (pc(s))', 'each']],
+                ['ROLL', 'RL', ['roll', 'rolls', 'rl']],
+                ['SET', 'ST', ['set', 'sets', 'st']]
+            ];
+            const FIX_KEY = 'okwesiwa_units_v1';
+            let client;
+            try {
+                await (adminPool || pool).query(`CREATE TABLE IF NOT EXISTS okw_data_fixes (fix_key VARCHAR(80) PRIMARY KEY, applied_at TIMESTAMPTZ DEFAULT NOW(), details TEXT DEFAULT '')`);
+                const done = await pool.query('SELECT 1 FROM okw_data_fixes WHERE fix_key = $1', [FIX_KEY]);
+                if (!done.rows.length) {
+                    const ddl = adminPool || pool;
+                    await ddl.query(`CREATE TABLE IF NOT EXISTS unit_conversions (
+                        id SERIAL PRIMARY KEY, tenant_id INTEGER DEFAULT 1, name VARCHAR(80) DEFAULT '', short_name VARCHAR(30) DEFAULT '',
+                        allow_decimal BOOLEAN DEFAULT FALSE, is_multiple BOOLEAN DEFAULT FALSE, base_unit VARCHAR(60) NOT NULL,
+                        alt_unit VARCHAR(60) NOT NULL, factor NUMERIC(12,4) NOT NULL, notes VARCHAR(200) DEFAULT '', created_at TIMESTAMPTZ DEFAULT NOW())`);
+                    for (const col of [`name VARCHAR(80) DEFAULT ''`, `short_name VARCHAR(30) DEFAULT ''`, `allow_decimal BOOLEAN DEFAULT FALSE`, `is_multiple BOOLEAN DEFAULT FALSE`]) {
+                        await ddl.query(`ALTER TABLE unit_conversions ADD COLUMN IF NOT EXISTS ${col}`).catch(() => { });
+                    }
+                    client = await pool.connect();
+                    await client.query('BEGIN');
+                    await client.query(`SELECT set_config('app.current_tenant', '1', true), set_config('app.is_super_admin', 'false', true)`);
+                    let added = 0, productsUpdated = 0, samplesRemoved = 0;
+                    for (const [name, short, aliases] of OKW_UNITS) {
+                        const ex = await client.query(
+                            `SELECT id FROM unit_conversions WHERE COALESCE(tenant_id, 1) = 1 AND COALESCE(is_multiple, FALSE) = FALSE AND LOWER(TRIM(COALESCE(NULLIF(name, ''), alt_unit))) = LOWER($1) ORDER BY id LIMIT 1`,
+                            [name]
+                        );
+                        if (ex.rows.length) {
+                            await client.query(`UPDATE unit_conversions SET name = $1, short_name = $2 WHERE id = $3`, [name, short, ex.rows[0].id]);
+                        } else {
+                            await client.query(
+                                `INSERT INTO unit_conversions (tenant_id, name, short_name, allow_decimal, is_multiple, base_unit, alt_unit, factor, notes)
+                                 VALUES (1, $1, $2, FALSE, FALSE, $1, $1, 1, 'Imported from OKWESIWA LTD units list')`,
+                                [name, short]
+                            );
+                            added++;
+                        }
+                        const up = await client.query(
+                            `UPDATE products SET selling_unit = $1
+                             WHERE COALESCE(tenant_id, 1) = 1 AND LOWER(TRIM(selling_unit)) = ANY($2::text[]) AND selling_unit IS DISTINCT FROM $1`,
+                            [name, aliases]
+                        );
+                        productsUpdated += up.rowCount || 0;
+                    }
+                    // Remove the demo units the app seeds into an empty table (cement pallets, rods per tonne...),
+                    // only while untouched (same notes) and not used by any product.
+                    const del = await client.query(
+                        `DELETE FROM unit_conversions uc
+                         WHERE COALESCE(uc.tenant_id, 1) = 1
+                           AND (uc.name, uc.notes) IN (('Piece','Standard single item unit'), ('Kilogram','Weight in kilograms (decimals allowed)'),
+                               ('Metre','Length in metres (decimals allowed)'), ('Pallet','1 pallet = 50 bags of cement'),
+                               ('Tonne','1 tonne = 80 rods of 12mm'), ('Bundle','1 bundle = 10 pieces'), ('Roll','1 roll = 50 metres'))
+                           AND (LOWER(uc.name) IN ('piece', 'kilogram', 'bundle', 'roll')
+                                OR NOT EXISTS (SELECT 1 FROM products p WHERE COALESCE(p.tenant_id, 1) = 1 AND LOWER(TRIM(p.selling_unit)) = LOWER(uc.name)))`
+                    );
+                    samplesRemoved = del.rowCount || 0;
+                    await client.query(`INSERT INTO okw_data_fixes (fix_key, details) VALUES ($1, $2) ON CONFLICT (fix_key) DO NOTHING`,
+                        [FIX_KEY, JSON.stringify({ added, productsUpdated, samplesRemoved })]);
+                    await client.query('COMMIT');
+                    console.log(`[units] Okwesiwa units loaded: ${added} added, ${productsUpdated} products matched, ${samplesRemoved} sample units removed`);
+                }
+            } catch (e) {
+                if (client) await client.query('ROLLBACK').catch(() => { });
+                console.error('[units] Okwesiwa units import failed:', e.message);
+            } finally {
+                if (client) client.release();
+            }
+        }
+
         console.log('Database schema checked/updated');
     } catch (err) {
         console.error('DB Init Error:', err);
@@ -4151,6 +4235,26 @@ app.post('/api/products/bulk', authenticateToken, requireRole(MANAGER_ROLES), up
             return parseFloat(val.replace(/[^0-9.-]/g, '')) || 0;
         };
 
+        // The company's units (Products > Units): an imported unit such as "box" or "BX" is saved as the
+        // unit's own name ("BOX"), so the till, stock and receipts show the right unit.
+        const unitLookup = new Map();
+        try {
+            const uRes = await pool.query(
+                `SELECT name, short_name FROM unit_conversions WHERE COALESCE(tenant_id, 1) = $1 AND COALESCE(is_multiple, FALSE) = FALSE AND COALESCE(name, '') <> ''`,
+                [req.user.tenant_id || 1]
+            );
+            for (const u of uRes.rows) {
+                const nm = String(u.name).trim();
+                if (u.short_name) unitLookup.set(String(u.short_name).trim().toLowerCase(), nm);
+                unitLookup.set(nm.toLowerCase(), nm);
+            }
+        } catch (_) { /* units table not set up yet */ }
+        const canonicalUnit = (raw) => {
+            const v = String(raw == null ? '' : raw).trim();
+            if (!v) return '';
+            return unitLookup.get(v.toLowerCase()) || v;
+        };
+
         // storage for stock-take items (barcode + physical count)
         const stockTakeItems = [];
         for (const rawRow of data) {
@@ -4204,7 +4308,9 @@ app.post('/api/products/bulk', authenticateToken, requireRole(MANAGER_ROLES), up
                 }
 
                 stock = toQty(findColumn(['newstock', 'currentstock', 'stock', 'quantity']));
-                sellingUnit = findColumn(['sellingunit', 'unit']) || 'Unit';
+                // Exact unit column first, so "Unit Price"/"Unit Cost" columns are never read as the unit
+                const exactUnitKey = rowKeys.find(k => ['unit', 'units', 'sellingunit', 'unitname', 'uom', 'unitofmeasure'].includes(normalizeKey(k)));
+                sellingUnit = canonicalUnit(exactUnitKey ? row[exactUnitKey] : findColumn(['sellingunit'])) || 'Unit';
                 packagingUnit = findColumn(['packagingunit', 'box', 'pack']) || 'Box';
                 conversionRate = cleanNum(findColumn(['itemsperpackage', 'conversion', 'perpackage']) || 1);
                 reorderLevel = parseInt(findColumn(['reorderlevel', 'reorder', 'threshold']) || 10);

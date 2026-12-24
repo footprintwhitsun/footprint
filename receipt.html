@@ -373,6 +373,54 @@
     <script src="telemetry-guard.js"></script>
     <script src="instant-nav.js"></script>
     <link rel="stylesheet" href="sidebar.css">
+    <style>
+        /* sidebar.css styles every app table (13.5px cells, 16px padding, !important).
+           These receipt-only rules come after it so the receipt keeps its compact sizes. */
+        .receipt-container .items-table th {
+            font-size: 8px !important;
+            padding: 3px 3px !important;
+            color: #182888 !important;
+            background: #f1f5f9 !important;
+            border: 1px solid #94a3b8 !important;
+            letter-spacing: 0.2px !important;
+            font-family: inherit !important;
+            vertical-align: bottom !important;
+        }
+        .receipt-container .items-table td {
+            font-size: 8.5px !important;
+            padding: 3px 3px !important;
+            line-height: 1.25 !important;
+            border: 1px solid #cbd5e1 !important;
+            font-weight: 500 !important;
+            color: #0f172a !important;
+            vertical-align: top !important;
+            font-family: inherit !important;
+        }
+        .receipt-container .items-table td.item-name { font-weight: 600 !important; }
+        .receipt-container .items-table td.qty-col,
+        .receipt-container .items-table td.price-col { font-weight: 700 !important; }
+        .receipt-container .items-table tbody tr,
+        .receipt-container .items-table tbody tr:hover { background: transparent !important; border: 0 !important; }
+        .receipt-container .items-table td div,
+        .receipt-container .items-table td small { font-size: 7.5px !important; }
+        @media print {
+            .receipt-container .items-table th {
+                font-size: 7px !important;
+                padding: 2px 2px !important;
+                border: 1px solid #333 !important;
+                color: #000 !important;
+                background: #fff !important;
+            }
+            .receipt-container .items-table td {
+                font-size: 7.2px !important;
+                padding: 2px 2px !important;
+                border: 1px solid #333 !important;
+                color: #000 !important;
+            }
+            .receipt-container .items-table td div,
+            .receipt-container .items-table td small { font-size: 6.5px !important; }
+        }
+    </style>
     <script src="/okw-events.js"></script>
 </head>
 

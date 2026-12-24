@@ -668,7 +668,10 @@
                 if (units.length) {
                     const unitSel = document.getElementById('apUnit');
                     const unitMetaMap = new Map();
-                    const existing = new Set([...unitSel.options].map((o) => o.value.toLowerCase()));
+                    // The company's own units replace the built-in sample list, and nothing is pre-selected,
+                    // so every product is saved with the unit someone actually chose (not a silent "Pieces").
+                    unitSel.innerHTML = '<option value="" selected>Please Select</option>';
+                    const existing = new Set(['']);
                     units.forEach((u) => {
                         const name = typeof u === 'string' ? u : (u.name || u.alt_unit || u.unit_name || '');
                         if (!name) return;

@@ -1967,7 +1967,7 @@
         <div class="token-content" style="max-width: 500px; text-align:left; width: 95%;">
             <div
                 style="display:flex; justify-content:space-between; align-items:center; margin-bottom:15px; border-bottom: 1px solid #e1e3e5; padding-bottom: 12px;">
-                <h3 style="color:#111216; font-size:16px; font-weight:700; margin:0;"><i class="fas fa-clock" style="color:#1F3A60; margin-right:6px;"></i> Parked Orders</h3>
+                <h3 style="color:#111216; font-size:16px; font-weight:700; margin:0;"><i class="fas fa-folder-open" style="color:#1F3A60; margin-right:6px;"></i> Saved Drafts</h3>
                 <button data-onclick="document.getElementById('parkedModal').classList.remove('active')"
                     style="background:none; border:none; font-size:20px; color:#6d7175; cursor:pointer;">&times;</button>
             </div>
@@ -1978,8 +1978,8 @@
     <!-- Park Name Modal -->
     <div id="parkNameModal" class="token-modal">
         <div class="token-content" style="max-width: 400px;">
-            <h3 style="color:#111216; font-size:16px; font-weight:700; margin-bottom:6px;">Park Order</h3>
-            <p style="color:#6d7175; font-size:13px; margin-bottom:16px;">Enter reference name (e.g. Customer Name):</p>
+            <h3 id="parkModalTitle" style="color:#111216; font-size:16px; font-weight:700; margin-bottom:6px;">Save as Draft</h3>
+            <p style="color:#6d7175; font-size:13px; margin-bottom:16px;">Name this draft (e.g. customer name). It stays saved in Drafts (and Sell &rsaquo; Drafts) until it is sold or deleted.</p>
 
             <input type="text" id="parkRefInput" class="customer-search-box"
                 style="font-size:14px; margin-bottom:16px;"
@@ -1989,7 +1989,7 @@
                 <button data-onclick="document.getElementById('parkNameModal').classList.remove('active')"
                     class="pos-btn-action" style="flex:1; justify-content:center; height:42px;">Cancel</button>
                 <button data-onclick="confirmParkOrder()" class="pos-btn-action primary"
-                    style="flex:1; justify-content:center; height:42px;"><i class="fas fa-pause"></i> Park</button>
+                    style="flex:1; justify-content:center; height:42px;"><i class="fas fa-file-alt"></i> <span id="parkSaveLabel">Save Draft</span></button>
             </div>
         </div>
     </div>
@@ -3059,22 +3059,58 @@
            CART FUNCTIONS
            ====================== */
 
+        // Till sounds: one shared AudioContext, unlocked by the first tap/key (browsers block audio before that).
+        // okwSound('add') = item added, okwSound('error') = not found / out of stock / any till error.
+        (function initTillSounds() {
+            let ctx = null;
+            let lastErrorAt = 0;
+            const getCtx = () => {
+                try {
+                    if (!ctx) ctx = new (window.AudioContext || window.webkitAudioContext)();
+                    if (ctx.state === 'suspended') ctx.resume();
+                } catch (_) { ctx = null; }
+                return ctx;
+            };
+            const unlock = () => { getCtx(); };
+            ['pointerdown', 'keydown', 'touchstart'].forEach(ev => window.addEventListener(ev, unlock, { capture: true, passive: true }));
+            const tone = (c, freq, start, dur, type, vol) => {
+                const o = c.createOscillator();
+                const g = c.createGain();
+                o.type = type;
+                o.frequency.setValueAtTime(freq, c.currentTime + start);
+                g.gain.setValueAtTime(0.0001, c.currentTime + start);
+                g.gain.exponentialRampToValueAtTime(vol, c.currentTime + start + 0.01);
+                g.gain.exponentialRampToValueAtTime(0.0001, c.currentTime + start + dur);
+                o.connect(g); g.connect(c.destination);
+                o.start(c.currentTime + start);
+                o.stop(c.currentTime + start + dur + 0.02);
+            };
+            window.okwSound = function (kind) {
+                try {
+                    if (localStorage.getItem('okwTillSound') === 'off') return;
+                } catch (_) { }
+                const c = getCtx();
+                if (!c) return;
+                try {
+                    if (kind === 'error') {
+                        const now = Date.now();
+                        if (now - lastErrorAt < 400) return; // one buzz per error, not a burst
+                        lastErrorAt = now;
+                        tone(c, 330, 0, 0.16, 'square', 0.18);
+                        tone(c, 220, 0.18, 0.26, 'square', 0.18);
+                    } else if (kind === 'click') {
+                        tone(c, 1500, 0, 0.04, 'square', 0.08);
+                    } else {
+                        // add to cart: bright scanner-style double beep
+                        tone(c, 1046, 0, 0.07, 'square', 0.16);
+                        tone(c, 1568, 0.08, 0.1, 'square', 0.16);
+                    }
+                } catch (e) { /* audio unavailable */ }
+            };
+        })();
+
         function playBeep() {
-            try {
-                const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-                const oscillator = audioCtx.createOscillator();
-                const gainNode = audioCtx.createGain();
-
-                oscillator.connect(gainNode);
-                gainNode.connect(audioCtx.destination);
-
-                oscillator.type = 'sine';
-                oscillator.frequency.setValueAtTime(1000, audioCtx.currentTime);
-                gainNode.gain.setValueAtTime(0.1, audioCtx.currentTime);
-
-                oscillator.start();
-                oscillator.stop(audioCtx.currentTime + 0.1);
-            } catch (e) { console.error("Audio error", e); }
+            if (typeof window.okwSound === 'function') window.okwSound('add');
         }
 
         // Quick picks: the items this till sells most, one tap away. Counted on this device only.
@@ -3457,6 +3493,7 @@
 
         function clearCart() {
             cart = [];
+            window.okwActiveDraft = null;
             discountRate = 0;
             currentPromoCode = null;
             window.selectedPosCustomer = null;
@@ -4253,7 +4290,7 @@
         }
 
         function notify(message, type) {
-            console.log('NOTIFY called:', message, type);
+            if (type === 'error' && typeof window.okwSound === 'function') window.okwSound('error');
             const notification = document.getElementById('notification');
             if (!notification) {
                 console.error('Notification element not found!');
@@ -4334,6 +4371,14 @@
             const isReturn = cart.some(item => item.returnMode);
 
             title.textContent = isReturn ? "Return Successful!" : "Sale Successful!";
+            if (!isReturn && window.okwActiveDraft) {
+                const soldDraft = window.okwActiveDraft;
+                window.okwActiveDraft = null;
+                parkedOrders = parkedOrders.filter(p => p.id !== soldDraft.id);
+                saveParkedLocal();
+                updateParkedCount();
+                deleteParkedOnServer(soldDraft);
+            }
             notify(isReturn ? "Return Processed Successfully!" : "Transaction Completed Successfully!", "success");
             document.getElementById('receiptPromptModal').classList.add('active');
         }
@@ -4932,6 +4977,10 @@
                                 enable_sr_no: live ? Boolean(live.enable_sr_no) : false
                             });
                         }
+                        if (loadDraftId) {
+                            window.okwActiveDraft = { id: Number(rec.id), ref: rec.label || ('Draft #' + rec.id) };
+                            if (rec.customer_id) window.selectedPosCustomer = { id: rec.customer_id, name: rec.customer_name || '' };
+                        }
                         if (typeof renderCart === 'function') renderCart();
                         if (typeof showNotification === 'function') {
                             showNotification(`${loadDraftId ? 'Draft' : 'Quotation'} #${targetId} transferred to POS cart — checkout will record today's sale date.`, 'success');
@@ -5056,7 +5105,11 @@
 
         function parkOrder() {
             if (cart.length === 0) return notify("Cart is empty", "error");
-            document.getElementById('parkRefInput').value = "Customer " + (parkedOrders.length + 1);
+            const openDraft = window.okwActiveDraft || null;
+            const cust = window.selectedPosCustomer || null;
+            document.getElementById('parkRefInput').value = openDraft ? openDraft.ref : ((cust && cust.name) ? cust.name : "Customer " + (parkedOrders.length + 1));
+            const t = document.getElementById('parkModalTitle'); if (t) t.textContent = openDraft ? 'Update Draft' : 'Save as Draft';
+            const l = document.getElementById('parkSaveLabel'); if (l) l.textContent = openDraft ? 'Update Draft' : 'Save Draft';
             document.getElementById('parkNameModal').classList.add('active');
             setTimeout(() => {
                 const input = document.getElementById('parkRefInput');
@@ -5084,20 +5137,26 @@
             return {
                 id: h.id,
                 ref: h.label,
-                cart: Array.isArray(h.items) ? h.items : [],
+                cart: Array.isArray(h.items) ? h.items : (typeof h.items === 'string' ? (() => { try { return JSON.parse(h.items || '[]'); } catch (_) { return []; } })() : []),
+                customerId: h.customer_id || null,
+                customerName: h.customer_name || '',
                 discountRate: Number(meta.discountRate || 0),
                 promoCode: meta.promoCode || null,
                 timestamp: h.created_at
             };
         }
-        async function pushParkedToServer(order) {
+        async function pushParkedToServer(order, updateId = null) {
             const user = currentUser || {};
-            const res = await fetch('/api/pos/holds', {
-                method: 'POST',
+            const subtotal = (order.cart || []).reduce((s, it) => s + Number(it.price || 0) * Number(it.qty || 1), 0);
+            const res = await fetch(updateId ? '/api/pos/holds/' + encodeURIComponent(updateId) : '/api/pos/holds', {
+                method: updateId ? 'PUT' : 'POST',
                 headers: parkedAuthHeaders(),
                 body: JSON.stringify({
                     label: order.ref,
                     items: order.cart,
+                    customer_id: order.customerId || null,
+                    customer_name: order.customerName || 'Walk-in',
+                    discount_amount: Number((subtotal * Number(order.discountRate || 0)).toFixed(2)),
                     store_location: user.store_location || '',
                     meta: { discountRate: order.discountRate || 0, promoCode: order.promoCode || null }
                 })
@@ -5133,11 +5192,16 @@
         async function confirmParkOrder() {
             const refInput = document.getElementById('parkRefInput').value.trim();
             const ref = refInput || "Customer " + (parkedOrders.length + 1);
+            const cust = window.selectedPosCustomer || null;
+            const openDraft = window.okwActiveDraft || null;
+            const updateId = (openDraft && typeof openDraft.id === 'number' && openDraft.id <= 2147483647) ? openDraft.id : null;
 
             let order = {
                 id: Date.now(),
                 ref: ref,
                 cart: [...cart],
+                customerId: cust ? (cust.id || null) : null,
+                customerName: cust ? (cust.name || '') : '',
                 discountRate: discountRate,
                 promoCode: currentPromoCode,
                 timestamp: new Date().toISOString(),
@@ -5145,18 +5209,19 @@
             };
             let savedOnServer = false;
             try {
-                order = await pushParkedToServer(order);
+                order = await pushParkedToServer(order, updateId);
                 savedOnServer = true;
             } catch (e) { /* offline: stays on this device until the next load */ }
 
-            parkedOrders.push(order);
+            if (updateId) parkedOrders = parkedOrders.filter(p => p.id !== updateId);
+            parkedOrders.unshift(order);
             saveParkedLocal();
 
-            clearCart(); // This clears current cart
+            clearCart(); // This clears current cart (and the open draft)
             updateParkedCount();
-            logClientActivity('PARK_ORDER', { reference: ref, itemCount: order.cart.length });
+            logClientActivity(updateId ? 'UPDATE_DRAFT' : 'SAVE_DRAFT', { reference: ref, itemCount: order.cart.length });
             document.getElementById('parkNameModal').classList.remove('active');
-            notify(savedOnServer ? "Order parked successfully" : "Parked on this device only (offline) - it will sync when online", savedOnServer ? "success" : "warning");
+            notify(savedOnServer ? (updateId ? "Draft updated" : "Draft saved - open it any time from Drafts") : "Draft saved on this device only (offline) - it will sync when online", savedOnServer ? "success" : "warning");
         }
 
         function openParkedModal() {
@@ -5167,7 +5232,7 @@
         function renderParkedOrders() {
             const list = document.getElementById('parkedOrdersList');
             if (parkedOrders.length === 0) {
-                list.innerHTML = '<p style="text-align:center; color:#666; padding: 20px;">No parked orders.</p>';
+                list.innerHTML = '<p style="text-align:center; color:#666; padding: 20px;">No saved drafts.</p>';
                 return;
             }
 
@@ -5183,11 +5248,11 @@
                 return `
             <div class="parked-item" data-tooltip="${parkedEsc(tooltipText)}">
                 <div>
-                    <div style="font-weight:bold; color:#333;">${parkedEsc(order.ref)}</div>
+                    <div style="font-weight:bold; color:#333;">${parkedEsc(order.ref)}${order.customerName && order.customerName !== order.ref && order.customerName !== 'Walk-in' ? ` <span style="font-weight:500;color:#64748b;">· ${parkedEsc(order.customerName)}</span>` : ''}</div>
                     <div style="font-size:12px; color:#666;">${date} • ${order.cart.length} items • <strong>${formatCurrency(total)}</strong></div>
                 </div>
                 <div>
-                    <button data-onclick="retrieveOrder(${index})" class="parked-btn" style="background:#27ae60;">Retrieve</button>
+                    <button data-onclick="retrieveOrder(${index})" class="parked-btn" style="background:#27ae60;">Open</button>
                     <button data-onclick="discardOrder(${index})" class="parked-btn" style="background:#c62828;"><i class="fas fa-trash"></i></button>
                 </div>
             </div>
@@ -5197,36 +5262,36 @@
 
         function retrieveOrder(index) {
             if (cart.length > 0) {
-                if (!confirm("Current cart is not empty. Overwrite with parked order?")) return;
+                if (!confirm("Current cart is not empty. Replace it with this draft?")) return;
             }
 
             const order = parkedOrders[index];
-            cart = order.cart;
+            cart = order.cart.map(i => ({ ...i }));
             discountRate = order.discountRate || 0;
             currentPromoCode = order.promoCode || null;
+            if (order.customerId) window.selectedPosCustomer = { id: order.customerId, name: order.customerName || '' };
 
-            // Remove from parked (and from the database)
-            const [taken] = parkedOrders.splice(index, 1);
-            saveParkedLocal();
-            deleteParkedOnServer(taken);
+            // A draft stays saved until it is sold (removed after checkout) or deleted
+            window.okwActiveDraft = { id: order.id, ref: order.ref };
 
             renderCart();
             updateParkedCount();
-            logClientActivity('RETRIEVE_PARKED_ORDER', { reference: order.ref });
+            logClientActivity('OPEN_DRAFT', { reference: order.ref });
             document.getElementById('parkedModal').classList.remove('active');
-            notify("Order retrieved", "success");
+            notify(`Draft "${order.ref}" opened - it is removed from Drafts once the sale is completed`, "success");
         }
 
         function discardOrder(index) {
-            if (!confirm("Discard this parked order permanently?")) return;
+            if (!confirm("Delete this draft permanently?")) return;
             const orderRef = parkedOrders[index].ref;
             const [discarded] = parkedOrders.splice(index, 1);
+            if (window.okwActiveDraft && window.okwActiveDraft.id === discarded.id) window.okwActiveDraft = null;
             saveParkedLocal();
             deleteParkedOnServer(discarded);
             renderParkedOrders();
             updateParkedCount();
-            logClientActivity('DISCARD_PARKED_ORDER', { reference: orderRef });
-            notify("Parked order discarded", "success");
+            logClientActivity('DELETE_DRAFT', { reference: orderRef });
+            notify("Draft deleted", "success");
         }
 
         async function logClientActivity(action, details = {}) {
