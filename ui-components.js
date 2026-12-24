@@ -2211,7 +2211,19 @@
     bindGuard();
     function allowLeave() { _guardSkip = true; }
 
+    // Display dates as DD/MM/YYYY (no timezone shift for plain YYYY-MM-DD strings)
+    function fmtDate(v) {
+        if (v === null || v === undefined || v === '') return '';
+        const s = String(v).trim();
+        const m = s.match(/^(\d{4})-(\d{2})-(\d{2})(?:$|[T\s])/);
+        if (m && !/T/.test(s)) return `${m[3]}/${m[2]}/${m[1]}`;
+        const d = new Date(v);
+        if (Number.isNaN(d.getTime())) return m ? `${m[3]}/${m[2]}/${m[1]}` : s;
+        return d.toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' });
+    }
+
     global.OkwUI = {
+        fmtDate,
         guardUnsaved,
         allowLeave,
         escapeHtml,

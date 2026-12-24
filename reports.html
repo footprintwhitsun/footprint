@@ -183,7 +183,7 @@
             make('ov-trend', {
                 type: 'line',
                 data: {
-                    labels: daily.map(r => String(r.day).slice(0, 10)),
+                    labels: daily.map(r => OkwUI.fmtDate(r.day)),
                     datasets: [
                         { label: 'Sales', data: daily.map(r => Number(r.sales || 0)), borderColor: primary, backgroundColor: 'rgba(39, 57, 144, 0.10)', fill: true, tension: 0.35, pointRadius: 2.5 },
                         { label: 'Profit', data: daily.map(r => Number(r.profit || 0)), borderColor: success, backgroundColor: 'rgba(21, 128, 61, 0.08)', fill: true, tension: 0.35, pointRadius: 2.5 }
@@ -273,7 +273,7 @@
             make('ov-basket', {
                 type: 'bar',
                 data: {
-                    labels: daily.map(r => String(r.day).slice(0, 10)),
+                    labels: daily.map(r => OkwUI.fmtDate(r.day)),
                     datasets: [
                         { label: 'Receipts', data: daily.map(r => Number(r.receipts || 0)), backgroundColor: 'rgba(3, 105, 161, 0.75)', borderRadius: 4, yAxisID: 'y' },
                         { label: 'Avg Basket (GH₵)', data: daily.map(r => Number(r.avg_sale || 0)), type: 'line', borderColor: warning, backgroundColor: warning, tension: 0.3, pointRadius: 3, yAxisID: 'y1' }
@@ -310,7 +310,7 @@
             make('ov-method-trend', {
                 type: 'bar',
                 data: {
-                    labels: pmSorted.length ? pmSorted.map(r => String(r.day).slice(0, 10)) : ['No Data'],
+                    labels: pmSorted.length ? pmSorted.map(r => OkwUI.fmtDate(r.day)) : ['No Data'],
                     datasets: [
                         { label: 'Cash', data: pmSorted.map(r => Number(r.cash || 0)), backgroundColor: primary },
                         { label: 'MoMo', data: pmSorted.map(r => Number(r.momo || 0)), backgroundColor: accent },
@@ -1946,7 +1946,7 @@
                     } else if (reportType === "z_report") {
                         OkwUI.dataTable(host, {
                             columns: [
-                                { key: "close_date", label: "Date", render: v => v ? String(v).slice(0, 10) : "" },
+                                { key: "close_date", label: "Date", render: v => v ? OkwUI.fmtDate(v) : "" },
                                 { key: "branch_name", label: "Branch" },
                                 { key: "closed_by_name", label: "Closed By" },
                                 { key: "expected_cash", label: "Expected Cash", numeric: true, render: fmt },

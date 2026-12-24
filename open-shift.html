@@ -234,7 +234,7 @@
         }
 
         let submitting = false;
-        document.getElementById('osDateNow').textContent = new Date().toLocaleDateString(undefined, { weekday: 'short', year: 'numeric', month: 'short', day: 'numeric' });
+        document.getElementById('osDateNow').textContent = new Date().toLocaleDateString('en-GB', { weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric' });
 
         document.querySelectorAll('.os-chip[data-preset]').forEach((chip) => {
             chip.addEventListener('click', () => {

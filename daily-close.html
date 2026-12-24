@@ -196,8 +196,8 @@
         const res = await apiFetch(`/api/daily-close?date=${encodeURIComponent(date)}&branch=${encodeURIComponent(branch)}`, { headers });
         if (!res.ok) return OkwUI.toast('Failed to load daily close data', 'danger');
         currentData = await res.json();
-        document.getElementById('inv-sheet-meta').textContent = `OKWESIWA CO LTD · ${currentData.branch || 'All branches'} · ${currentData.date}`;
-        document.getElementById('sales-sheet-meta').textContent = `OKWESIWA CO LTD · ${currentData.branch || 'All branches'} · ${currentData.date}`;
+        document.getElementById('inv-sheet-meta').textContent = `OKWESIWA CO LTD · ${currentData.branch || 'All branches'} · ${OkwUI.fmtDate(currentData.date)}`;
+        document.getElementById('sales-sheet-meta').textContent = `OKWESIWA CO LTD · ${currentData.branch || 'All branches'} · ${OkwUI.fmtDate(currentData.date)}`;
         renderInventorySheet();
         renderSalesSheet();
     }

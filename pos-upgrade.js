@@ -1100,7 +1100,7 @@
             items_count: Array.isArray(q.items) ? q.items.length : 0,
             discount: Number(q.discount_amount || 0),
             total: Number(q.total_amount || 0),
-            valid_until: q.valid_until ? String(q.valid_until).slice(0, 10) : '—',
+            valid_until: q.valid_until ? OkwUI.fmtDate(q.valid_until) : '—',
             status: q.status || 'open'
         }));
 

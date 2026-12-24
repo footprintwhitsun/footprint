@@ -422,7 +422,7 @@
                 host.innerHTML = entries.map(e => `
                     <div class="okw-je-entry">
                         <div class="okw-flex-between">
-                            <strong>${esc(e.entry_number)} · ${esc(String(e.entry_date).slice(0, 10))}</strong>
+                            <strong>${esc(e.entry_number)} · ${esc(OkwUI.fmtDate(e.entry_date))}</strong>
                             <span class="okw-sub-note">${esc(e.reference || '')} ${e.memo ? '— ' + esc(e.memo) : ''} (${esc(e.source)})</span>
                         </div>
                         <table class="okw-table okw-w-full">
@@ -692,7 +692,7 @@
                             <tbody>
                                 ${rows.map(r => `
                                     <tr>
-                                        <td>${esc(String(r.txn_date).slice(0, 10))}</td>
+                                        <td>${esc(OkwUI.fmtDate(r.txn_date))}</td>
                                         <td>${esc(r.description)}</td>
                                         <td>${esc(r.reference || '—')}</td>
                                         <td class="okw-num"><strong>${fmt(r.amount)}</strong></td>

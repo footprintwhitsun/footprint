@@ -48,7 +48,7 @@
         const profile = (OkwUI.getCompanyProfile && OkwUI.getCompanyProfile()) || { name: 'OKWESIWA CO LTD', logoUrl: '/okwesiwa-logo.svg' };
         const detailsLines = [profile.address, profile.phone, profile.email, profile.tin ? `TIN: ${profile.tin}` : ''].filter(Boolean);
         const detailsHtml = detailsLines.map(l => `<div>${esc(l)}</div>`).join('');
-        const payDateStr = String(run.pay_date || '').slice(0, 10);
+        const payDateStr = OkwUI.fmtDate(run.pay_date);
 
         const slipsHtml = (items || []).map(it => {
             const staffId = it.employee_id || (it.username ? '@' + it.username : `EMP-${it.user_id || ''}`);
@@ -315,7 +315,7 @@
                                     <tr>
                                         <td><strong>${esc(r.run_number)}</strong></td>
                                         <td>${esc(r.pay_period)}</td>
-                                        <td>${esc(String(r.pay_date).slice(0, 10))}</td>
+                                        <td>${esc(OkwUI.fmtDate(r.pay_date))}</td>
                                         <td class="okw-num">${fmt(r.total_gross)}</td>
                                         <td class="okw-num">${fmt(r.total_ssnit_emp)}</td>
                                         <td class="okw-num">${fmt(r.total_paye)}</td>
