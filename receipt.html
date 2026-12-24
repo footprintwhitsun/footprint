@@ -52,23 +52,8 @@
             margin-bottom: 8px;
         }
 
-        .store-logo {
-            margin-bottom: 6px;
-        }
-
-        .store-logo img {
-            width: auto;
-            max-width: 120px;
-            height: 28px;
-            border-radius: 4px;
-            object-fit: contain;
-            background: #ffffff;
-            padding: 2px 6px;
-            border: 1px solid #cbd5e1;
-        }
-
         .store-name {
-            font-size: 14px;
+            font-size: 15.5px;
             font-weight: 800;
             text-transform: uppercase;
             margin: 2px 0 3px;
@@ -77,9 +62,9 @@
         }
 
         .store-info {
-            font-size: 10.5px;
-            font-weight: 500;
-            color: #475569;
+            font-size: 11.5px;
+            font-weight: 600;
+            color: #1e293b;
             margin-bottom: 2px;
             line-height: 1.35;
             overflow-wrap: anywhere;
@@ -100,9 +85,9 @@
         }
 
         .barcode-label {
-            font-size: 9px;
+            font-size: 10px;
             font-weight: 700;
-            color: #64748b;
+            color: #334155;
             margin-bottom: 3px;
             letter-spacing: 0.5px;
             text-transform: uppercase;
@@ -116,7 +101,7 @@
         }
 
         .txn-details {
-            font-size: 10px;
+            font-size: 11px;
             margin-bottom: 6px;
             background: #f8fafc;
             border: 1px solid #e2e8f0;
@@ -138,13 +123,13 @@
         }
 
         .detail-label {
-            font-weight: 600;
-            color: #475569;
+            font-weight: 700;
+            color: #1e293b;
             white-space: nowrap;
         }
 
         .detail-row>span:last-child {
-            font-weight: 600;
+            font-weight: 700;
             color: #0f172a;
             text-align: right;
             overflow-wrap: anywhere;
@@ -152,7 +137,7 @@
 
         .items-table {
             width: 100%;
-            font-size: 8.5px;
+            font-size: 9.5px;
             border-collapse: collapse;
             table-layout: auto;
             margin-bottom: 4px;
@@ -166,7 +151,7 @@
             padding: 3.5px 4px;
             font-weight: 700;
             color: #182888;
-            font-size: 8px;
+            font-size: 9px;
             text-transform: uppercase;
             letter-spacing: 0.2px;
             white-space: nowrap;
@@ -175,8 +160,8 @@
         .items-table td {
             padding: 3.5px 4px;
             vertical-align: top;
-            border: 1px solid #cbd5e1;
-            font-weight: 500;
+            border: 1px solid #94a3b8;
+            font-weight: 600;
             line-height: 1.25;
             font-variant-numeric: tabular-nums;
         }
@@ -197,7 +182,7 @@
 
         .unit-price-col {
             text-align: right !important;
-            color: #334155;
+            color: #0f172a;
             white-space: nowrap;
         }
 
@@ -210,8 +195,8 @@
 
         .totals-section {
             margin-top: 6px;
-            font-size: 10px;
-            font-weight: 600;
+            font-size: 11px;
+            font-weight: 700;
             background: #f8fafc;
             border: 1px solid #e2e8f0;
             padding: 7px 9px;
@@ -245,10 +230,10 @@
 
         .footer {
             text-align: center;
-            font-size: 9.5px;
-            font-weight: 500;
+            font-size: 10.5px;
+            font-weight: 600;
             margin-top: 8px;
-            color: #475569;
+            color: #1e293b;
             padding-top: 6px;
             border-top: 1px dashed #cbd5e1;
             line-height: 1.35;
@@ -323,23 +308,30 @@
                 size: 80mm auto;
             }
 
+            .receipt-container,
+            .receipt-container * {
+                color: #000 !important;
+                -webkit-print-color-adjust: exact;
+                print-color-adjust: exact;
+            }
+
             .txn-details {
-                font-size: 9px;
+                font-size: 10.5px;
                 padding: 4px 5px;
             }
 
             .totals-section {
-                font-size: 9px;
+                font-size: 10.5px;
                 padding: 4px 5px;
             }
 
             .grand-total {
-                font-size: 13px;
+                font-size: 14.5px;
                 font-weight: 800;
             }
 
             #rTotal {
-                font-size: 14px;
+                font-size: 15.5px;
                 font-weight: 900;
             }
 
@@ -351,21 +343,22 @@
             }
 
             .items-table {
-                font-size: 7.2px;
-                border: 1px solid #333;
+                font-size: 8.2px;
+                border: 1px solid #000;
             }
 
             .items-table th {
-                font-size: 7px;
+                font-size: 7.8px;
                 padding: 2.5px 2px;
-                border: 1px solid #333;
+                border: 1px solid #000;
                 color: #000;
             }
 
             .items-table td {
                 padding: 2.5px 2px;
-                border: 1px solid #333;
+                border: 1px solid #000;
                 color: #000;
+                font-weight: 600;
             }
         }
     </style>
@@ -377,7 +370,7 @@
         /* sidebar.css styles every app table (13.5px cells, 16px padding, !important).
            These receipt-only rules come after it so the receipt keeps its compact sizes. */
         .receipt-container .items-table th {
-            font-size: 8px !important;
+            font-size: 9px !important;
             padding: 3px 3px !important;
             color: #182888 !important;
             background: #f1f5f9 !important;
@@ -387,38 +380,40 @@
             vertical-align: bottom !important;
         }
         .receipt-container .items-table td {
-            font-size: 8.5px !important;
+            font-size: 9.5px !important;
             padding: 3px 3px !important;
             line-height: 1.25 !important;
-            border: 1px solid #cbd5e1 !important;
-            font-weight: 500 !important;
+            border: 1px solid #94a3b8 !important;
+            font-weight: 600 !important;
             color: #0f172a !important;
             vertical-align: top !important;
             font-family: inherit !important;
         }
-        .receipt-container .items-table td.item-name { font-weight: 600 !important; }
+        .receipt-container .items-table td.item-name { font-weight: 700 !important; }
         .receipt-container .items-table td.qty-col,
         .receipt-container .items-table td.price-col { font-weight: 700 !important; }
         .receipt-container .items-table tbody tr,
         .receipt-container .items-table tbody tr:hover { background: transparent !important; border: 0 !important; }
         .receipt-container .items-table td div,
-        .receipt-container .items-table td small { font-size: 7.5px !important; }
+        .receipt-container .items-table td small { font-size: 8.5px !important; }
         @media print {
             .receipt-container .items-table th {
-                font-size: 7px !important;
+                font-size: 7.8px !important;
                 padding: 2px 2px !important;
-                border: 1px solid #333 !important;
+                border: 1px solid #000 !important;
                 color: #000 !important;
                 background: #fff !important;
             }
             .receipt-container .items-table td {
-                font-size: 7.2px !important;
+                font-size: 8.2px !important;
                 padding: 2px 2px !important;
-                border: 1px solid #333 !important;
+                border: 1px solid #000 !important;
+                font-weight: 600 !important;
                 color: #000 !important;
             }
             .receipt-container .items-table td div,
-            .receipt-container .items-table td small { font-size: 6.5px !important; }
+            .receipt-container .items-table td small { font-size: 7.4px !important; }
+            .store-info, .footer, .footer p { font-size: 10px !important; font-weight: 600 !important; }
         }
     </style>
     <script src="/okw-events.js"></script>
@@ -428,9 +423,6 @@
 
     <div class="receipt-container">
         <div class="header">
-            <div class="store-logo">
-                <img src="/okwesiwa-logo.svg" alt="Store Logo">
-            </div>
             <div class="store-name" id="rStoreName">OKWESIWA CO LTD</div>
             <div class="store-info" id="rCompanyAddress" style="display:none;"></div>
             <div class="store-info" id="rPhone" style="display:none;"></div>
@@ -518,7 +510,7 @@
 
         <div class="footer">
             <p id="rFooter">Thank you for shopping with us</p>
-            <p style="font-size:9px; margin-top:5px;">Kindly check receipt &amp; items purchased before
+            <p style="font-size:10px; margin-top:5px;">Kindly check receipt &amp; items purchased before
                 exit<br>Developed with ❤️ by Whitsun Systems · +233 24 426 2169</p>
         </div>
     </div>
@@ -693,14 +685,14 @@
                     const wExp = item.warranty_expires_at ? new Date(item.warranty_expires_at).toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' }) : '';
                     const wSerial = item.serial_no ? ` · S/N: ${escHtml(item.serial_no)}` : '';
                     const warrantyLine = wName
-                        ? `<div style="font-size:9px; color:#334155; font-weight:600; margin-top:3px; padding-left:5px; border-left:2px solid #182888;">Warranty: ${escHtml(wName)}${wExp ? ` · Valid until ${escHtml(wExp)}` : ''}${wSerial}</div>`
+                        ? `<div style="font-size:10px; color:#0f172a; font-weight:700; margin-top:3px; padding-left:5px; border-left:2px solid #182888;">Warranty: ${escHtml(wName)}${wExp ? ` · Valid until ${escHtml(wExp)}` : ''}${wSerial}</div>`
                         : '';
 
                     return `
                         <tr>
                             <td class="item-name">
                                 <div>${escHtml(item.name)}</div>
-                                ${itemDiscount > 0 ? `<div style="font-size:9px; color:#182888;">Discount: ${formatCurrency(itemDiscount)}</div>` : ''}
+                                ${itemDiscount > 0 ? `<div style="font-size:10px; color:#182888;">Discount: ${formatCurrency(itemDiscount)}</div>` : ''}
                                 ${warrantyLine}
                             </td>
                             <td class="qty-col">${escHtml(qtyDisplay)}</td>
