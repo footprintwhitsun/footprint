@@ -880,7 +880,8 @@ async function initDb() {
             ALTER TABLE system_settings ADD COLUMN IF NOT EXISTS address TEXT;
             ALTER TABLE system_settings ADD COLUMN IF NOT EXISTS email VARCHAR(255);
             ALTER TABLE system_settings ADD COLUMN IF NOT EXISTS logo_url TEXT;
-            ALTER TABLE system_settings ADD COLUMN IF NOT EXISTS phone VARCHAR(50);
+            ALTER TABLE system_settings ADD COLUMN IF NOT EXISTS phone VARCHAR(255);
+            ALTER TABLE system_settings ALTER COLUMN phone TYPE VARCHAR(255);
             ALTER TABLE system_settings ADD COLUMN IF NOT EXISTS bank_name VARCHAR(255);
             ALTER TABLE system_settings ADD COLUMN IF NOT EXISTS bank_account_name VARCHAR(255);
             ALTER TABLE system_settings ADD COLUMN IF NOT EXISTS bank_account_number VARCHAR(255);
@@ -6978,7 +6979,7 @@ app.get('/transactions/receipt/:receiptNumber', authenticateToken, async (req, r
                 SELECT t.*,
                        CASE WHEN u.id IS NOT NULL THEN COALESCE(u.name, u.username, 'Staff') || ' (@' || COALESCE(u.username, SPLIT_PART(u.email, '@', 1)) || ' · ' || UPPER(COALESCE(u.role, 'staff')) || ')' ELSE NULL END AS cashier_name,
                        u.username AS cashier_username, u.role AS cashier_role,
-                       u.store_id, c.name AS customer_name, c.current_balance, c.credit_limit
+                       u.store_id, c.name AS customer_name, c.phone AS customer_phone, c.current_balance, c.credit_limit
                 FROM transactions t
                 LEFT JOIN users u ON t.user_id = u.id
                 LEFT JOIN customers c ON t.customer_id = c.id
@@ -6990,7 +6991,7 @@ app.get('/transactions/receipt/:receiptNumber', authenticateToken, async (req, r
                 SELECT t.*,
                        CASE WHEN u.id IS NOT NULL THEN COALESCE(u.name, u.username, 'Staff') || ' (@' || COALESCE(u.username, SPLIT_PART(u.email, '@', 1)) || ' · ' || UPPER(COALESCE(u.role, 'staff')) || ')' ELSE NULL END AS cashier_name,
                        u.username AS cashier_username, u.role AS cashier_role,
-                       u.store_id, c.name AS customer_name, c.current_balance, c.credit_limit
+                       u.store_id, c.name AS customer_name, c.phone AS customer_phone, c.current_balance, c.credit_limit
                 FROM transactions t
                 LEFT JOIN users u ON t.user_id = u.id
                 LEFT JOIN customers c ON t.customer_id = c.id
