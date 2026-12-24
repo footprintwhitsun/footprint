@@ -926,18 +926,25 @@ body.sidebar-collapsed .main-content {
 .okw-page-header-actions .okw-btn,
 .okw-page-header-actions .um-btn,
 .okw-page-header-actions .btn-add,
-.okw-page-header-actions .super-btn {
+.okw-page-header-actions .super-btn,
+.okw-action-bar .okw-btn,
+.okw-hub-bar .okw-btn,
+.okw-toolbar .okw-btn {
     height: 36px !important;
+    min-height: 36px !important;
     padding: 0 14px !important;
     border-radius: 8px !important;
+    box-sizing: border-box !important;
     font-family: var(--font-ui) !important;
     font-size: 13px !important;
     font-weight: 600 !important;
     line-height: 1 !important;
     display: inline-flex !important;
     align-items: center !important;
+    justify-content: center !important;
     gap: 7px !important;
     white-space: nowrap !important;
+    text-decoration: none !important;
 }
 
 .okw-page-header-actions .super-select {
@@ -1228,12 +1235,28 @@ td[data-align="right"] {
 button.btn {
     border-radius: var(--radius) !important;
     box-shadow: none !important;
+    box-sizing: border-box !important;
     font-family: var(--font-ui) !important;
     font-weight: 500 !important;
     min-height: 34px;
     text-transform: none !important;
     letter-spacing: 0 !important;
     transition: background-color 120ms ease-out, border-color 120ms ease-out, color 120ms ease-out, transform 90ms ease-out !important;
+}
+.btn-sm,
+td .okw-btn,
+tbody .okw-btn {
+    min-height: 0;
+}
+a.okw-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    height: 36px;
+    padding: 0 14px;
+    line-height: 1;
+    white-space: nowrap;
 }
 
 .btn:active,
@@ -2456,6 +2479,25 @@ input[type="date"], .filter-select, .form-input { min-height: 36px; border-radiu
     gap: 8px;
     padding-top: 8px;
     border-top: 1px solid var(--edge);
+}
+.okw-field {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    min-width: 0;
+}
+.okw-label {
+    display: block;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--ink-2, #334155);
+    margin: 0;
+}
+.okw-field .okw-input,
+.okw-field .okw-select {
+    width: 100%;
+    box-sizing: border-box;
+    height: 38px;
 }
 .okw-action-bar {
     display: flex;

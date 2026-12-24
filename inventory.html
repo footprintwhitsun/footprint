@@ -6676,33 +6676,33 @@ document.getElementById('btnCloseSupStmt').addEventListener('click', function(){
                     <form id="pr-form" style="display:flex;flex-direction:column;gap:12px;">
                         <div class="okw-field" style="margin:0;">
                             <label class="okw-label" for="pr-supplier">Supplier</label>
-                            <select id="pr-supplier" class="okw-input">
+                            <select id="pr-supplier" class="okw-input" style="width:100%;box-sizing:border-box;height:38px;">
                                 <option value="">Select Supplier (Optional)</option>
                                 ${supList.map(s => `<option value="${esc(s.name || '')}">${esc(s.name || '')}</option>`).join('')}
                             </select>
                         </div>
                         <div class="okw-field" style="margin:0;">
-                            <label class="okw-label" for="pr-product">Product:*</label>
-                            <select id="pr-product" class="okw-input" required>
+                            <label class="okw-label" for="pr-product">Product <span style="color:#182888;">*</span></label>
+                            <select id="pr-product" class="okw-input" required style="width:100%;box-sizing:border-box;height:38px;">
                                 <option value="">Select Product</option>
                                 ${(products || []).map(p => `<option value="${esc(p.barcode)}" data-cost="${Number(p.cost_price || 0)}">${esc(p.name)} (${esc(p.barcode)})</option>`).join('')}
                             </select>
                         </div>
-                        <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+                        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;">
                             <div class="okw-field" style="margin:0;">
-                                <label class="okw-label" for="pr-qty">Return Qty:*</label>
-                                <input type="number" id="pr-qty" class="okw-input" step="any" min="0.001" placeholder="e.g. 5" required>
+                                <label class="okw-label" for="pr-qty">Return Qty <span style="color:#182888;">*</span></label>
+                                <input type="number" id="pr-qty" class="okw-input" step="any" min="0.001" placeholder="e.g. 5" required style="width:100%;box-sizing:border-box;height:38px;">
                             </div>
                             <div class="okw-field" style="margin:0;">
                                 <label class="okw-label" for="pr-cost">Unit Cost</label>
-                                <input type="number" id="pr-cost" class="okw-input" step="any" min="0" placeholder="0.00">
+                                <input type="number" id="pr-cost" class="okw-input" step="any" min="0" placeholder="0.00" style="width:100%;box-sizing:border-box;height:38px;">
                             </div>
                         </div>
                         <div class="okw-field" style="margin:0;">
                             <label class="okw-label" for="pr-reason">Reason / Notes</label>
-                            <input type="text" id="pr-reason" class="okw-input" placeholder="e.g. Damaged on arrival, wrong item">
+                            <input type="text" id="pr-reason" class="okw-input" placeholder="e.g. Damaged on arrival, wrong item" style="width:100%;box-sizing:border-box;height:38px;">
                         </div>
-                        <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:6px;">
+                        <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:6px;padding-top:10px;border-top:1px solid var(--edge,#e2e8f0);">
                             <button type="button" id="pr-cancel" class="okw-btn okw-btn-outline">Cancel</button>
                             <button type="submit" id="pr-save" class="okw-btn okw-btn-primary">Save Return</button>
                         </div>
