@@ -626,7 +626,7 @@
                 const cashierName = rawCashier.split(/\s+/)[0] || 'Staff';
                 document.getElementById('rCashier').textContent = cashierName;
 
-                if (data.is_invoice && data.type !== 'RETURN') {
+                if (data.is_invoice && data.type !== 'RETURN' && new URLSearchParams(location.search).get('as') !== 'receipt') {
                     document.title = 'OKWESIWA CO LTD | Invoice';
                     const lbl = document.querySelector('.txn-details .detail-label');
                     if (lbl) lbl.textContent = 'Invoice #:';

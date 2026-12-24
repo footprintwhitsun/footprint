@@ -227,7 +227,7 @@
         menu.innerHTML = `
             <button type="button" role="menuitem" data-sa="view" style="${itemStyle}">View</button>
             <button type="button" role="menuitem" data-sa="print" style="${itemStyle}color:#334155;">Print Invoice</button>
-            <a href="/receipt?id=${encodeURIComponent(row.id)}" target="_blank" role="menuitem" style="${itemStyle}color:#273990;">Open Receipt</a>
+            <a href="/receipt?id=${encodeURIComponent(row.id)}&as=receipt" target="_blank" role="menuitem" style="${itemStyle}color:#273990;">Open Receipt</a>
             ${canEditSameDay ? `<button type="button" role="menuitem" data-sa="edit-receipt" style="${itemStyle}color:#047857;font-weight:600;">Edit Receipt (Same Day)</button>` : ''}
             <a href="/transactions" role="menuitem" style="${itemStyle}color:#b45309;">Sell Return</a>
         `;
