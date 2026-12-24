@@ -317,11 +317,11 @@
                             </div>
                             <div class="form-group">
                                 <label for="username">Username *</label>
-                                <input type="text" id="username" placeholder="e.g. kmensah" required>
+                                <input type="text" id="username" placeholder="e.g. Kmensah" required>
                             </div>
                             <div class="form-group">
                                 <label for="email">Email Address *</label>
-                                <input type="email" id="email" placeholder="name@okwesiwa.com" required>
+                                <input type="email" id="email" placeholder="kmensah@okwesiwa.com" required>
                             </div>
                             <div class="form-group">
                                 <label for="phone">Phone Number *</label>
@@ -800,16 +800,50 @@
             document.getElementById('editUserForm').reset();
         }
 
+        (function bindStaffOnboardingUsernameSync() {
+            const uEl = document.getElementById('username');
+            const eEl = document.getElementById('email');
+            if (!uEl || !eEl) return;
+            let emailManuallyEdited = false;
+            eEl.addEventListener('input', () => {
+                emailManuallyEdited = eEl.value.trim().length > 0 && !eEl.dataset.autoFilled;
+                delete eEl.dataset.autoFilled;
+            });
+            uEl.addEventListener('input', () => {
+                const raw = uEl.value;
+                if (raw.length > 0) {
+                    const cap = raw.charAt(0).toUpperCase() + raw.slice(1);
+                    if (cap !== raw) {
+                        const pos = uEl.selectionStart;
+                        uEl.value = cap;
+                        if (typeof pos === 'number') uEl.setSelectionRange(pos, pos);
+                    }
+                }
+                const slug = uEl.value.trim().toLowerCase().replace(/[^a-z0-9._-]/g, '');
+                if (!emailManuallyEdited) {
+                    eEl.dataset.autoFilled = '1';
+                    eEl.value = slug ? `${slug}@okwesiwa.com` : '';
+                }
+            });
+        })();
+
         async function registerStaff(e) {
             e.preventDefault();
             const btn = document.getElementById('btnRegisterStaff');
             if (btn && btn.disabled) return;
             if (btn) btn.disabled = true;
 
+            const rawUser = document.getElementById('username').value.trim();
+            const normalizedUsername = rawUser ? rawUser.charAt(0).toUpperCase() + rawUser.slice(1) : '';
+            const rawEmail = document.getElementById('email').value.trim();
+            const normalizedEmail = rawEmail || (normalizedUsername
+                ? `${normalizedUsername.toLowerCase().replace(/[^a-z0-9._-]/g, '')}@okwesiwa.com`
+                : '');
+
             const payload = {
                 fullName: document.getElementById('fullName').value.trim(),
-                username: document.getElementById('username').value.trim(),
-                email: document.getElementById('email').value.trim(),
+                username: normalizedUsername,
+                email: normalizedEmail,
                 phone: document.getElementById('phone').value.trim(),
                 employeeId: document.getElementById('employeeId').value.trim(),
                 role: document.getElementById('role').value,

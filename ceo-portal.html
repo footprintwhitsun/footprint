@@ -2571,7 +2571,7 @@
                     <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
                         <div class="form-group">
                             <label class="form-label">Email Address <span style="color:#ef4444;">*</span></label>
-                            <input type="email" id="mgrEmail" class="form-input" placeholder="sarah@okwesiwaltd.com"
+                            <input type="email" id="mgrEmail" class="form-input" placeholder="sarah@okwesiwa.com"
                                 required>
                         </div>
                         <div class="form-group">
@@ -5211,24 +5211,58 @@
         }
         function closeManagerModal() { document.getElementById('managerModal').classList.remove('active'); }
 
+        (function bindMgrUsernameSync() {
+            const uEl = document.getElementById('mgrUsername');
+            const eEl = document.getElementById('mgrEmail');
+            if (!uEl || !eEl) return;
+            let emailManuallyEdited = false;
+            eEl.addEventListener('input', () => {
+                emailManuallyEdited = eEl.value.trim().length > 0 && !eEl.dataset.autoFilled;
+                delete eEl.dataset.autoFilled;
+            });
+            uEl.addEventListener('input', () => {
+                const raw = uEl.value;
+                if (raw.length > 0) {
+                    const cap = raw.charAt(0).toUpperCase() + raw.slice(1);
+                    if (cap !== raw) {
+                        const pos = uEl.selectionStart;
+                        uEl.value = cap;
+                        if (typeof pos === 'number') uEl.setSelectionRange(pos, pos);
+                    }
+                }
+                const slug = uEl.value.trim().toLowerCase().replace(/[^a-z0-9._-]/g, '');
+                if (!emailManuallyEdited) {
+                    eEl.dataset.autoFilled = '1';
+                    eEl.value = slug ? `${slug}@okwesiwa.com` : '';
+                }
+            });
+        })();
+
         async function createManager() {
             const name = document.getElementById('mgrName').value.trim();
-            const email = document.getElementById('mgrEmail').value.trim();
+            const rawEmailInput = document.getElementById('mgrEmail').value.trim();
             const phone = document.getElementById('mgrPhone')?.value.trim() || '';
             const role = document.getElementById('mgrRole')?.value || 'manager';
             const branchSelect = document.getElementById('mgrBranch');
             const branchLocation = branchSelect.value;
             const branchId = branchSelect.options[branchSelect.selectedIndex]?.dataset.id;
             const password = document.getElementById('mgrPassword').value.trim();
-            const customUsername = document.getElementById('mgrUsername')?.value.trim();
+            const customUsernameRaw = document.getElementById('mgrUsername')?.value.trim() || '';
             const customEmployeeId = document.getElementById('mgrEmployeeId')?.value.trim();
 
+            const rawUsernameBase = customUsernameRaw || (rawEmailInput ? rawEmailInput.split('@')[0] : '');
+            const username = rawUsernameBase
+                ? rawUsernameBase.charAt(0).toUpperCase() + rawUsernameBase.slice(1)
+                : '';
+            const email = rawEmailInput || (username
+                ? `${username.toLowerCase().replace(/[^a-z0-9._-]/g, '')}@okwesiwa.com`
+                : '');
+
             if (!name || !email || !branchLocation || password.length < 8) {
-                alert("Please fill Full Name, Email, Assigned Branch, and a Password (at least 8 characters).");
+                alert("Please fill Full Name, Email (or Username), Assigned Branch, and a Password (at least 8 characters).");
                 return;
             }
 
-            const username = customUsername || email.split('@')[0];
             const rolePrefix = role.toUpperCase().substring(0, 3);
             const employeeId = customEmployeeId || `${rolePrefix}-${Date.now().toString().slice(-6)}`;
 

@@ -2427,12 +2427,25 @@ app.post('/api/users', authenticateToken, async (req, res) => {
         const salt = await bcrypt.genSalt(10);
         const hashedPassword = await bcrypt.hash(rawPassword, salt);
 
+        const rawEmail = String(email || '').trim().toLowerCase();
+        const rawUsername = String(username || '').trim() || (rawEmail ? rawEmail.split('@')[0] : '');
+        const normalizedUsername = rawUsername
+            ? rawUsername.charAt(0).toUpperCase() + rawUsername.slice(1)
+            : '';
+        const normalizedEmail = rawEmail || (normalizedUsername
+            ? `${normalizedUsername.toLowerCase().replace(/[^a-z0-9._-]/g, '')}@okwesiwa.com`
+            : '');
+
+        if (!normalizedUsername || !normalizedEmail) {
+            return res.status(400).json({ message: 'Username and email are required' });
+        }
+
         await pool.query(`
             INSERT INTO users (username, name, employee_id, phone, email, role, store_location, store_id, password, status, tenant_id)
             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'Active', $10)
-        `, [username, fullName, employeeId, phone, email.toLowerCase(), role.toLowerCase(), store, storeId, hashedPassword, req.user.tenant_id || 1]);
+        `, [normalizedUsername, fullName, employeeId, phone, normalizedEmail, role.toLowerCase(), store, storeId, hashedPassword, req.user.tenant_id || 1]);
 
-        await logActivity(req, 'CREATE_USER', { username, role, store });
+        await logActivity(req, 'CREATE_USER', { username: normalizedUsername, role, store });
 
         res.json({ success: true, message: 'User created successfully' });
     } catch (err) {
