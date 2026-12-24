@@ -7451,39 +7451,79 @@ app.get('/transactions/receipt/:receiptNumber', authenticateToken, async (req, r
             subtotal = parseFloat(txn.total_amount) - totalTax;
         }
 
-        // Backfill missing item unit names from products.selling_unit so all receipts display quantity units
+        // Backfill / abbreviate item unit names from products.selling_unit + unit_conversions.short_name (BX, GAL, LT, etc.)
+        const toReceiptShortUnit = (raw, shortMap) => {
+            const s = String(raw || '').trim();
+            if (!s) return 'PC';
+            const key = s.toLowerCase();
+            if (shortMap && shortMap.has(key)) return shortMap.get(key);
+            const BUILTIN = {
+                'box': 'BX', 'boxes': 'BX', 'bx': 'BX',
+                'gallon': 'GAL', 'gallons': 'GAL', 'gal': 'GAL',
+                'litre': 'LT', 'litres': 'LT', 'liter': 'LT', 'liters': 'LT', 'ltr': 'LT', 'lt': 'LT',
+                'bucket': 'BKT', 'buckets': 'BKT', 'bkt': 'BKT',
+                'bundle': 'BND', 'bundles': 'BND', 'bnd': 'BND',
+                'dozen': 'DZN', 'dzn': 'DZN',
+                'kilo gram': 'KG', 'kilogram': 'KG', 'kilograms': 'KG', 'kg': 'KG',
+                'pack': 'PK', 'packs': 'PK', 'pk': 'PK',
+                'pair': 'PR', 'pairs': 'PR', 'pr': 'PR',
+                'piece': 'PC', 'pieces': 'PC', 'pc(s)': 'PC', 'pcs': 'PC', 'pc': 'PC', 'unit': 'PC', 'units': 'PC',
+                'roll': 'RL', 'rolls': 'RL', 'rl': 'RL',
+                'set': 'ST', 'sets': 'ST', 'st': 'ST',
+                'bag': 'BAG', 'bags': 'BAG'
+            };
+            if (BUILTIN[key]) return BUILTIN[key];
+            if (shortMap && shortMap.has(key)) return shortMap.get(key);
+            return s.toUpperCase();
+        };
+
         let enrichedItems = Array.isArray(txn.items)
             ? txn.items
             : (() => { try { return JSON.parse(txn.items || '[]'); } catch (_) { return txn.items; } })();
         if (Array.isArray(enrichedItems) && enrichedItems.length > 0) {
-            const needUnit = enrichedItems.some(it => it && !String(it.unit || it.unit_name || it.selling_unit || it.unit_short || it.uom || '').trim());
-            if (needUnit) {
-                const barcodes = [...new Set(enrichedItems.map(it => String(it?.barcode || '').trim()).filter(Boolean))];
-                const names = [...new Set(enrichedItems.map(it => String(it?.name || '').trim().toLowerCase()).filter(Boolean))];
-                if (barcodes.length || names.length) {
-                    const pRes = await pool.query(
-                        `SELECT barcode, LOWER(name) AS lname, COALESCE(NULLIF(TRIM(selling_unit), ''), 'Pc') AS selling_unit
-                         FROM products
-                         WHERE COALESCE(tenant_id, 1) = $1
-                           AND ((CARDINALITY($2::text[]) > 0 AND barcode = ANY($2::text[]))
-                             OR (CARDINALITY($3::text[]) > 0 AND LOWER(name) = ANY($3::text[])))`,
-                        [tenantId, barcodes, names]
-                    ).catch(() => ({ rows: [] }));
-                    const byBc = new Map();
-                    const byNm = new Map();
-                    for (const r of pRes.rows) {
-                        if (r.barcode) byBc.set(String(r.barcode).trim(), r.selling_unit);
-                        if (r.lname) byNm.set(String(r.lname).trim(), r.selling_unit);
-                    }
-                    enrichedItems = enrichedItems.map(it => {
-                        if (!it || String(it.unit || it.unit_name || it.selling_unit || it.unit_short || it.uom || '').trim()) return it;
-                        const bc = String(it.barcode || '').trim();
-                        const nm = String(it.name || '').trim().toLowerCase();
-                        const resolved = (bc && byBc.get(bc)) || (nm && byNm.get(nm)) || 'Pc';
-                        return { ...it, unit: resolved };
-                    });
+            const shortMap = new Map();
+            const ucRes = await pool.query(
+                `SELECT name, short_name, base_unit, alt_unit FROM unit_conversions WHERE COALESCE(tenant_id, 1) = $1`,
+                [tenantId]
+            ).catch(() => ({ rows: [] }));
+            for (const u of ucRes.rows) {
+                const sh = String(u.short_name || '').trim();
+                if (!sh) continue;
+                const normSh = ['ltr'].includes(sh.toLowerCase()) ? 'LT' : (['pc(s)', 'pcs'].includes(sh.toLowerCase()) ? 'PC' : sh.toUpperCase());
+                if (u.name) shortMap.set(String(u.name).trim().toLowerCase(), normSh);
+                if (u.alt_unit) shortMap.set(String(u.alt_unit).trim().toLowerCase(), normSh);
+                shortMap.set(sh.toLowerCase(), normSh);
+            }
+
+            const barcodes = [...new Set(enrichedItems.map(it => String(it?.barcode || '').trim()).filter(Boolean))];
+            const names = [...new Set(enrichedItems.map(it => String(it?.name || '').trim().toLowerCase()).filter(Boolean))];
+            const byBc = new Map();
+            const byNm = new Map();
+            if (barcodes.length || names.length) {
+                const pRes = await pool.query(
+                    `SELECT barcode, LOWER(name) AS lname, COALESCE(NULLIF(TRIM(selling_unit), ''), 'PC') AS selling_unit
+                     FROM products
+                     WHERE COALESCE(tenant_id, 1) = $1
+                       AND ((CARDINALITY($2::text[]) > 0 AND barcode = ANY($2::text[]))
+                         OR (CARDINALITY($3::text[]) > 0 AND LOWER(name) = ANY($3::text[])))`,
+                    [tenantId, barcodes, names]
+                ).catch(() => ({ rows: [] }));
+                for (const r of pRes.rows) {
+                    if (r.barcode) byBc.set(String(r.barcode).trim(), r.selling_unit);
+                    if (r.lname) byNm.set(String(r.lname).trim(), r.selling_unit);
                 }
             }
+
+            enrichedItems = enrichedItems.map(it => {
+                if (!it) return it;
+                const existingRaw = String(it.unit || it.unit_name || it.selling_unit || it.unit_short || it.uom || '').trim();
+                const bc = String(it.barcode || '').trim();
+                const nm = String(it.name || '').trim().toLowerCase();
+                const dbUnit = (bc && byBc.get(bc)) || (nm && byNm.get(nm)) || '';
+                // Prefer specific DB product unit if item only stored generic 'Unit'/'Pc', otherwise abbreviate item's unit
+                const chosen = (!existingRaw || /^(unit|units|pc|pcs|pc\(s\))$/i.test(existingRaw)) && dbUnit ? dbUnit : (existingRaw || dbUnit || 'PC');
+                return { ...it, unit: toReceiptShortUnit(chosen, shortMap) };
+            });
         }
 
         const finalTransaction = {

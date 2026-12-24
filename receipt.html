@@ -116,11 +116,11 @@
         }
 
         .txn-details {
-            font-size: 11px;
+            font-size: 10px;
             margin-bottom: 6px;
             background: #f8fafc;
             border: 1px solid #e2e8f0;
-            padding: 8px 10px;
+            padding: 7px 9px;
             border-radius: 6px;
         }
 
@@ -152,7 +152,7 @@
 
         .items-table {
             width: 100%;
-            font-size: 9.5px;
+            font-size: 8.5px;
             border-collapse: collapse;
             table-layout: auto;
             margin-bottom: 4px;
@@ -163,17 +163,17 @@
             text-align: left;
             background: #f1f5f9;
             border: 1px solid #94a3b8;
-            padding: 4px 5px;
+            padding: 3.5px 4px;
             font-weight: 700;
             color: #182888;
-            font-size: 8.5px;
+            font-size: 8px;
             text-transform: uppercase;
             letter-spacing: 0.2px;
             white-space: nowrap;
         }
 
         .items-table td {
-            padding: 4px 5px;
+            padding: 3.5px 4px;
             vertical-align: top;
             border: 1px solid #cbd5e1;
             font-weight: 500;
@@ -182,7 +182,7 @@
         }
 
         .item-name {
-            width: 100%;
+            width: auto;
             font-weight: 600;
             color: #0f172a;
             word-break: normal;
@@ -210,11 +210,11 @@
 
         .totals-section {
             margin-top: 6px;
-            font-size: 11px;
+            font-size: 10px;
             font-weight: 600;
             background: #f8fafc;
             border: 1px solid #e2e8f0;
-            padding: 8px 10px;
+            padding: 7px 9px;
             border-radius: 6px;
         }
 
@@ -351,19 +351,19 @@
             }
 
             .items-table {
-                font-size: 8px;
+                font-size: 7.2px;
                 border: 1px solid #333;
             }
 
             .items-table th {
-                font-size: 7.5px;
-                padding: 3px 2px;
+                font-size: 7px;
+                padding: 2.5px 2px;
                 border: 1px solid #333;
                 color: #000;
             }
 
             .items-table td {
-                padding: 3px 2px;
+                padding: 2.5px 2px;
                 border: 1px solid #333;
                 color: #000;
             }
@@ -603,11 +603,31 @@
                 if (typeof items === 'string') items = JSON.parse(items);
 
                 const fmtNum = (n) => Number(n || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+                const SHORT_UNITS = {
+                    'box': 'BX', 'boxes': 'BX', 'bx': 'BX',
+                    'gallon': 'GAL', 'gallons': 'GAL', 'gal': 'GAL',
+                    'litre': 'LT', 'litres': 'LT', 'liter': 'LT', 'liters': 'LT', 'ltr': 'LT', 'lt': 'LT',
+                    'bucket': 'BKT', 'buckets': 'BKT', 'bkt': 'BKT',
+                    'bundle': 'BND', 'bundles': 'BND', 'bnd': 'BND',
+                    'dozen': 'DZN', 'dzn': 'DZN',
+                    'kilo gram': 'KG', 'kilogram': 'KG', 'kilograms': 'KG', 'kg': 'KG',
+                    'pack': 'PK', 'packs': 'PK', 'pk': 'PK',
+                    'pair': 'PR', 'pairs': 'PR', 'pr': 'PR',
+                    'piece': 'PC', 'pieces': 'PC', 'pc(s)': 'PC', 'pcs': 'PC', 'pc': 'PC', 'unit': 'PC', 'units': 'PC',
+                    'roll': 'RL', 'rolls': 'RL', 'rl': 'RL',
+                    'set': 'ST', 'sets': 'ST', 'st': 'ST',
+                    'bag': 'BAG', 'bags': 'BAG'
+                };
+                const toShortUnit = (u) => {
+                    const s = String(u || '').trim();
+                    if (!s) return '';
+                    return SHORT_UNITS[s.toLowerCase()] || s.toUpperCase();
+                };
 
                 tbody.innerHTML = items.map(item => {
                     const unitPrice = Number(item.price ?? item.unit_price ?? 0) || 0;
                     const qty = Number(item.qty ?? item.quantity ?? 0) || 0;
-                    const unitLabel = String(item.unit || item.unit_name || item.selling_unit || item.unit_short || item.uom || '').trim();
+                    const unitLabel = toShortUnit(item.unit || item.unit_name || item.selling_unit || item.unit_short || item.uom || '');
                     const qtyDisplay = unitLabel ? `${qty} ${unitLabel}` : String(qty);
                     const itemTotal = unitPrice * qty;
                     const itemDiscount = Number(item.discount || 0) || 0;
