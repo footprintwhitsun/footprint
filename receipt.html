@@ -39,7 +39,7 @@
             background: #ffffff;
             width: 340px;
             max-width: 100%;
-            padding: 16px 14px;
+            padding: 8px 14px 14px;
             box-shadow: 0 8px 24px rgba(15, 23, 42, 0.08);
             margin-bottom: 14px;
             border: 1px solid #e2e8f0;
@@ -49,14 +49,15 @@
 
         .header {
             text-align: center;
-            margin-bottom: 8px;
+            margin: 0 0 6px;
+            padding: 0;
         }
 
         .store-name {
             font-size: 15.5px;
             font-weight: 800;
             text-transform: uppercase;
-            margin: 2px 0 3px;
+            margin: 0 0 3px;
             color: #0f172a;
             letter-spacing: 0.3px;
         }
@@ -294,7 +295,7 @@
                 width: 100%;
                 max-width: 68mm;
                 margin: 0 auto;
-                padding: 1mm;
+                padding: 0 1mm 1mm;
                 border: none;
                 border-radius: 0;
             }
@@ -303,8 +304,11 @@
                 display: none;
             }
 
+            .header { margin-top: 0 !important; padding-top: 0 !important; }
+            .store-name { margin-top: 0 !important; line-height: 1.1; }
+
             @page {
-                margin: 1mm;
+                margin: 0 1mm 1mm;
                 size: 80mm auto;
             }
 
