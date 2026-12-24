@@ -2222,6 +2222,91 @@
         return d.toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' });
     }
 
+    // ---- DD/MM/YYYY date pickers ------------------------------------------------
+    // Replaces every <input type="date"> with a flatpickr that SHOWS DD/MM/YYYY while the original
+    // input keeps its YYYY-MM-DD value, so existing code that reads/sets .value keeps working.
+    let _fpLoad = null;
+    function loadFlatpickr() {
+        if (global.flatpickr) return Promise.resolve();
+        if (_fpLoad) return _fpLoad;
+        _fpLoad = new Promise((resolve) => {
+            const css = document.createElement('link');
+            css.rel = 'stylesheet';
+            css.href = '/vendor/flatpickr-4.6.13.min.css';
+            document.head.appendChild(css);
+            const st = document.createElement('style');
+            st.textContent = '.flatpickr-calendar{z-index:100000 !important;font-family:inherit}.flatpickr-input[readonly]{cursor:pointer}';
+            document.head.appendChild(st);
+            const sc = document.createElement('script');
+            sc.src = '/vendor/flatpickr-4.6.13.min.js';
+            sc.onload = () => resolve();
+            sc.onerror = () => resolve();
+            document.head.appendChild(sc);
+        });
+        return _fpLoad;
+    }
+    function enhanceDateInput(input) {
+        if (!global.flatpickr || input._okwFp || input.dataset.okwNativeDate !== undefined) return;
+        const nativeDesc = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
+        const initial = input.value;
+        const fp = global.flatpickr(input, {
+            dateFormat: 'Y-m-d',
+            altInput: true,
+            altFormat: 'd/m/Y',
+            allowInput: true,
+            disableMobile: true,
+            minDate: input.getAttribute('min') || null,
+            maxDate: input.getAttribute('max') || null,
+            defaultDate: initial || null,
+            altInputClass: input.className
+        });
+        input._okwFp = fp;
+        if (fp.altInput) {
+            fp.altInput.classList.add('okw-dp');
+            fp.altInput.placeholder = input.getAttribute('placeholder') || 'DD/MM/YYYY';
+            fp.altInput.disabled = input.disabled;
+            if (input.style.cssText) fp.altInput.style.cssText = input.style.cssText;
+            if (input.id) fp.altInput.setAttribute('aria-label', input.getAttribute('aria-label') || input.id);
+        }
+        // Programmatic `input.value = 'YYYY-MM-DD'` must refresh the visible DD/MM/YYYY box
+        let busy = false;
+        Object.defineProperty(input, 'value', {
+            configurable: true,
+            get() { return nativeDesc.get.call(input); },
+            set(v) {
+                nativeDesc.set.call(input, v);
+                if (busy) return;
+                busy = true;
+                try { fp.setDate(v || null, false); } finally { busy = false; }
+            }
+        });
+        const dis = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'disabled');
+        Object.defineProperty(input, 'disabled', {
+            configurable: true,
+            get() { return dis.get.call(input); },
+            set(v) { dis.set.call(input, v); if (fp.altInput) fp.altInput.disabled = !!v; }
+        });
+    }
+    function enhanceDateInputs(root) {
+        const list = (root || document).querySelectorAll ? (root || document).querySelectorAll('input[type="date"]') : [];
+        if (!list.length) return;
+        loadFlatpickr().then(() => list.forEach(enhanceDateInput));
+    }
+    function startDatePickers() {
+        enhanceDateInputs(document);
+        new MutationObserver((muts) => {
+            for (const m of muts) {
+                m.addedNodes.forEach((n) => {
+                    if (n.nodeType !== 1) return;
+                    if (n.matches && n.matches('input[type="date"]')) enhanceDateInputs({ querySelectorAll: () => [n] });
+                    else if (n.querySelector && n.querySelector('input[type="date"]')) enhanceDateInputs(n);
+                });
+            }
+        }).observe(document.documentElement, { childList: true, subtree: true });
+    }
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', startDatePickers);
+    else startDatePickers();
+
     global.OkwUI = {
         fmtDate,
         guardUnsaved,

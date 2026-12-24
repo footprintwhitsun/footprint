@@ -12,3 +12,5 @@ To update one: download the new version, add it under a new name, change the ref
 | JsBarcode-3.11.5.all.min.js | JsBarcode 3.11.5 | https://cdnjs.cloudflare.com/ajax/libs/jsbarcode/3.11.5/JsBarcode.all.min.js | sha384-tOUygabpHGzWXpKv3qJM5f9tSgU6p5f4ooCayrNDwzm3/3/CDMzgHMLQZiMMGghV |
 | chart-4.4.1.umd.min.js | Chart.js 4.4.1 | https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js | sha384-9nhczxUqK87bcKHh20fSQcTGD4qq5GhayNYSYWqwBkINBhOfQLg/P5HG5lF1urn4 |
 | html5-qrcode-2.3.8.min.js | html5-qrcode 2.3.8 | https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js | sha384-c9d8RFSL+u3exBOJ4Yp3HUJXS4znl9f+z66d1y54ig+ea249SpqR+w1wyvXz/lk+ |
+| flatpickr-4.6.13.min.js | flatpickr 4.6.13 (DD/MM/YYYY date pickers) | https://cdn.jsdelivr.net/npm/flatpickr@4.6.13/dist/flatpickr.min.js | sha384-5JqMv4L/Xa0hfvtF06qboNdhvuYXUku9ZrhZh3bSk8VXF0A/RuSLHpLsSV9Zqhl6 |
+| flatpickr-4.6.13.min.css | flatpickr 4.6.13 styles | https://cdn.jsdelivr.net/npm/flatpickr@4.6.13/dist/flatpickr.min.css | (not hashed) |

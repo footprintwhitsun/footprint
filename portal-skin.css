@@ -769,7 +769,7 @@ body.sidebar-collapsed .sidebar .nav-subgroup-label {
 
 .okw-date-row .okw-select,
 .okw-date-row .okw-input,
-.okw-date-row input[type="date"] {
+.okw-date-row input:is([type="date"], .okw-dp) {
     height: 32px !important;
     min-height: 32px !important;
     padding: 0 8px !important;
@@ -792,8 +792,8 @@ body.sidebar-collapsed .sidebar .nav-subgroup-label {
     min-width: 112px !important;
 }
 
-.okw-date-row .okw-input[type="date"],
-.okw-date-row input[type="date"] {
+.okw-date-row .okw-input:is([type="date"], .okw-dp),
+.okw-date-row input:is([type="date"], .okw-dp) {
     width: 138px !important;
     min-width: 132px !important;
 }
@@ -1744,7 +1744,7 @@ input[type="number"],
 input[type="email"],
 input[type="password"],
 input[type="search"],
-input[type="date"],
+input:is([type="date"], .okw-dp),
 input[type="tel"],
 select,
 textarea,
@@ -2054,7 +2054,7 @@ footer.okw-sub-footer,
         grid-template-columns: 1fr !important;
     }
 
-    input[type="date"] {
+    input:is([type="date"], .okw-dp) {
         min-width: 0;
         width: 100%;
     }
@@ -2625,7 +2625,7 @@ body>.container:not(:has(.pos-layout)) .back-btn {
     color: var(--ok) !important;
 }
 
-[data-theme="dark"] input[type="date"] {
+[data-theme="dark"] input:is([type="date"], .okw-dp) {
     color-scheme: dark;
 }
 
@@ -2914,7 +2914,7 @@ tbody td {
 }
 
 /* native date and select controls sit on the same 36px line as every other control */
-input[type="date"],
+input:is([type="date"], .okw-dp),
 .filter-select,
 .form-input {
     min-height: 36px;
@@ -3065,7 +3065,7 @@ input[type="date"],
     width: 100% !important;
 }
 
-.okw-filter-popover .okw-date-row input[type="date"] {
+.okw-filter-popover .okw-date-row input:is([type="date"], .okw-dp) {
     flex: 1 1 108px;
     width: auto !important;
     min-width: 108px !important;
@@ -3935,7 +3935,7 @@ body {
         height: 38px !important;
     }
 
-    .okw-date-row>input[type="date"] {
+    .okw-date-row>input:is([type="date"], .okw-dp) {
         width: 100% !important;
         min-width: 0 !important;
         max-width: 100% !important;

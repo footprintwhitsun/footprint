@@ -116,7 +116,7 @@
         .stmt-kpi-val.good { color: #15803d; }
         .stmt-controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
         .stmt-filter-group { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-        .stmt-controls select, .stmt-controls input[type="date"] {
+        .stmt-controls select, .stmt-controls input:is([type="date"], .okw-dp) {
             height: 34px; padding: 0 10px; border: 1px solid var(--edge-strong, #cbd5e1); border-radius: 7px;
             background: var(--sheet, #fff); color: var(--ink, #0f172a); font-size: 12.5px; font-family: var(--font-ui);
         }
