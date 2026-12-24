@@ -179,7 +179,14 @@
                             ${['FIFO', 'LIFO', 'AVCO'].map(o => `<option${v('stock_accounting_method') === o ? ' selected' : ''}>${o}</option>`).join('')}
                         </select>
                     </div>
-                    <div class="field"><label>Transaction Edit Days:*</label><input type="number" class="okw-input" data-cfg="transaction_edit_days" value="${OkwUI.escapeHtml(v('transaction_edit_days', 30))}"></div>
+                    <div class="field"><label>Transaction Edit Days:*</label><input type="number" class="okw-input" data-cfg="transaction_edit_days" value="${OkwUI.escapeHtml(v('transaction_edit_days', 30))}"${(v('transaction_edit_until', '') && new Date().toISOString().slice(0, 10) < String(v('transaction_edit_until', '')) && myRole !== 'super_admin') ? ' disabled' : ''}></div>
+                    <div class="field">
+                        <label>Transaction Edit Date Limit:</label>
+                        <input type="date" class="okw-input" data-cfg="transaction_edit_until" value="${OkwUI.escapeHtml(v('transaction_edit_until', ''))}"${(v('transaction_edit_until', '') && new Date().toISOString().slice(0, 10) < String(v('transaction_edit_until', '')) && myRole !== 'super_admin') ? ' disabled' : ''}>
+                        <span class="hint">${(v('transaction_edit_until', '') && new Date().toISOString().slice(0, 10) < String(v('transaction_edit_until', '')) && myRole !== 'super_admin')
+                            ? `Locked until ${OkwUI.escapeHtml(v('transaction_edit_until', ''))}. Can only be changed after this date or by Super Admin.`
+                            : 'Once set, locked until the due date (Super Admin can change anytime).'}</span>
+                    </div>
                     <div class="field"><label>Date Format:*</label>
                         <select class="okw-select" data-cfg="date_format">
                             ${['dd/mm/yyyy', 'mm/dd/yyyy', 'yyyy-mm-dd'].map(o => `<option${v('date_format') === o ? ' selected' : ''}>${o}</option>`).join('')}

@@ -52,6 +52,7 @@ const DEFAULT_BUSINESS_CONFIG = {
     financial_year_start_month: 'January',
     stock_accounting_method: 'FIFO',
     transaction_edit_days: 30,
+    transaction_edit_until: '',
     date_format: 'dd/mm/yyyy',
     time_format: '24 Hour',
     currency_precision: 2,
@@ -131,7 +132,34 @@ router.put('/api/business-settings', authenticateToken, requireRole(MANAGER_ROLE
     const incoming = (req.body && req.body.config) || req.body || {};
     try {
         const existing = await pool.query('SELECT config FROM business_settings WHERE tenant_id = $1 LIMIT 1', [tenantId]);
-        const merged = { ...DEFAULT_BUSINESS_CONFIG, ...((existing.rows[0] && existing.rows[0].config) || {}), ...incoming };
+        const currentCfg = { ...DEFAULT_BUSINESS_CONFIG, ...((existing.rows[0] && existing.rows[0].config) || {}) };
+        const existingUntil = String(currentCfg.transaction_edit_until || '').trim();
+        const todayIso = new Date().toISOString().slice(0, 10);
+        const isLocked = Boolean(existingUntil && /^\d{4}-\d{2}-\d{2}$/.test(existingUntil) && todayIso < existingUntil);
+        const isSuperAdmin = String(req.user.role || '').toLowerCase() === 'super_admin';
+
+        if (incoming.transaction_edit_until !== undefined) {
+            const nextUntil = String(incoming.transaction_edit_until || '').trim();
+            if (nextUntil && !/^\d{4}-\d{2}-\d{2}$/.test(nextUntil)) {
+                return res.status(400).json({ message: 'Invalid Transaction Edit Date Limit (use YYYY-MM-DD)' });
+            }
+            if (isLocked && !isSuperAdmin && nextUntil !== existingUntil) {
+                return res.status(403).json({
+                    message: `Transaction edit limit is locked until ${existingUntil}. Only a Super Admin can change it before the due date.`
+                });
+            }
+        }
+        if (isLocked && !isSuperAdmin && incoming.transaction_edit_days !== undefined && Number(incoming.transaction_edit_days) !== Number(currentCfg.transaction_edit_days)) {
+            return res.status(403).json({
+                message: `Transaction edit limit is locked until ${existingUntil}. Only a Super Admin can change it before the due date.`
+            });
+        }
+
+        const merged = { ...currentCfg, ...incoming };
+        if (isLocked && !isSuperAdmin) {
+            merged.transaction_edit_until = existingUntil;
+            merged.transaction_edit_days = currentCfg.transaction_edit_days;
+        }
         await pool.query(
             `INSERT INTO business_settings (tenant_id, config, updated_by, updated_at)
              VALUES ($1, $2, $3, NOW())
