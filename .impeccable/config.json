@@ -83,6 +83,15 @@
         ],
         "createdAt": "2026-12-24T18:27:46.334Z",
         "reason": "Live-connection indicator on the customer display: motion is functional, not decorative"
+      },
+      {
+        "rule": "ai-color-palette",
+        "value": "*",
+        "files": [
+          "profile.html"
+        ],
+        "createdAt": "2026-12-24T18:28:30.628Z",
+        "reason": "Purple is one of the user-selectable colour schemes (swatch on the Profile page), not a decorative gradient"
       }
     ]
   }
