@@ -24,7 +24,7 @@
         }
 
         body {
-            font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
             background: #f1f5f9;
             color: #0f172a;
             display: flex;
@@ -85,7 +85,7 @@
         }
 
         .barcode-label {
-            font-size: 10px;
+            font-size: 11px;
             font-weight: 700;
             color: #334155;
             margin-bottom: 3px;
@@ -137,7 +137,7 @@
 
         .items-table {
             width: 100%;
-            font-size: 9.5px;
+            font-size: 11px;
             border-collapse: collapse;
             table-layout: auto;
             margin-bottom: 4px;
@@ -151,7 +151,7 @@
             padding: 3.5px 4px;
             font-weight: 700;
             color: #182888;
-            font-size: 9px;
+            font-size: 11px;
             text-transform: uppercase;
             letter-spacing: 0.2px;
             white-space: nowrap;
@@ -230,7 +230,7 @@
 
         .footer {
             text-align: center;
-            font-size: 10.5px;
+            font-size: 11px;
             font-weight: 600;
             margin-top: 8px;
             color: #1e293b;
@@ -316,12 +316,12 @@
             }
 
             .txn-details {
-                font-size: 10.5px;
+                font-size: 11px;
                 padding: 4px 5px;
             }
 
             .totals-section {
-                font-size: 10.5px;
+                font-size: 11px;
                 padding: 4px 5px;
             }
 
@@ -343,12 +343,12 @@
             }
 
             .items-table {
-                font-size: 8.2px;
+                font-size: 11px;
                 border: 1px solid #000;
             }
 
             .items-table th {
-                font-size: 7.8px;
+                font-size: 11px;
                 padding: 2.5px 2px;
                 border: 1px solid #000;
                 color: #000;
@@ -370,7 +370,7 @@
         /* sidebar.css styles every app table (13.5px cells, 16px padding, !important).
            These receipt-only rules come after it so the receipt keeps its compact sizes. */
         .receipt-container .items-table th {
-            font-size: 9px !important;
+            font-size: 11px !important;
             padding: 3px 3px !important;
             color: #182888 !important;
             background: #f1f5f9 !important;
@@ -380,7 +380,7 @@
             vertical-align: bottom !important;
         }
         .receipt-container .items-table td {
-            font-size: 9.5px !important;
+            font-size: 11px !important;
             padding: 3px 3px !important;
             line-height: 1.25 !important;
             border: 1px solid #94a3b8 !important;
@@ -395,25 +395,25 @@
         .receipt-container .items-table tbody tr,
         .receipt-container .items-table tbody tr:hover { background: transparent !important; border: 0 !important; }
         .receipt-container .items-table td div,
-        .receipt-container .items-table td small { font-size: 8.5px !important; }
+        .receipt-container .items-table td small { font-size: 10px !important; }
         @media print {
             .receipt-container .items-table th {
-                font-size: 7.8px !important;
+                font-size: 11px !important;
                 padding: 2px 2px !important;
                 border: 1px solid #000 !important;
                 color: #000 !important;
                 background: #fff !important;
             }
             .receipt-container .items-table td {
-                font-size: 8.2px !important;
+                font-size: 11px !important;
                 padding: 2px 2px !important;
                 border: 1px solid #000 !important;
                 font-weight: 600 !important;
                 color: #000 !important;
             }
             .receipt-container .items-table td div,
-            .receipt-container .items-table td small { font-size: 7.4px !important; }
-            .store-info, .footer, .footer p { font-size: 10px !important; font-weight: 600 !important; }
+            .receipt-container .items-table td small { font-size: 10px !important; }
+            .store-info, .footer, .footer p { font-size: 11px !important; font-weight: 600 !important; }
         }
     </style>
     <script src="/okw-events.js"></script>
@@ -510,7 +510,7 @@
 
         <div class="footer">
             <p id="rFooter">Thank you for shopping with us</p>
-            <p style="font-size:10px; margin-top:5px;">Kindly check receipt &amp; items purchased before
+            <p style="font-size:11px; margin-top:5px;">Kindly check receipt &amp; items purchased before
                 exit<br>Developed with ❤️ by Whitsun Systems · +233 24 426 2169</p>
         </div>
     </div>
@@ -685,14 +685,14 @@
                     const wExp = item.warranty_expires_at ? new Date(item.warranty_expires_at).toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' }) : '';
                     const wSerial = item.serial_no ? ` · S/N: ${escHtml(item.serial_no)}` : '';
                     const warrantyLine = wName
-                        ? `<div style="font-size:10px; color:#0f172a; font-weight:700; margin-top:3px; padding-left:5px; border-left:2px solid #182888;">Warranty: ${escHtml(wName)}${wExp ? ` · Valid until ${escHtml(wExp)}` : ''}${wSerial}</div>`
+                        ? `<div style="font-size:11px; color:#0f172a; font-weight:700; margin-top:3px; padding-left:5px; border-left:2px solid #182888;">Warranty: ${escHtml(wName)}${wExp ? ` · Valid until ${escHtml(wExp)}` : ''}${wSerial}</div>`
                         : '';
 
                     return `
                         <tr>
                             <td class="item-name">
                                 <div>${escHtml(item.name)}</div>
-                                ${itemDiscount > 0 ? `<div style="font-size:10px; color:#182888;">Discount: ${formatCurrency(itemDiscount)}</div>` : ''}
+                                ${itemDiscount > 0 ? `<div style="font-size:11px; color:#182888;">Discount: ${formatCurrency(itemDiscount)}</div>` : ''}
                                 ${warrantyLine}
                             </td>
                             <td class="qty-col">${escHtml(qtyDisplay)}</td>
