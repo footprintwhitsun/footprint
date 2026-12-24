@@ -180,6 +180,7 @@
         if (row.shipping_details && row.shipping_details !== '—') metaRows.push(['Shipping Details', row.shipping_details]);
 
         OkwUI.openPrintableRecord({
+            receipt: true,
             title: 'Sale Invoice',
             refNumber: row.invoice_no,
             date: row.date,
@@ -1090,6 +1091,7 @@
         const openDraftPrint = (h) => {
             const subtotal = h._items.reduce((s, it) => s + Number(it.price || 0) * Number(it.qty || 1), 0);
             OkwUI.openPrintableRecord({
+                receipt: true,
                 title: 'Draft Sale',
                 refNumber: h.reference_no,
                 date: h.display_date ? new Date(h.display_date).toLocaleString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '',
@@ -1222,6 +1224,7 @@
         const openQuotePrint = (q) => {
             const subtotal = q._items.reduce((s, it) => s + Number(it.price || 0) * Number(it.qty || 1), 0);
             OkwUI.openPrintableRecord({
+                receipt: true,
                 title: 'Quotation',
                 refNumber: q.reference_no,
                 date: q.date_str,

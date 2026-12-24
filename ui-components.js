@@ -590,7 +590,8 @@
             paidAmount = null,
             balanceDue = null,
             notes = '',
-            extraHtml = ''
+            extraHtml = '',
+            receipt = false
         } = opts;
 
         // 1. Deduplicate fields & keep the record's own Date in ONE dedicated section (never show 2 dates)
@@ -832,8 +833,55 @@
         document.addEventListener('keydown', onEscRecord);
         backdrop.querySelector('#okw-pr-close').onclick = closeRecordModal;
         backdrop.addEventListener('click', (e) => { if (e.target === backdrop) closeRecordModal(); });
+        // Receipt layout: narrow 80mm thermal-printer style instead of the A4 table document.
+        const buildReceiptDoc = () => {
+            const rc = (n) => escapeHtml(fmtC(n));
+            const itemRows = items.length ? items.map((it) => {
+                const qty = Number(it.qty ?? it.quantity ?? 1);
+                const unit = Number(it.price ?? it.unit_cost ?? it.cost ?? 0);
+                const line = Number(it.line_total ?? (qty * unit));
+                return `<div class="r-item"><div class="r-iname">${escapeHtml(it.name || it.product_name || it.product_barcode || it.barcode || 'Item')}</div>
+                    <div class="r-iline"><span>${escapeHtml(qty)} x ${rc(unit)}</span><span>${rc(line)}</span></div></div>`;
+            }).join('') : parsedItemsList.map((it) => `<div class="r-item"><div class="r-iline"><span class="r-iname">${escapeHtml(it.name)}</span><span>x${escapeHtml(it.qty)}</span></div></div>`).join('');
+            const totQty = items.reduce((s, i) => s + Number(i.qty ?? i.quantity ?? 1), 0);
+            const totals = [];
+            if (items.length) totals.push(['Total Qty', String(Number(totQty.toFixed(3)))]);
+            totalRows.filter(r => r[0] !== 'Total Items').forEach(r => totals.push([r[0], r[1], r[2]]));
+            const sub = detailsStackedHtml ? `<div class="r-sub">${detailsStackedHtml}</div>` : '';
+            return `<!doctype html><html><head><meta charset="utf-8"><title>${escapeHtml(profile.name)} - ${escapeHtml(title)}</title><style>
+                @page{size:80mm auto;margin:0 1mm 1mm;}
+                *{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact;}
+                body{margin:0;padding:0 1mm;width:100%;max-width:68mm;margin:0 auto;font-family:-apple-system,"Segoe UI",Roboto,Arial,sans-serif;font-size:11px;font-weight:600;color:#000;line-height:1.35;}
+                .r-c{text-align:center;}
+                .r-name{font-size:15px;font-weight:800;text-transform:uppercase;margin:0 0 2px;}
+                .r-sub{font-size:11px;font-weight:600;overflow-wrap:anywhere;}
+                .r-type{display:inline-block;margin:6px 0 2px;padding:2px 12px;border:2px solid #000;border-radius:3px;font-size:14px;font-weight:800;letter-spacing:1.5px;text-transform:uppercase;}
+                .r-hr{border:0;border-top:1px dashed #000;margin:6px 0;}
+                .r-row{display:flex;justify-content:space-between;gap:8px;margin:1px 0;}
+                .r-row span:last-child{text-align:right;font-weight:700;overflow-wrap:anywhere;}
+                .r-item{margin:3px 0;}
+                .r-iname{font-weight:700;overflow-wrap:anywhere;}
+                .r-iline{display:flex;justify-content:space-between;gap:8px;}
+                .r-tot{font-size:15px;font-weight:800;border-top:2px solid #000;margin-top:4px;padding-top:4px;}
+                .r-note{margin-top:6px;font-size:11px;overflow-wrap:anywhere;}
+                .r-foot{text-align:center;margin-top:8px;font-size:11px;}
+            </style></head><body>
+                <div class="r-c"><div class="r-name">${escapeHtml(profile.name)}</div>${sub}
+                <div class="r-type">${escapeHtml(title)}</div></div>
+                <hr class="r-hr">
+                ${resolvedRef ? `<div class="r-row"><span>Ref #:</span><span>${escapeHtml(resolvedRef)}</span></div>` : ''}
+                ${resolvedDate ? `<div class="r-row"><span>Date:</span><span>${escapeHtml(resolvedDate)}</span></div>` : ''}
+                ${summaryFields.map(([k, v]) => `<div class="r-row"><span>${escapeHtml(k)}:</span><span>${escapeHtml(v)}</span></div>`).join('')}
+                ${itemRows ? `<hr class="r-hr"><div class="r-row"><span>ITEM</span><span>TOTAL</span></div><hr class="r-hr">${itemRows}` : ''}
+                <hr class="r-hr">
+                ${totals.map(([k, v, big]) => `<div class="r-row ${big ? 'r-tot' : ''}"><span>${escapeHtml(k)}</span><span>${escapeHtml(v)}</span></div>`).join('')}
+                ${notes ? `<div class="r-note"><strong>Notes:</strong> ${escapeHtml(notes)}</div>` : ''}
+                <hr class="r-hr">
+                <div class="r-foot">Thank you for your business<br>Printed: ${escapeHtml(new Date().toLocaleString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }))}</div>
+            </body></html>`;
+        };
         backdrop.querySelector('#okw-pr-print').onclick = () => {
-            const printDoc = `<!doctype html><html><head><meta charset="utf-8"><title>${escapeHtml(profile.name)} — ${escapeHtml(title)}</title><style>
+            const printDoc = receipt ? buildReceiptDoc() : `<!doctype html><html><head><meta charset="utf-8"><title>${escapeHtml(profile.name)} — ${escapeHtml(title)}</title><style>
                 @page{size:A4 portrait;margin:13mm;}
                 body{font-family:"IBM Plex Sans",system-ui,-apple-system,sans-serif;color:#0f172a;margin:0;padding:0;font-size:12px;background:#ffffff;}
                 ${sharedDocStyles}
