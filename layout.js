@@ -222,7 +222,10 @@
         { id: 'emerald', name: 'Emerald Forest',   primary: '#047857', accent: '#D97706' },
         { id: 'slate',   name: 'Slate Charcoal',   primary: '#334155', accent: '#0284C7' },
         { id: 'plum',    name: 'Royal Plum',       primary: '#6D28D9', accent: '#EC4899' },
-        { id: 'amber',   name: 'Amber Terracotta', primary: '#B45309', accent: '#0F766E' }
+        { id: 'amber',   name: 'Amber Terracotta', primary: '#B45309', accent: '#0F766E' },
+        { id: 'pink',    name: 'Pink / White',     primary: '#DB2777', accent: '#FFFFFF' },
+        { id: 'wine',    name: 'Wine / White',     primary: '#881337', accent: '#FFFFFF' },
+        { id: 'purple',  name: 'Purple / White',   primary: '#7C3AED', accent: '#FFFFFF' }
     ];
 
     function themeKey() {

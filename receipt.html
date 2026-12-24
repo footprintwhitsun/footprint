@@ -154,7 +154,7 @@
             width: 100%;
             font-size: 9.5px;
             border-collapse: collapse;
-            table-layout: fixed;
+            table-layout: auto;
             margin-bottom: 4px;
             border: 1px solid #94a3b8;
         }
@@ -163,16 +163,17 @@
             text-align: left;
             background: #f1f5f9;
             border: 1px solid #94a3b8;
-            padding: 4px 3px;
+            padding: 4px 5px;
             font-weight: 700;
             color: #182888;
             font-size: 8.5px;
             text-transform: uppercase;
             letter-spacing: 0.2px;
+            white-space: nowrap;
         }
 
         .items-table td {
-            padding: 4px 3px;
+            padding: 4px 5px;
             vertical-align: top;
             border: 1px solid #cbd5e1;
             font-weight: 500;
@@ -181,32 +182,28 @@
         }
 
         .item-name {
-            width: 36%;
+            width: 100%;
             font-weight: 600;
             color: #0f172a;
-            word-break: break-word;
-            overflow-wrap: anywhere;
+            word-break: normal;
+            overflow-wrap: break-word;
         }
 
         .qty-col {
-            width: 20%;
             text-align: center !important;
             font-weight: 700;
-            word-break: break-word;
-            overflow-wrap: anywhere;
+            white-space: nowrap;
         }
 
         .unit-price-col {
-            width: 21%;
             text-align: right !important;
             color: #334155;
-            overflow-wrap: anywhere;
+            white-space: nowrap;
         }
 
         .price-col {
-            width: 23%;
             text-align: right !important;
-            overflow-wrap: anywhere;
+            white-space: nowrap;
             font-weight: 700;
             color: #0f172a;
         }
@@ -231,12 +228,19 @@
         }
 
         .grand-total {
-            font-size: 13px;
+            font-size: 16.5px;
             font-weight: 800;
-            margin-top: 5px;
-            border-top: 1.5px solid #182888;
-            padding-top: 5px;
+            margin-top: 6px;
+            border-top: 2px solid #182888;
+            padding-top: 6px;
             color: #182888;
+            align-items: baseline;
+        }
+
+        #rTotal {
+            font-size: 18.5px;
+            font-weight: 900;
+            letter-spacing: -0.2px;
         }
 
         .footer {
@@ -330,7 +334,13 @@
             }
 
             .grand-total {
-                font-size: 10.5px;
+                font-size: 13px;
+                font-weight: 800;
+            }
+
+            #rTotal {
+                font-size: 14px;
+                font-weight: 900;
             }
 
             .barcode-section,
@@ -597,7 +607,7 @@
                 tbody.innerHTML = items.map(item => {
                     const unitPrice = Number(item.price ?? item.unit_price ?? 0) || 0;
                     const qty = Number(item.qty ?? item.quantity ?? 0) || 0;
-                    const unitLabel = String(item.unit || item.unit_name || item.unit_short || item.uom || '').trim();
+                    const unitLabel = String(item.unit || item.unit_name || item.selling_unit || item.unit_short || item.uom || '').trim();
                     const qtyDisplay = unitLabel ? `${qty} ${unitLabel}` : String(qty);
                     const itemTotal = unitPrice * qty;
                     const itemDiscount = Number(item.discount || 0) || 0;

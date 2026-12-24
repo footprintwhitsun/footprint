@@ -7161,6 +7161,207 @@ app.put('/api/transactions/:id/edit-receipt', authenticateToken, requireRole(MAN
     }
 });
 
+// Edit Receipt (same-day only; reduced items are credited back to stock like a sale return)
+app.put('/api/transactions/:id/edit-receipt', authenticateToken, requireRole(MANAGER_ROLES), async (req, res) => {
+    const id = parseInt(req.params.id, 10);
+    if (!Number.isFinite(id)) return res.status(400).json({ message: 'Invalid transaction id' });
+    const tenantId = req.user.tenant_id || 1;
+    const incomingItems = Array.isArray(req.body?.items) ? req.body.items : [];
+    const reason = String(req.body?.reason || '').trim();
+    if (!incomingItems.length) return res.status(400).json({ message: 'Updated items are required' });
+
+    const client = await pool.connect();
+    try {
+        await client.query('BEGIN');
+        const txnRes = await client.query(
+            `SELECT *, (created_at::date = CURRENT_DATE) AS is_same_day
+             FROM transactions
+             WHERE id = $1 AND COALESCE(tenant_id, 1) = $2
+             FOR UPDATE`,
+            [id, tenantId]
+        );
+        if (!txnRes.rows.length) {
+            await client.query('ROLLBACK');
+            return res.status(404).json({ message: 'Receipt not found' });
+        }
+        const txn = txnRes.rows[0];
+        if (txn.is_return) {
+            await client.query('ROLLBACK');
+            return res.status(400).json({ message: 'Return receipts cannot be edited' });
+        }
+        if (String(txn.status || '').toLowerCase() !== 'completed') {
+            await client.query('ROLLBACK');
+            return res.status(400).json({ message: 'Only completed receipts can be edited' });
+        }
+        if (!txn.is_same_day) {
+            await client.query('ROLLBACK');
+            return res.status(403).json({
+                message: 'Same-day receipt editing has expired. After 1 day, please process a Sale Return so prior-day finances are not mixed up.'
+            });
+        }
+
+        const origItems = Array.isArray(txn.items)
+            ? txn.items
+            : (() => { try { return JSON.parse(txn.items || '[]'); } catch (_) { return []; } })();
+        if (!origItems.length) {
+            await client.query('ROLLBACK');
+            return res.status(400).json({ message: 'Receipt has no editable line items' });
+        }
+
+        const branchInfo = await loadBranch(client, tenantId, txn.store_id, txn.store_location);
+        const branchId = branchInfo ? branchInfo.id : (txn.store_id || null);
+        const branchFallback = (branchInfo && branchInfo.name) || txn.store_location || '';
+
+        const updatedItems = [];
+        const creditedSummary = [];
+        let newTotal = 0;
+
+        for (let idx = 0; idx < origItems.length; idx++) {
+            const orig = origItems[idx];
+            const match = incomingItems[idx] && (
+                (!orig.barcode && !incomingItems[idx].barcode) ||
+                String(incomingItems[idx].barcode || '') === String(orig.barcode || '')
+            )
+                ? incomingItems[idx]
+                : incomingItems.find(x => (orig.barcode && String(x.barcode || '') === String(orig.barcode)) || String(x.name || '') === String(orig.name || ''));
+
+            const origQty = toQty(orig.qty ?? orig.quantity ?? 0);
+            const nextQty = match ? toQty(match.qty ?? match.quantity ?? origQty) : origQty;
+            if (nextQty < 0) {
+                await client.query('ROLLBACK');
+                return res.status(400).json({ message: `Quantity cannot be negative for ${orig.name || 'item'}` });
+            }
+
+            const delta = Number((origQty - nextQty).toFixed(3)); // > 0 means reduced -> credit stock back
+            if (delta !== 0 && orig.barcode) {
+                const prodRes = await client.query(
+                    'SELECT id, stock, stock_levels FROM products WHERE barcode = $1 AND tenant_id = $2 FOR UPDATE',
+                    [orig.barcode, tenantId]
+                );
+                if (prodRes.rows.length > 0) {
+                    const prod = prodRes.rows[0];
+                    const levels = (prod.stock_levels && typeof prod.stock_levels === 'object') ? prod.stock_levels : {};
+                    const branchKey = await resolveStockKey(client, {
+                        tenantId,
+                        branchId,
+                        barcode: orig.barcode,
+                        fallbackName: branchFallback
+                    });
+                    const hasKey = Object.prototype.hasOwnProperty.call(levels, branchKey);
+                    const curBranch = hasKey ? toQty(levels[branchKey]) : toQty(prod.stock);
+                    const nextBranch = Number((curBranch + delta).toFixed(3));
+                    if (nextBranch < 0) {
+                        await client.query('ROLLBACK');
+                        return res.status(400).json({ message: `Insufficient stock to increase quantity for ${orig.name || orig.barcode}` });
+                    }
+                    const updatedLevels = { ...levels, [branchKey]: nextBranch };
+                    const newTotalStock = Object.values(updatedLevels).reduce((s, v) => s + Math.max(0, toQty(v)), 0);
+
+                    await client.query(
+                        `UPDATE products
+                         SET stock = $1::numeric,
+                             stock_levels = jsonb_set(COALESCE(stock_levels, '{}'::jsonb), ARRAY[$2::text], to_jsonb($3::numeric))
+                         WHERE barcode = $4 AND tenant_id = $5`,
+                        [newTotalStock, branchKey, nextBranch, orig.barcode, tenantId]
+                    );
+                    await client.query(
+                        `INSERT INTO inventory_audit_log (action_type, product_barcode, quantity_before, quantity_after, reference_id, reference_type, user_id, branch_id, notes)
+                         VALUES ($1, $2, $3, $4, $5, 'Transaction', $6, $7, $8)`,
+                        [
+                            delta > 0 ? 'Edit Receipt Return' : 'Edit Receipt Adjustment',
+                            orig.barcode,
+                            curBranch,
+                            nextBranch,
+                            id,
+                            req.user.id,
+                            branchId,
+                            reason || `Same-day receipt edit (${txn.receipt_number || id})`
+                        ]
+                    );
+                    if (delta > 0) creditedSummary.push({ barcode: orig.barcode, name: orig.name, credited: delta });
+                }
+            }
+
+            if (nextQty > 0) {
+                const unitPrice = Number(orig.price ?? orig.unit_price ?? 0) || 0;
+                const origDisc = Number(orig.discount || 0) || 0;
+                const scaledDisc = origQty > 0 ? Number(((origDisc * nextQty) / origQty).toFixed(2)) : 0;
+                const lineTotal = Math.max(0, Number(((unitPrice * nextQty) - scaledDisc).toFixed(2)));
+                newTotal = Number((newTotal + lineTotal).toFixed(2));
+                updatedItems.push({ ...orig, qty: nextQty, discount: scaledDisc });
+            }
+        }
+
+        if (!updatedItems.length) {
+            await client.query('ROLLBACK');
+            return res.status(400).json({ message: 'Cannot reduce all items to 0. Process a Sale Return instead.' });
+        }
+
+        const oldTotal = Number(txn.total_amount || 0);
+        const ratio = oldTotal > 0 ? (newTotal / oldTotal) : 1;
+        const newTax = Number((Number(txn.tax || 0) * ratio).toFixed(2));
+        let newTaxBreakdown = txn.tax_breakdown;
+        if (Array.isArray(txn.tax_breakdown)) {
+            newTaxBreakdown = txn.tax_breakdown.map(t => ({ ...t, amount: Number((Number(t.amount || 0) * ratio).toFixed(2)) }));
+        }
+        const oldPaid = Number(txn.paid_amount ?? oldTotal);
+        const newPaid = Math.min(newTotal, Math.max(0, oldPaid));
+        const oldBalanceDue = Number(txn.balance_due || 0);
+        const newBalanceDue = Math.max(0, Number((newTotal - newPaid).toFixed(2)));
+
+        await client.query(
+            `UPDATE transactions
+             SET items = $1::jsonb,
+                 total_amount = $2,
+                 tax = $3,
+                 tax_breakdown = $4::jsonb,
+                 paid_amount = $5,
+                 balance_due = $6
+             WHERE id = $7 AND COALESCE(tenant_id, 1) = $8`,
+            [
+                JSON.stringify(updatedItems),
+                newTotal,
+                newTax,
+                JSON.stringify(newTaxBreakdown || []),
+                newPaid,
+                newBalanceDue,
+                id,
+                tenantId
+            ]
+        );
+
+        if (txn.customer_id && newBalanceDue !== oldBalanceDue) {
+            const balDiff = Number((newBalanceDue - oldBalanceDue).toFixed(2));
+            await client.query(
+                'UPDATE customers SET current_balance = GREATEST(0, COALESCE(current_balance, 0) + $1) WHERE id = $2 AND COALESCE(tenant_id, 1) = $3',
+                [balDiff, txn.customer_id, tenantId]
+            );
+        }
+
+        await client.query('COMMIT');
+        await logActivity(req, 'EDIT_RECEIPT', {
+            transactionId: id,
+            receiptNumber: txn.receipt_number,
+            oldTotal,
+            newTotal,
+            stockCredited: creditedSummary,
+            reason
+        });
+
+        res.json({
+            success: true,
+            total_amount: newTotal,
+            creditedSummary
+        });
+    } catch (err) {
+        await client.query('ROLLBACK').catch(() => {});
+        console.error('PUT /api/transactions/:id/edit-receipt error:', err);
+        res.status(500).json({ message: 'Failed to edit receipt' });
+    } finally {
+        client.release();
+    }
+});
+
 // Get Transaction by Receipt Number (for returns)
 app.get('/transactions/receipt/:receiptNumber', authenticateToken, async (req, res) => {
     if (!req.user) return res.status(401).json({ message: 'Not authenticated' });
@@ -7250,8 +7451,44 @@ app.get('/transactions/receipt/:receiptNumber', authenticateToken, async (req, r
             subtotal = parseFloat(txn.total_amount) - totalTax;
         }
 
+        // Backfill missing item unit names from products.selling_unit so all receipts display quantity units
+        let enrichedItems = Array.isArray(txn.items)
+            ? txn.items
+            : (() => { try { return JSON.parse(txn.items || '[]'); } catch (_) { return txn.items; } })();
+        if (Array.isArray(enrichedItems) && enrichedItems.length > 0) {
+            const needUnit = enrichedItems.some(it => it && !String(it.unit || it.unit_name || it.selling_unit || it.unit_short || it.uom || '').trim());
+            if (needUnit) {
+                const barcodes = [...new Set(enrichedItems.map(it => String(it?.barcode || '').trim()).filter(Boolean))];
+                const names = [...new Set(enrichedItems.map(it => String(it?.name || '').trim().toLowerCase()).filter(Boolean))];
+                if (barcodes.length || names.length) {
+                    const pRes = await pool.query(
+                        `SELECT barcode, LOWER(name) AS lname, COALESCE(NULLIF(TRIM(selling_unit), ''), 'Pc') AS selling_unit
+                         FROM products
+                         WHERE COALESCE(tenant_id, 1) = $1
+                           AND ((CARDINALITY($2::text[]) > 0 AND barcode = ANY($2::text[]))
+                             OR (CARDINALITY($3::text[]) > 0 AND LOWER(name) = ANY($3::text[])))`,
+                        [tenantId, barcodes, names]
+                    ).catch(() => ({ rows: [] }));
+                    const byBc = new Map();
+                    const byNm = new Map();
+                    for (const r of pRes.rows) {
+                        if (r.barcode) byBc.set(String(r.barcode).trim(), r.selling_unit);
+                        if (r.lname) byNm.set(String(r.lname).trim(), r.selling_unit);
+                    }
+                    enrichedItems = enrichedItems.map(it => {
+                        if (!it || String(it.unit || it.unit_name || it.selling_unit || it.unit_short || it.uom || '').trim()) return it;
+                        const bc = String(it.barcode || '').trim();
+                        const nm = String(it.name || '').trim().toLowerCase();
+                        const resolved = (bc && byBc.get(bc)) || (nm && byNm.get(nm)) || 'Pc';
+                        return { ...it, unit: resolved };
+                    });
+                }
+            }
+        }
+
         const finalTransaction = {
             ...txn,
+            items: enrichedItems,
             subtotal: subtotal,
             tax: totalTax,
             taxBreakdown: taxBreakdown
@@ -8535,6 +8772,7 @@ app.post('/api/transactions', authenticateToken, async (req, res) => {
                     id: prod.id,
                     name: prod.name,
                     qty,
+                    unit: item.unit || item.unit_name || prod.selling_unit || 'Pc',
                     price: unitPrice,
                     warranty_id: wId || null,
                     warranty_name: wExpires ? wName : '',
