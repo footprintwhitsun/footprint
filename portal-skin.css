@@ -1963,7 +1963,7 @@ body>header:not(.okw-sub-header) .user-avatar i {
     background: var(--data) !important;
 }
 
-@media (max-width: 992px) {
+@media (max-width: 1024px) {
 
     /* Stack data tables vertically as cards on mobile & tablet so no horizontal swiping is needed */
     .main-content table:not([data-no-stack="1"]):not(.ap-items-table):not(.as-table):not(.sa-table):not(.st-table):not(.ap-price-table):not(.pr-col-tbl):not(.pr-items-tbl):not(.pr-totals-tbl) {
@@ -2869,9 +2869,22 @@ html, body {
         justify-content: center !important;
     }
 
-    /* Dashboard & page grids collapse cleanly */
+    /* Dashboard & page KPI grids fit cleanly on tablet and mobile */
     .kpi-strip {
-        grid-template-columns: repeat(2, 1fr) !important;
+        grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    }
+    .kpi-strip > .kpi-cell {
+        border-left: 0 !important;
+        border-top: 1px solid var(--edge, #e2e8f0) !important;
+        padding: 12px 14px !important;
+    }
+    .kpi-strip > .kpi-cell:nth-child(even) {
+        border-left: 1px solid var(--edge, #e2e8f0) !important;
+    }
+    .kpi-strip > .kpi-cell.lead {
+        grid-column: 1 / -1 !important;
+        border-top: 0 !important;
+        border-left: 0 !important;
     }
 
     .charts-grid-3,
@@ -2949,7 +2962,14 @@ html, body {
     }
 
     .kpi-strip {
-        grid-template-columns: 1fr 1fr !important;
+        grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    }
+    .okw-kpi-row {
+        grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+        gap: 8px !important;
+    }
+    .okw-kpi {
+        padding: 12px !important;
     }
 
     .modal-content,
@@ -3004,9 +3024,12 @@ html, body {
     }
 }
 
-@media (max-width: 420px) {
+@media (max-width: 480px) {
     .kpi-strip,
     .okw-kpi-row {
         grid-template-columns: 1fr !important;
+    }
+    .kpi-strip > .kpi-cell:nth-child(even) {
+        border-left: 0 !important;
     }
 }
