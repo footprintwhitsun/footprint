@@ -1601,7 +1601,18 @@
                         OkwUI.warnIfPartial(cacheAll);
                     }
                     const d = cacheAll;
-                    const cediFmt = (v) => "¢ " + Number(v || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+                    const unitBreakdownHtml = (rows, key) => {
+            const m = new Map();
+            (rows || []).forEach((r) => {
+                const u = r && r.unit ? String(r.unit).trim() : "";
+                if (!u) return;
+                m.set(u, (m.get(u) || 0) + Number(r[key] || 0));
+            });
+            if (!m.size) return "";
+            return [...m.entries()].filter(([, q]) => q).sort((a, b) => b[1] - a[1])
+                .map(([u, q]) => `<div style="white-space:nowrap;">${esc(Number(q.toFixed(2)).toLocaleString())} <span style="font-weight:600;opacity:.7;">${esc(u)}</span></div>`).join("");
+        };
+        const cediFmt = (v) => "¢ " + Number(v || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
                     const shortDateFmt = (v) => {
                         if (!v) return "—";
                         const s = String(v).trim();
@@ -1720,7 +1731,7 @@
                                             : (/^total\b/i.test(String(c.label || "").trim()) ? c.label : "Total " + c.label);
                                         return `<div style="padding:10px 14px;border-radius:8px;border:1px solid ${isLast ? "#1F3A60" : "var(--color-border)"};background:${isLast ? "#1F3A60" : "var(--color-surface, #ffffff)"};color:${isLast ? "#ffffff" : "inherit"};">
                                             <div style="font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:0.04em;opacity:${isLast ? "0.85" : "0.7"};margin-bottom:4px;">${esc(kpiLbl)}</div>
-                                            <div style="font-size:17px;font-weight:800;font-variant-numeric:tabular-nums;">${esc(disp)}</div>
+                                            <div style="font-size:17px;font-weight:800;font-variant-numeric:tabular-nums;">${(c.sumType === "qty" && unitBreakdownHtml(filtered, c.key)) || esc(disp)}</div>
                                         </div>`;
                                     }).join("");
                                 }
@@ -1735,7 +1746,8 @@
                                             const disp = c.sumType === "qty"
                                                 ? Number(sumVal.toFixed(2)).toLocaleString()
                                                 : cediFmt(sumVal);
-                                            return `<td style="padding:10px;text-align:right;white-space:nowrap;">${esc(disp)}</td>`;
+                                            const unitHtml = c.sumType === "qty" ? unitBreakdownHtml(filtered, c.key) : "";
+                                            return `<td style="padding:10px;text-align:right;white-space:nowrap;">${unitHtml || esc(disp)}</td>`;
                                         }
                                         if (ci === labelIdx) {
                                             return `<td style="padding:10px;text-align:${labelIdx === 0 ? "left" : "right"};white-space:nowrap;">Total:</td>`;
@@ -2397,9 +2409,9 @@
                                             { key: "name", label: "Product" },
                                             { key: "barcode", label: "SKU" },
                                             { key: cfg.field, label: cfg.filterLabel },
-                                            { key: "purchased_qty", label: "Purchased Qty", numeric: true, sum: true, sumType: "qty", format: v => Number(v || 0).toLocaleString() },
+                                            { key: "purchased_qty", label: "Purchased Qty", numeric: true, sum: true, sumType: "qty", format: (v, r) => Number(v || 0).toLocaleString() + (r && r.unit ? " " + r.unit : "") },
                                             { key: "purchased_value", label: "Purchased Value", numeric: true, sum: true, format: cediFmt },
-                                            { key: "sold_qty", label: "Sold Qty", numeric: true, sum: true, sumType: "qty", format: v => Number(v || 0).toLocaleString() },
+                                            { key: "sold_qty", label: "Sold Qty", numeric: true, sum: true, sumType: "qty", format: (v, r) => Number(v || 0).toLocaleString() + (r && r.unit ? " " + r.unit : "") },
                                             { key: "sold_value", label: "Sold Value", numeric: true, sum: true, format: cediFmt },
                                             { key: "net_margin", label: "Net Margin", numeric: true, sum: true, format: cediFmt }
                                         ]

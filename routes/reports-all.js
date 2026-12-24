@@ -50,7 +50,7 @@ router.get('/api/reports/all', authenticateToken, async (req, res) => {
 
         const [products, txns, quotes, deliveries, customers, suppliers, expenses, adjustments, taxes, locations, dailyCloses, poRows, poItems, supplierPays, custGroups, activityLogs, deletedTxns] = await runBounded([
             () => safeQuery(`SELECT barcode, name, COALESCE(brand,'Unbranded') AS brand, COALESCE(category,'General') AS category,
-                              COALESCE(description,'') AS description,
+                              COALESCE(description,'') AS description, COALESCE(NULLIF(selling_unit,''),'Pc(s)') AS selling_unit,
                               COALESCE(price,0) AS price, COALESCE(cost_price,0) AS cost_price, COALESCE(stock,0) AS stock, COALESCE(reorder_level,10) AS reorder_level
                        FROM products WHERE COALESCE(tenant_id, 1) = $1 AND deleted_at IS NULL`, [tenantId]),
             () => safeQuery(`SELECT t.*,
@@ -605,6 +605,7 @@ router.get('/api/reports/all', authenticateToken, async (req, res) => {
                 barcode: p.barcode,
                 category: p.category || 'General',
                 brand: p.brand || 'Unbranded',
+                unit: p.selling_unit || 'Pc(s)',
                 supplier: po ? po.supplier : '—',
                 purchased_qty: pInfo.qty,
                 purchased_value: Number(pInfo.val.toFixed(2)),
