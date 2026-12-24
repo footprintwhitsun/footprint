@@ -2418,6 +2418,16 @@
                                     if (fVal) {
                                         rows = rows.filter(x => String(x[cfg.field] || "").toLowerCase() === fVal.toLowerCase());
                                     }
+                                    const sumByUnit = (key) => {
+                                        const m = new Map();
+                                        rows.forEach(x => { const u = String(x.unit || "Pc(s)").trim() || "Pc(s)"; m.set(u, (m.get(u) || 0) + Number(x[key] || 0)); });
+                                        return [...m.entries()].filter(([, q]) => q).sort((p, q) => q[1] - p[1]);
+                                    };
+                                    const kpiTile = (lbl, list) => `
+                                        <div style="padding:12px 16px;border:1px solid var(--color-border,#e2e8f0);border-radius:10px;background:var(--color-surface,#fff);min-width:200px;">
+                                            <div style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.04em;opacity:.7;margin-bottom:6px;">${esc(lbl)}</div>
+                                            <div style="font-size:18px;font-weight:800;font-variant-numeric:tabular-nums;line-height:1.35;">${list.length ? list.map(([u, q]) => `<div style="white-space:nowrap;">${esc(Number(q.toFixed(2)).toLocaleString())} <span style="font-size:13px;font-weight:600;opacity:.7;">${esc(u)}</span></div>`).join("") : "<span style=\"opacity:.6;\">None</span>"}</div>
+                                        </div>`;
                                     renderStyledReportTable(resHost, {
                                         title: "Purchase & Sale Product — By " + cfg.label,
                                         printTitle: "OKWESIWA CO LTD — Purchase & Sale Product (" + cfg.label + ")",
@@ -2433,6 +2443,7 @@
                                             { key: "net_margin", label: "Net Margin", numeric: true, sum: true, format: cediFmt }
                                         ]
                                     });
+                                    resHost.insertAdjacentHTML("afterbegin", `<div style="display:flex;flex-wrap:wrap;gap:12px;margin-bottom:14px;">${kpiTile("Total purchased (by unit)", sumByUnit("purchased_qty"))}${kpiTile("Total sold (by unit)", sumByUnit("sold_qty"))}</div>`);
                                 } catch (_) {
                                     resHost.innerHTML = "<div style=\"padding:20px;color:var(--color-danger);\">Failed to load report data.</div>";
                                 }
