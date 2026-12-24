@@ -2866,7 +2866,20 @@ h1 {
     font-size: 0 !important;
     right: 16px !important;
     bottom: 16px !important;
-    box-shadow: 0 4px 14px rgba(39, 57, 144, 0.25);
+    background: var(--brand, #273990) !important;
+    border-color: var(--brick, #F9A51A) !important;
+    color: #ffffff !important;
+    box-shadow: 0 6px 18px rgba(15, 23, 42, 0.24) !important;
+}
+
+#okw-ai-chat-fab:hover {
+    background: var(--brand-hover, #1C2B70) !important;
+}
+
+[data-theme="dark"] #okw-ai-chat-fab,
+[data-theme="dark"] #okw-ai-chat-box .okw-ai-chat-head,
+[data-theme="dark"] #okw-ai-chat-box .okw-ai-chat-head #okw-ai-close {
+    color: #0E131A !important;
 }
 
 #okw-ai-chat-fab svg {

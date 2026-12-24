@@ -1670,14 +1670,14 @@
         fab.id = 'okw-ai-chat-fab';
         fab.type = 'button';
         fab.title = 'Ask in Plain English';
-        fab.style.cssText = 'position:fixed;right:20px;bottom:20px;z-index:10040;height:44px;padding:0 16px;border-radius:999px;border:1.5px solid #F9A51A;background:#273990;color:#ffffff;font-size:13px;font-weight:600;display:inline-flex;align-items:center;gap:8px;box-shadow:0 8px 24px rgba(15,23,42,0.24);cursor:pointer;';
+        fab.style.cssText = 'position:fixed;right:20px;bottom:20px;z-index:10040;height:44px;padding:0 16px;border-radius:999px;border:1.5px solid var(--brick,#F9A51A);background:var(--brand,#273990);color:#ffffff;font-size:13px;font-weight:600;display:inline-flex;align-items:center;gap:8px;box-shadow:0 8px 24px rgba(15,23,42,0.24);cursor:pointer;';
         fab.innerHTML = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg><span>Business AI</span>`;
 
         const box = document.createElement('div');
         box.id = 'okw-ai-chat-box';
         box.style.cssText = 'display:none;position:fixed;right:20px;bottom:74px;z-index:10041;width:370px;max-width:calc(100vw - 32px);max-height:480px;flex-direction:column;background:var(--sheet,#ffffff);color:var(--ink,#0f172a);border:1px solid var(--edge,#cbd5e1);border-radius:14px;box-shadow:0 18px 42px rgba(15,23,42,0.22);overflow:hidden;';
         box.innerHTML = `
-            <div style="background:#273990;color:#fff;padding:12px 14px;border-bottom:2px solid #F9A51A;display:flex;justify-content:space-between;align-items:center;">
+            <div class="okw-ai-chat-head" style="background:var(--brand,#273990);color:#fff;padding:12px 14px;border-bottom:2px solid var(--brick,#F9A51A);display:flex;justify-content:space-between;align-items:center;">
                 <div>
                     <div style="font-size:13.5px;font-weight:700;">Business AI Assistant</div>
                     <div style="font-size:11px;opacity:0.8;">Live sales, stock, credit, cash &amp; strategy</div>
@@ -1698,7 +1698,7 @@
             </div>
             <form id="okw-ai-form" style="display:flex;gap:6px;padding:10px;border-top:1px solid var(--edge,#e2e8f0);background:var(--frame,#f8fafc);">
                 <input type="text" id="okw-ai-input" placeholder="Ask a question..." style="flex:1;height:34px;padding:0 10px;border:1px solid var(--edge,#cbd5e1);border-radius:8px;background:var(--sheet,#fff);color:var(--ink,#0f172a);font-size:12.5px;">
-                <button type="submit" style="height:34px;padding:0 12px;border:0;border-radius:8px;background:#273990;color:#fff;font-size:12.5px;font-weight:600;cursor:pointer;">Send</button>
+                <button type="submit" class="okw-btn-primary" style="height:34px;padding:0 12px;border:0;border-radius:8px;background:var(--brand,#273990);color:#fff;font-size:12.5px;font-weight:600;cursor:pointer;">Send</button>
             </form>
         `;
 
@@ -1726,7 +1726,7 @@
             if (!q) return;
             inp.value = '';
             const uBubble = document.createElement('div');
-            uBubble.style.cssText = 'align-self:flex-end;background:#273990;color:#fff;padding:7px 10px;border-radius:10px;max-width:85%;';
+            uBubble.style.cssText = 'align-self:flex-end;background:var(--brand,#273990);color:#fff;padding:7px 10px;border-radius:10px;max-width:85%;';
             uBubble.textContent = q;
             msgs.appendChild(uBubble);
             msgs.scrollTop = msgs.scrollHeight;
@@ -1749,7 +1749,7 @@
                     '</div>'
                     : '';
                 const safeLink = (typeof d.link === 'string' && d.link.startsWith('/') && !d.link.startsWith('//')) ? escTxt(d.link) : '';
-                aBubble.innerHTML = `<div>${escTxt(d.answer || d.message || 'No answer')}</div>${rowsHtml}${safeLink ? `<div style="margin-top:6px;"><a href="${safeLink}" style="color:#273990;font-weight:600;text-decoration:none;">Open Full Report &rarr;</a></div>` : ''}`;
+                aBubble.innerHTML = `<div>${escTxt(d.answer || d.message || 'No answer')}</div>${rowsHtml}${safeLink ? `<div style="margin-top:6px;"><a href="${safeLink}" style="color:var(--brand,#273990);font-weight:600;text-decoration:none;">Open Full Report &rarr;</a></div>` : ''}`;
                 msgs.appendChild(aBubble);
                 msgs.scrollTop = msgs.scrollHeight;
             } catch (_) { }
