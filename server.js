@@ -5542,7 +5542,9 @@ app.post('/api/suppliers/:id/payment', authenticateToken, requireRole(MANAGER_RO
 });
 
 app.post('/api/suppliers', authenticateToken, requireRole(MANAGER_ROLES), async (req, res) => {
-    const { name, contact, phone, email, address } = req.body;
+    const { contact, phone, email, address } = req.body;
+    const name = String(req.body.name || '').trim();
+    if (!name) return res.status(400).json({ message: 'Supplier name is required' });
     const branchId = req.user.store_id || (await mainBranchId(pool, req.user.tenant_id || 1));
     const tenantId = req.user.tenant_id || 1;
     try {
@@ -5557,14 +5559,14 @@ app.post('/api/suppliers', authenticateToken, requireRole(MANAGER_ROLES), async 
                 [contact, phone, email, address, deletedRes.rows[0].id, tenantId]
             );
             await logActivity(req, 'RESTORE_SUPPLIER', { name, branchId });
-            return res.json({ success: true, restored: true });
+            return res.json({ success: true, restored: true, id: deletedRes.rows[0].id });
         }
-        await pool.query(
-            'INSERT INTO suppliers (name, contact_person, phone, email, address, branch_id, tenant_id) VALUES ($1, $2, $3, $4, $5, $6, $7)',
+        const created = await pool.query(
+            'INSERT INTO suppliers (name, contact_person, phone, email, address, branch_id, tenant_id) VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id',
             [name, contact, phone, email, address, branchId, tenantId]
         );
         await logActivity(req, 'CREATE_SUPPLIER', { name, branchId });
-        res.json({ success: true });
+        res.json({ success: true, id: created.rows[0].id });
     } catch (err) { 
         console.error('Error adding supplier:', err);
         res.status(500).json({ message: 'Error adding supplier: ' + (err.message || '') }); 

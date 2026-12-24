@@ -310,9 +310,12 @@
                 <div class="ap-grid-4">
                     <div class="ap-field">
                         <label for="poSupplier">Supplier <span class="ap-req">*</span></label>
-                        <select id="poSupplier" class="ap-select" required>
-                            <option value="">Loading suppliers...</option>
-                        </select>
+                        <div style="display:flex;gap:6px;align-items:center;">
+                            <select id="poSupplier" class="ap-select" required style="flex:1;">
+                                <option value="">Loading suppliers...</option>
+                            </select>
+                            <button type="button" id="btnAddSupplier" class="okw-btn okw-btn-outline" title="Add a new supplier" aria-label="Add a new supplier" style="height:38px;width:38px;min-width:38px;padding:0;font-size:20px;font-weight:700;line-height:1;">+</button>
+                        </div>
                     </div>
                     <div class="ap-field">
                         <label>Address</label>
@@ -510,6 +513,28 @@
         </form>
     </main>
 
+    <!-- Add Supplier pop-up (opened by the + beside Supplier) -->
+    <div id="apSupModal" role="dialog" aria-modal="true" aria-labelledby="apSupTitle" style="display:none;position:fixed;inset:0;z-index:10060;background:rgba(15,23,42,0.45);align-items:center;justify-content:center;padding:16px;">
+        <div style="background:var(--sheet,#ffffff);color:var(--ink,#0f172a);border-radius:12px;width:100%;max-width:460px;box-shadow:0 20px 50px rgba(15,23,42,0.25);max-height:calc(100vh - 32px);overflow-y:auto;">
+            <div style="display:flex;justify-content:space-between;align-items:center;padding:16px 20px;border-bottom:1px solid var(--edge,#e2e8f0);">
+                <h3 id="apSupTitle" style="margin:0;font-size:16px;font-weight:700;">Add Supplier</h3>
+                <button type="button" id="apSupClose" aria-label="Close" style="border:0;background:transparent;font-size:22px;line-height:1;cursor:pointer;color:inherit;">&times;</button>
+            </div>
+            <div style="padding:18px 20px;display:flex;flex-direction:column;gap:12px;">
+                <div class="ap-field"><label for="apSupName">Supplier Name <span class="ap-req">*</span></label><input id="apSupName" class="ap-input" type="text" maxlength="255" autocomplete="off"></div>
+                <div class="ap-field"><label for="apSupContact">Contact Person</label><input id="apSupContact" class="ap-input" type="text" maxlength="255"></div>
+                <div class="ap-grid-2">
+                    <div class="ap-field"><label for="apSupPhone">Phone</label><input id="apSupPhone" class="ap-input" type="tel" maxlength="50"></div>
+                    <div class="ap-field"><label for="apSupEmail">Email</label><input id="apSupEmail" class="ap-input" type="email" maxlength="255"></div>
+                </div>
+                <div class="ap-field"><label for="apSupAddress">Address</label><textarea id="apSupAddress" class="ap-textarea" rows="2"></textarea></div>
+            </div>
+            <div style="display:flex;justify-content:flex-end;gap:8px;padding:14px 20px;border-top:1px solid var(--edge,#e2e8f0);">
+                <button type="button" id="apSupCancel" class="okw-btn okw-btn-outline">Cancel</button>
+                <button type="button" id="apSupSave" class="okw-btn okw-btn-primary">Save Supplier</button>
+            </div>
+        </div>
+    </div>
     <script>
     (function () {
         const esc = (v) => String(v == null ? '' : v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -881,6 +906,65 @@
         document.getElementById('poDocClear').addEventListener('click', clearDoc);
 
         document.getElementById('poSupplier').addEventListener('change', updateSupplierMeta);
+
+        // Add a supplier without leaving the purchase: the + beside Supplier opens a pop-up form
+        (function initAddSupplierModal() {
+            const modal = document.getElementById('apSupModal');
+            const btnOpen = document.getElementById('btnAddSupplier');
+            const btnSave = document.getElementById('apSupSave');
+            if (!modal || !btnOpen) return;
+            const f = (id) => document.getElementById(id);
+            const toast = (msg, type) => { if (window.OkwUI && OkwUI.toast) OkwUI.toast(msg, type); else alert(msg); };
+            const open = () => {
+                ['apSupName', 'apSupContact', 'apSupPhone', 'apSupEmail', 'apSupAddress'].forEach(id => { f(id).value = ''; });
+                modal.style.display = 'flex';
+                setTimeout(() => f('apSupName').focus(), 30);
+            };
+            const close = () => { modal.style.display = 'none'; btnOpen.focus(); };
+            btnOpen.addEventListener('click', open);
+            f('apSupClose').addEventListener('click', close);
+            f('apSupCancel').addEventListener('click', close);
+            modal.addEventListener('click', (e) => { if (e.target === modal) close(); });
+            modal.addEventListener('keydown', (e) => {
+                if (e.key === 'Escape') close();
+                if (e.key === 'Enter' && e.target.tagName === 'INPUT') { e.preventDefault(); btnSave.click(); }
+            });
+            btnSave.addEventListener('click', async () => {
+                const name = f('apSupName').value.trim();
+                if (!name) { toast('Supplier name is required', 'warning'); f('apSupName').focus(); return; }
+                const email = f('apSupEmail').value.trim();
+                if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { toast('Enter a valid email address', 'warning'); f('apSupEmail').focus(); return; }
+                btnSave.disabled = true;
+                btnSave.textContent = 'Saving...';
+                try {
+                    const res = await fetch('/api/suppliers', {
+                        method: 'POST',
+                        headers: authHeaders(true),
+                        credentials: 'include',
+                        body: JSON.stringify({ name, contact: f('apSupContact').value.trim(), phone: f('apSupPhone').value.trim(), email, address: f('apSupAddress').value.trim() })
+                    });
+                    const data = await res.json().catch(() => ({}));
+                    if (!res.ok) throw new Error(data.message || 'Could not add the supplier');
+                    // Reload the list and select the new supplier
+                    const listRes = await fetch('/api/suppliers', { headers: authHeaders(false), credentials: 'include' }).then(r => r.ok ? r.json() : []).catch(() => []);
+                    suppliersList = Array.isArray(listRes) ? listRes : (listRes.suppliers || []);
+                    const supSel = document.getElementById('poSupplier');
+                    supSel.innerHTML = '<option value="">Select Supplier</option>' + suppliersList.map(s => `<option value="${Number(s.id)}">${esc(s.name)}</option>`).join('');
+                    const match = data.id
+                        ? suppliersList.find(s => Number(s.id) === Number(data.id))
+                        : suppliersList.filter(s => String(s.name || '').toLowerCase() === name.toLowerCase()).pop();
+                    if (match) supSel.value = String(match.id);
+                    updateSupplierMeta();
+                    modal.style.display = 'none';
+                    toast(data.restored ? 'Supplier restored and selected' : 'Supplier added and selected', 'success');
+                } catch (err) {
+                    toast(err.message || 'Could not add the supplier', 'danger');
+                } finally {
+                    btnSave.disabled = false;
+                    btnSave.textContent = 'Save Supplier';
+                }
+            });
+        })();
         document.getElementById('poLocation').addEventListener('change', () => {
             if (poItems.length) renderItems();
         });

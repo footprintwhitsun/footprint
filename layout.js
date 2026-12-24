@@ -312,7 +312,7 @@
         if (!sidebar) return;
         sidebar.classList.toggle('collapsed', collapsed);
         document.body.classList.toggle('sidebar-collapsed', collapsed);
-        localStorage.setItem('okwesiwa_sidebar_collapsed', collapsed ? '1' : '0');
+        localStorage.setItem('okwesiwa_sidebar_collapsed_v2', collapsed ? '1' : '0');
         const main = document.querySelector('.main-content');
         if (main) {
             main.style.marginLeft = collapsed ? 'var(--sidebar-collapsed-width)' : '';
@@ -336,10 +336,10 @@
             if (!target.closest('.main-content')) return;
             const sidebar = document.querySelector('.sidebar');
             if (!sidebar) return;
+            // Phones and tablets: close the slide-out menu. Desktop: the sidebar stays as the user left it
+            // (it used to collapse on every click in the page).
             if (window.matchMedia('(max-width: 992px)').matches) {
                 if (sidebar.classList.contains('active')) closeMobileSidebar();
-            } else if (!sidebar.classList.contains('collapsed')) {
-                setSidebarCollapsed(true);
             }
         };
         document.addEventListener('pointerdown', handleEnterMain, true);
@@ -688,6 +688,11 @@
         const pageSub = getActivePageSubtitle();
         const displayName = (user && (user.name || user.username)) || 'Staff';
         const initials = String(displayName).split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join('') || 'OK';
+        // First name and a time-of-day greeting beside the avatar
+        const firstName = String(displayName).trim().split(/\s+/)[0] || 'there';
+        const hourNow = new Date().getHours();
+        const greeting = hourNow < 12 ? 'Good morning' : (hourNow < 17 ? 'Good afternoon' : 'Good evening');
+        const escHtml = (v) => String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
         const hasSidebar = !!document.querySelector('.sidebar');
         const topbar = document.createElement('header');
@@ -729,6 +734,7 @@
                 </div>
                 <button type="button" class="okw-icon-btn" id="okw-theme-toggle"></button>
                 <div class="okw-user-wrap">
+                    <label for="okw-topbar-user" class="okw-topbar-greet" title="${escHtml(displayName)}">${greeting}, <strong>${escHtml(firstName)}</strong></label>
                     <button type="button" class="okw-topbar-avatar" id="okw-topbar-user" title="${String(displayName).replace(/"/g, '&quot;')}" aria-label="Account menu" aria-haspopup="true" aria-expanded="false">${initials}</button>
                     <div id="okw-user-dropdown" class="okw-user-dropdown" role="menu"></div>
                 </div>
@@ -1161,7 +1167,7 @@
         const sidebar = document.querySelector('.sidebar');
         if (!sidebar) return;
 
-        if (localStorage.getItem('okwesiwa_sidebar_collapsed') === '1') {
+        if (localStorage.getItem('okwesiwa_sidebar_collapsed_v2') === '1') {
             setSidebarCollapsed(true);
         }
         initMainContentSidebarAutoClose();
@@ -1819,6 +1825,33 @@
     // Public pages (before sign-in) have no menu, top bar or assistant.
     const IS_PUBLIC_PAGE = /\/(login|forgot-password|reset-password|help|privacy|terms)\/?$/.test(window.location.pathname);
 
+    // Page-built pagers ("Showing 1-25 of 300", Prev / Next, rows per page) sit above their table, not under it.
+    function movePagersToTop() {
+        document.querySelectorAll('.pagination-controls:not([data-okw-top])').forEach((pg) => {
+            let sib = pg.previousElementSibling;
+            while (sib && sib.tagName !== 'TABLE' && !(sib.querySelector && sib.querySelector('table'))) {
+                sib = sib.previousElementSibling;
+            }
+            if (!sib || !sib.parentNode) return;
+            sib.parentNode.insertBefore(pg, sib);
+            pg.dataset.okwTop = '1';
+            pg.style.borderTop = 'none';
+            pg.style.paddingTop = '0';
+            pg.style.marginTop = '0';
+            pg.style.marginBottom = '10px';
+        });
+    }
+
+    function initPagerPlacement() {
+        movePagersToTop();
+        let queued = false;
+        new MutationObserver(() => {
+            if (queued) return;
+            queued = true;
+            requestAnimationFrame(() => { queued = false; movePagersToTop(); });
+        }).observe(document.body, { childList: true, subtree: true });
+    }
+
     function bootLayout() {
         const safeRun = (fn) => { try { fn(); } catch (e) { console.error('OkwLayout error:', e); } };
         if (IS_PUBLIC_PAGE) { safeRun(labelOrphans); return; }
@@ -1846,6 +1879,7 @@
         safeRun(ensureStructure);
         safeRun(ensureFooter);
         safeRun(initBranchScopeObserver);
+        safeRun(initPagerPlacement);
         setTimeout(() => safeRun(labelOrphans), 1500);
         setTimeout(() => safeRun(ensureStructure), 1500);
         setTimeout(() => safeRun(enforceBranchManagerScope), 800);

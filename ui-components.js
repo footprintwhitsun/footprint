@@ -1176,13 +1176,13 @@
                     </div>
                 </div>
             </div>
+            <div data-pager style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-bottom:10px;font-size:13px;color:var(--color-text-muted);"></div>
             <div class="table-card">
                 <table data-okw-managed="1" style="width:100%;border-collapse:collapse;">
                     <thead><tr></tr></thead>
                     <tbody></tbody>
                 </table>
             </div>
-            <div data-pager style="display:flex;align-items:center;justify-content:space-between;margin-top:10px;font-size:13px;color:var(--color-text-muted);"></div>
         `;
 
         const dtBar = el.querySelector('.okw-dt-bar');
@@ -1504,7 +1504,7 @@
         if (!document.getElementById('okw-auto-pager-style')) {
             const ps = document.createElement('style');
             ps.id = 'okw-auto-pager-style';
-            ps.textContent = `tr[data-okw-page-hidden="1"]{display:none !important;}.okw-auto-pager{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;padding:12px 14px;border-top:1px solid var(--edge,#e2e8f0);font-size:13px;color:var(--muted,#64748b);background:var(--sheet,#fff);}`;
+            ps.textContent = `tr[data-okw-page-hidden="1"]{display:none !important;}.okw-auto-pager{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;padding:12px 14px;border-bottom:1px solid var(--edge,#e2e8f0);font-size:13px;color:var(--muted,#64748b);background:var(--sheet,#fff);}`;
             document.head.appendChild(ps);
         }
 
@@ -1513,6 +1513,9 @@
             table.dataset.noPagination === '1'
             || table.closest('.modal, .okw-dt, #okw-printable-record-modal')
             || (hostSection && hostSection.querySelector('.pagination-controls, .okw-table-pager, .okw-auto-pager'))
+            // a page's own pager placed beside the table's card, not inside it (no second, conflicting pager)
+            || (hostSection && hostSection.parentNode && Array.from(hostSection.parentNode.children)
+                .some(el => el.matches && el.matches('.pagination-controls, .okw-table-pager')))
         );
 
         let autoPager = null;
@@ -1524,8 +1527,8 @@
             autoPager = document.createElement('div');
             autoPager.className = 'okw-auto-pager';
             autoPager.style.display = 'none';
-            if (anchor.nextSibling) anchor.parentNode.insertBefore(autoPager, anchor.nextSibling);
-            else anchor.parentNode.appendChild(autoPager);
+            // Rows / Showing / Prev-Next sit above the table, under its toolbar
+            anchor.parentNode.insertBefore(autoPager, anchor);
         }
 
         function applyAutoPagination() {

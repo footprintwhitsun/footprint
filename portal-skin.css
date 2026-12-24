@@ -2572,7 +2572,10 @@ td .okw-btn-danger:hover, tbody .okw-btn-danger:hover { background: #FDE8E8 !imp
 .okw-hidden { display: none; }
 
 /* ---- Topbar user avatar dropdown ---- */
-.okw-user-wrap { position: relative; display: inline-flex; align-items: center; }
+.okw-user-wrap { position: relative; display: inline-flex; align-items: center; gap: 8px; }
+.okw-topbar-greet { font-size: 13px; font-weight: 500; color: inherit; opacity: 0.85; white-space: nowrap; cursor: pointer; max-width: 220px; overflow: hidden; text-overflow: ellipsis; margin-left: 4px; }
+.okw-topbar-greet strong { font-weight: 700; opacity: 1; }
+@media (max-width: 720px) { .okw-topbar-greet { display: none; } }
 .okw-topbar-avatar { border: 0; cursor: pointer; }
 .okw-user-dropdown {
     display: none;
