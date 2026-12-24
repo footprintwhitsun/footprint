@@ -880,6 +880,20 @@
                 <div class="r-foot">Thank you for your business<br>Printed: ${escapeHtml(new Date().toLocaleString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }))}</div>
             </body></html>`;
         };
+        if (receipt) {
+            // Preview the receipt exactly as it will print: a narrow paper-like sheet.
+            const card = backdrop.firstElementChild;
+            card.style.maxWidth = '380px';
+            const holder = backdrop.querySelector('#okw-print-record-body');
+            holder.innerHTML = '<iframe title="Receipt preview" style="width:100%;height:520px;border:1px dashed #cbd5e1;border-radius:6px;background:#fff;"></iframe>';
+            const fr = holder.firstElementChild;
+            fr.addEventListener('load', () => {
+                try { fr.style.height = '60px'; fr.style.height = Math.min(fr.contentDocument.body.scrollHeight + 24, window.innerHeight * 0.7) + 'px'; } catch (_) { /* keep default height */ }
+            });
+            fr.srcdoc = buildReceiptDoc();
+            const pbtn = backdrop.querySelector('#okw-pr-print');
+            if (pbtn) pbtn.textContent = 'Print Receipt';
+        }
         backdrop.querySelector('#okw-pr-print').onclick = () => {
             const printDoc = receipt ? buildReceiptDoc() : `<!doctype html><html><head><meta charset="utf-8"><title>${escapeHtml(profile.name)} — ${escapeHtml(title)}</title><style>
                 @page{size:A4 portrait;margin:13mm;}
