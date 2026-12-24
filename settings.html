@@ -83,7 +83,7 @@
             <p class="hint" style="margin:0 0 16px;">Identification used on receipts and customer messages.</p>
             <div class="form-grid">
                 <div class="field"><label for="st-name">Store name</label><input type="text" id="st-name" class="okw-input" value="${esc(s.store_name || '')}" placeholder="OKWESIWA CO LTD"></div>
-                <div class="field"><label for="st-phone">Support phone</label><input type="text" id="st-phone" class="okw-input" value="${esc(s.phone || '')}" placeholder="+233 24 000 0000"></div>
+                <div class="field"><label for="st-phone">Support phone(s)</label><input type="text" id="st-phone" class="okw-input" value="${esc(s.phone || '')}" placeholder="+233 24 000 0000, +233 20 000 0000"><small style="display:block;margin-top:4px;font-size:11.5px;color:#64748b;">Separate multiple support numbers with a comma or /</small></div>
                 <div class="field"><label for="st-tin">Tax identification number (TIN)</label><input type="text" id="st-tin" class="okw-input" value="${esc(s.tax_id || '')}" placeholder="TIN-00000000"></div>
                 <div class="field"><label for="st-email">Company email</label><input type="email" id="st-email" class="okw-input" value="${esc(s.email || '')}" placeholder="info@company.com"></div>
                 <div class="field"><label for="st-address">Company address</label><input type="text" id="st-address" class="okw-input" value="${esc(s.address || '')}"></div>

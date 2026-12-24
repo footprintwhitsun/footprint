@@ -1376,7 +1376,7 @@ async function initDb() {
         }
 
         // Ensure branch-scoped reporting columns exist on delivery_notes at startup
-        await pool.query(`ALTER TABLE delivery_notes ADD COLUMN IF NOT EXISTS store_location VARCHAR(120) DEFAULT '';`).catch(() => {});
+        await pool.query(`ALTER TABLE delivery_notes ADD COLUMN IF NOT EXISTS store_location VARCHAR(120) DEFAULT '';`).catch(() => { });
 
         // Apply the migrations that are safe to re-run (all guarded with IF NOT EXISTS), so a database set up
         // without `npm run migrate` still gets fractional stock columns, POS controls and per-tenant reorder
@@ -2008,7 +2008,7 @@ app.post('/login', loginLimiter, [
                     resolvedStoreLoc = resolvedStoreLoc || fallbackBr.rows[0].name;
                 }
             }
-        } catch (_) {}
+        } catch (_) { }
         const resolvedUsername = user.username || (user.email ? user.email.split('@')[0] : 'staff');
         const finalStoreLoc = resolvedStoreLoc || DEFAULT_BRANCH_NAME;
 
@@ -2107,7 +2107,7 @@ app.get('/api/session', authenticateToken, async (req, res) => {
                     storeLocation = storeLocation || fallbackBr.rows[0].name;
                 }
             }
-        } catch (_) {}
+        } catch (_) { }
         const username = dbUser.username || (dbUser.email ? dbUser.email.split('@')[0] : 'staff');
         res.json({
             user: {
@@ -2729,9 +2729,9 @@ app.get('/api/dashboard', authenticateToken, async (req, res) => {
         }
 
         const _salesP = (async () => {
-        // Gross Sales, Sell Returns, Invoice Due & Transactions in selected date range
-        const salesSummaryRes = await pool.query(
-            `SELECT
+            // Gross Sales, Sell Returns, Invoice Due & Transactions in selected date range
+            const salesSummaryRes = await pool.query(
+                `SELECT
                 COALESCE(SUM(CASE WHEN COALESCE(t.is_return, false) = false THEN
                     COALESCE(NULLIF(t.total_amount, 0), (SELECT COALESCE(SUM((item->>'qty')::numeric * (item->>'price')::numeric), 0) FROM jsonb_array_elements(t.items) as item))
                 ELSE 0 END), 0) AS gross_sales,
@@ -2743,34 +2743,34 @@ app.get('/api/dashboard', authenticateToken, async (req, res) => {
              FROM transactions t
              WHERE LOWER(t.status) IN ('completed', 'pending', 'partial', 'credit')
                AND t.created_at >= $1 AND t.created_at <= $2 ${locationFilter}`,
-            queryParams
-        );
+                queryParams
+            );
 
-        const grossSales = Number(salesSummaryRes.rows[0]?.gross_sales || 0);
-        const totalSellReturn = Number(salesSummaryRes.rows[0]?.sell_return || 0);
-        const netSales = Number((grossSales - totalSellReturn).toFixed(2));
-        let invoiceDue = Number(salesSummaryRes.rows[0]?.invoice_due || 0);
-        if (invoiceDue === 0) {
-            try {
-                const custDueRes = await pool.query(
-                    'SELECT COALESCE(SUM(GREATEST(current_balance, 0)), 0) AS due FROM customers WHERE COALESCE(tenant_id, 1) = $1',
-                    [tenantId]
-                );
-                invoiceDue = Number(custDueRes.rows[0]?.due || 0);
-            } catch (_) {}
-        }
+            const grossSales = Number(salesSummaryRes.rows[0]?.gross_sales || 0);
+            const totalSellReturn = Number(salesSummaryRes.rows[0]?.sell_return || 0);
+            const netSales = Number((grossSales - totalSellReturn).toFixed(2));
+            let invoiceDue = Number(salesSummaryRes.rows[0]?.invoice_due || 0);
+            if (invoiceDue === 0) {
+                try {
+                    const custDueRes = await pool.query(
+                        'SELECT COALESCE(SUM(GREATEST(current_balance, 0)), 0) AS due FROM customers WHERE COALESCE(tenant_id, 1) = $1',
+                        [tenantId]
+                    );
+                    invoiceDue = Number(custDueRes.rows[0]?.due || 0);
+                } catch (_) { }
+            }
 
-        return { salesSummaryRes, grossSales, totalSellReturn, netSales, invoiceDue };
+            return { salesSummaryRes, grossSales, totalSellReturn, netSales, invoiceDue };
         })();
 
         const _purchP = (async () => {
-        // Purchases, Purchase Due, Purchase Returns & Expenses in selected date range
-        let totalPurchase = 0;
-        let purchaseDue = 0;
-        let totalPurchaseReturn = 0;
-        try {
-            const poSummary = await pool.query(
-                `SELECT
+            // Purchases, Purchase Due, Purchase Returns & Expenses in selected date range
+            let totalPurchase = 0;
+            let purchaseDue = 0;
+            let totalPurchaseReturn = 0;
+            try {
+                const poSummary = await pool.query(
+                    `SELECT
                     COALESCE(SUM(CASE WHEN LOWER(COALESCE(po.status,'')) NOT IN ('cancelled', 'returned', 'return') THEN COALESCE(po.total_amount, 0) ELSE 0 END), 0) AS total_purchase,
                     COALESCE(SUM(CASE WHEN LOWER(COALESCE(po.status,'')) IN ('ordered', 'pending', 'received') THEN GREATEST(COALESCE(po.total_amount, 0) - COALESCE(sp.paid, 0), 0) ELSE 0 END), 0) AS purchase_due,
                     COALESCE(SUM(CASE WHEN LOWER(COALESCE(po.status,'')) IN ('returned', 'return') THEN COALESCE(po.total_amount, 0) ELSE 0 END), 0) AS purchase_return
@@ -2782,62 +2782,62 @@ app.get('/api/dashboard', authenticateToken, async (req, res) => {
                     GROUP BY purchase_order_id
                  ) sp ON sp.purchase_order_id = po.id
                  WHERE COALESCE(po.tenant_id, 1) = $1 AND po.created_at >= $2 AND po.created_at <= $3`,
-                [tenantId, fromTs, toTs]
-            );
-            totalPurchase = Number(poSummary.rows[0]?.total_purchase || 0);
-            purchaseDue = Number(poSummary.rows[0]?.purchase_due || 0);
-            totalPurchaseReturn = Number(poSummary.rows[0]?.purchase_return || 0);
-        } catch (_) {}
+                    [tenantId, fromTs, toTs]
+                );
+                totalPurchase = Number(poSummary.rows[0]?.total_purchase || 0);
+                purchaseDue = Number(poSummary.rows[0]?.purchase_due || 0);
+                totalPurchaseReturn = Number(poSummary.rows[0]?.purchase_return || 0);
+            } catch (_) { }
 
-        return { totalPurchase, purchaseDue, totalPurchaseReturn };
+            return { totalPurchase, purchaseDue, totalPurchaseReturn };
         })();
 
         const _expP = (async () => {
-        let totalExpense = 0;
-        try {
-            const expSummary = await pool.query(
-                `SELECT COALESCE(SUM(amount), 0) AS total_expense
+            let totalExpense = 0;
+            try {
+                const expSummary = await pool.query(
+                    `SELECT COALESCE(SUM(amount), 0) AS total_expense
                  FROM expenses
                  WHERE COALESCE(tenant_id, 1) = $1 AND created_at >= $2 AND created_at <= $3`,
-                [tenantId, fromTs, toTs]
-            );
-            totalExpense = Number(expSummary.rows[0]?.total_expense || 0);
-        } catch (_) {}
+                    [tenantId, fromTs, toTs]
+                );
+                totalExpense = Number(expSummary.rows[0]?.total_expense || 0);
+            } catch (_) { }
 
-        return { totalExpense };
+            return { totalExpense };
         })();
 
         const _stockP = (async () => {
-        // Low & Out of Stock Logic
-        let lowStockCount = 0;
-        let outOfStockCount = 0;
+            // Low & Out of Stock Logic
+            let lowStockCount = 0;
+            let outOfStockCount = 0;
 
-        if (storeLocation && !isGlobalDash) {
-            // Generic branch lookup — fetch BOTH name and location from branches table
-            // stock_levels keys may be stored under the branch name, location, or a historical variant
-            const branchLookup = await pool.query(
-                'SELECT name, location FROM branches WHERE name = $1 OR location = $1 LIMIT 1',
-                [storeLocation]
-            );
-            const branchRow = branchLookup.rows[0];
+            if (storeLocation && !isGlobalDash) {
+                // Generic branch lookup — fetch BOTH name and location from branches table
+                // stock_levels keys may be stored under the branch name, location, or a historical variant
+                const branchLookup = await pool.query(
+                    'SELECT name, location FROM branches WHERE name = $1 OR location = $1 LIMIT 1',
+                    [storeLocation]
+                );
+                const branchRow = branchLookup.rows[0];
 
-            const candidates = [storeLocation, branchRow?.name, branchRow?.location].filter(Boolean);
+                const candidates = [storeLocation, branchRow?.name, branchRow?.location].filter(Boolean);
 
-            const productsRes = await pool.query(
-                'SELECT stock_levels, reorder_level FROM products WHERE tenant_id = $1 AND deleted_at IS NULL',
-                [req.user.tenant_id]
-            );
+                const productsRes = await pool.query(
+                    'SELECT stock_levels, reorder_level FROM products WHERE tenant_id = $1 AND deleted_at IS NULL',
+                    [req.user.tenant_id]
+                );
 
-            for (const product of productsRes.rows) {
-                const branchStock = resolveBranchStockFromLevels(product.stock_levels, candidates);
-                const reorder = product.reorder_level ?? 10;
-                if (branchStock <= 0) outOfStockCount++;
-                else if (branchStock <= reorder) lowStockCount++;
-            }
-        } else {
-            // Admin/CEO global view — sum total stock across all branches per product
-            const stockRes = await pool.query(
-                `WITH BranchTotals AS (
+                for (const product of productsRes.rows) {
+                    const branchStock = resolveBranchStockFromLevels(product.stock_levels, candidates);
+                    const reorder = product.reorder_level ?? 10;
+                    if (branchStock <= 0) outOfStockCount++;
+                    else if (branchStock <= reorder) lowStockCount++;
+                }
+            } else {
+                // Admin/CEO global view — sum total stock across all branches per product
+                const stockRes = await pool.query(
+                    `WITH BranchTotals AS (
                     SELECT 
                         COALESCE((
                             SELECT SUM(CAST(value AS NUMERIC)) 
@@ -2851,26 +2851,26 @@ app.get('/api/dashboard', authenticateToken, async (req, res) => {
                     SUM(CASE WHEN total_stock <= 0 THEN 1 ELSE 0 END) as out_of_stock,
                     SUM(CASE WHEN total_stock > 0 AND total_stock <= target_reorder THEN 1 ELSE 0 END) as low_stock
                  FROM BranchTotals`,
-                [req.user.tenant_id]
-            );
-            outOfStockCount = parseInt(stockRes.rows[0].out_of_stock || 0);
-            lowStockCount = parseInt(stockRes.rows[0].low_stock || 0);
-        }
+                    [req.user.tenant_id]
+                );
+                outOfStockCount = parseInt(stockRes.rows[0].out_of_stock || 0);
+                lowStockCount = parseInt(stockRes.rows[0].low_stock || 0);
+            }
 
-        return { lowStockCount, outOfStockCount };
+            return { lowStockCount, outOfStockCount };
         })();
 
         const _recentP = (async () => {
-        // Recent Transactions
-        let recentWhere = "WHERE LOWER(t.status) = 'completed' AND t.is_return = FALSE AND t.tenant_id = $" + (storeLocation ? "2" : "1");
-        let recentParams = storeLocation ? [storeLocation, req.user.tenant_id] : [req.user.tenant_id];
+            // Recent Transactions
+            let recentWhere = "WHERE LOWER(t.status) = 'completed' AND t.is_return = FALSE AND t.tenant_id = $" + (storeLocation ? "2" : "1");
+            let recentParams = storeLocation ? [storeLocation, req.user.tenant_id] : [req.user.tenant_id];
 
-        if (storeLocation) {
-            recentWhere += " AND t.store_location = $1";
-        }
+            if (storeLocation) {
+                recentWhere += " AND t.store_location = $1";
+            }
 
-        const recentRes = await pool.query(
-            `SELECT t.*, 
+            const recentRes = await pool.query(
+                `SELECT t.*, 
              (CASE WHEN t.is_return THEN -1 ELSE 1 END * 
               (SELECT COALESCE(SUM((item->>'qty')::numeric * (item->>'price')::numeric), 0) FROM jsonb_array_elements(t.items) as item)
              ) as total_amount,
@@ -2881,23 +2881,23 @@ app.get('/api/dashboard', authenticateToken, async (req, res) => {
              LEFT JOIN users u ON t.user_id = u.id 
              ${recentWhere}
              ORDER BY t.created_at DESC LIMIT 5`,
-            recentParams
-        );
+                recentParams
+            );
 
-        return { recentRes };
+            return { recentRes };
         })();
 
         const _cashierP = (async () => {
-        // Cashier Performance Stats (in selected date range)
-        let cashierWhere = "AND COALESCE(t.tenant_id, 1) = $3";
-        const cashierParams = [fromTs, toTs, tenantId];
-        if (storeLocation) {
-            cashierWhere += " AND t.store_location = $4";
-            cashierParams.push(storeLocation);
-        }
+            // Cashier Performance Stats (in selected date range)
+            let cashierWhere = "AND COALESCE(t.tenant_id, 1) = $3";
+            const cashierParams = [fromTs, toTs, tenantId];
+            if (storeLocation) {
+                cashierWhere += " AND t.store_location = $4";
+                cashierParams.push(storeLocation);
+            }
 
-        const cashierRes = await pool.query(
-            `SELECT CONCAT(u.name, ' (@', u.username, ' - ', u.role, ')') as cashier, 
+            const cashierRes = await pool.query(
+                `SELECT CONCAT(u.name, ' (@', u.username, ' - ', u.role, ')') as cashier, 
                     COUNT(t.id) as transaction_count, 
                     SUM(t.total_amount) as total_sales
              FROM transactions t
@@ -2905,10 +2905,10 @@ app.get('/api/dashboard', authenticateToken, async (req, res) => {
              WHERE LOWER(t.status) = 'completed' AND t.created_at >= $1 AND t.created_at <= $2 ${cashierWhere}
              GROUP BY u.name, u.username, u.role
              ORDER BY total_sales DESC LIMIT 5`,
-            cashierParams
-        );
+                cashierParams
+            );
 
-        return { cashierRes };
+            return { cashierRes };
         })();
 
         const [{ salesSummaryRes, grossSales, totalSellReturn, netSales, invoiceDue }, { totalPurchase, purchaseDue, totalPurchaseReturn }, { totalExpense }, { lowStockCount, outOfStockCount }, { recentRes }, { cashierRes }] =
@@ -3004,7 +3004,7 @@ app.post('/api/shifts/open', authenticateToken, async (req, res) => {
                  WHERE NOT EXISTS (SELECT 1 FROM staff_attendance WHERE user_id = $2 AND tenant_id = $1 AND clock_out IS NULL)`,
                 [req.user.tenant_id || 1, req.user.id, req.user.name || req.user.username || 'Staff', isLate]
             );
-        } catch (_) {}
+        } catch (_) { }
         await logActivity(req, 'OPEN_SHIFT', { startCash });
         res.json({ success: true });
     } catch (err) {
@@ -3082,7 +3082,7 @@ app.post('/api/shifts/close', authenticateToken, async (req, res) => {
                  WHERE user_id = $1 AND COALESCE(tenant_id, 1) = $2 AND clock_out IS NULL`,
                 [req.user.id, req.user.tenant_id || 1]
             );
-        } catch (_) {}
+        } catch (_) { }
         res.json({ success: true });
     } catch (err) { console.error(err); res.status(500).json({ message: 'Server error' }); }
 });
@@ -3678,7 +3678,7 @@ async function getProductColumns() {
             _productColsCache = new Set(r.rows.map((row) => row.column_name));
             return _productColsCache;
         }
-    } catch (_) {}
+    } catch (_) { }
     return new Set(['id', 'barcode', 'name', 'category', 'price', 'stock', 'stock_levels', 'cost_price', 'selling_unit', 'packaging_unit', 'conversion_rate', 'reorder_level', 'track_batch', 'track_expiry', 'branch_id', 'tenant_id']);
 }
 
@@ -3780,7 +3780,7 @@ async function ensureExtendedProductColumns() {
                 END LOOP;
             END $$;
         `);
-    } catch (_) {}
+    } catch (_) { }
     if (anySucceeded) _productColsCache = null;
     _extProdColsReady = true;
 }
@@ -3859,7 +3859,7 @@ app.post('/api/products', authenticateToken, requireRole(MANAGER_ROLES), async (
 
         const syncChildItems = async (prodId) => {
             if (!prodId) return;
-            await pool.query('DELETE FROM product_variation_items WHERE product_id = $1 AND COALESCE(tenant_id, 1) = $2', [prodId, tenantId]).catch(() => {});
+            await pool.query('DELETE FROM product_variation_items WHERE product_id = $1 AND COALESCE(tenant_id, 1) = $2', [prodId, tenantId]).catch(() => { });
             for (const v of varList) {
                 await pool.query(
                     `INSERT INTO product_variation_items (
@@ -3868,11 +3868,11 @@ app.post('/api/products', authenticateToken, requireRole(MANAGER_ROLES), async (
                         selling_price_exc_tax, selling_price_inc_tax, image_url, tenant_id
                      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
                     [prodId, String(v.variation_name || ''), String(v.variation_value || ''), String(v.sub_sku || ''),
-                     Number(v.purchase_price_exc_tax || 0), Number(v.purchase_price_inc_tax || 0), Number(v.margin_pct || 0),
-                     Number(v.selling_price_exc_tax || 0), Number(v.selling_price_inc_tax || 0), String(v.image_url || ''), tenantId]
-                ).catch(() => {});
+                        Number(v.purchase_price_exc_tax || 0), Number(v.purchase_price_inc_tax || 0), Number(v.margin_pct || 0),
+                        Number(v.selling_price_exc_tax || 0), Number(v.selling_price_inc_tax || 0), String(v.image_url || ''), tenantId]
+                ).catch(() => { });
             }
-            await pool.query('DELETE FROM product_combo_items WHERE product_id = $1 AND COALESCE(tenant_id, 1) = $2', [prodId, tenantId]).catch(() => {});
+            await pool.query('DELETE FROM product_combo_items WHERE product_id = $1 AND COALESCE(tenant_id, 1) = $2', [prodId, tenantId]).catch(() => { });
             for (const c of comboList) {
                 await pool.query(
                     `INSERT INTO product_combo_items (
@@ -3880,9 +3880,9 @@ app.post('/api/products', authenticateToken, requireRole(MANAGER_ROLES), async (
                         quantity, unit_purchase_price, total_purchase_price, tenant_id
                      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
                     [prodId, c.item_product_id ? Number(c.item_product_id) : null, String(c.item_barcode || ''),
-                     String(c.item_name || ''), Number(c.quantity || 1), Number(c.unit_purchase_price || 0),
-                     Number(c.total_purchase_price || 0), tenantId]
-                ).catch(() => {});
+                        String(c.item_name || ''), Number(c.quantity || 1), Number(c.unit_purchase_price || 0),
+                        Number(c.total_purchase_price || 0), tenantId]
+                ).catch(() => { });
             }
         };
 
@@ -4503,13 +4503,13 @@ app.post('/api/products/opening-stock/bulk', authenticateToken, requireRole(MANA
                     await pool.query(
                         `UPDATE stock_adjustments SET quantity_adjusted = $1::numeric, reason = $2 WHERE id = $3 AND COALESCE(tenant_id, 1) = $4`,
                         [qty, `Opening Stock (${targetBranchName})`, prevOpeningId, tenantId]
-                    ).catch(() => {});
+                    ).catch(() => { });
                 } else {
                     await pool.query(
                         `INSERT INTO stock_adjustments (product_barcode, adjustment_type, quantity_adjusted, reason, branch_id, tenant_id)
                          VALUES ($1, 'Opening Stock', $2::numeric, $3, $4, $5)`,
                         [sku, qty, `Opening Stock (${targetBranchName})`, targetBranchId, tenantId]
-                    ).catch(() => {});
+                    ).catch(() => { });
                 }
 
                 if (lotNumber || expiryDate) {
@@ -4524,7 +4524,7 @@ app.post('/api/products/opening-stock/bulk', authenticateToken, requireRole(MANA
                              quantity_available = EXCLUDED.quantity_available,
                              quantity_received = EXCLUDED.quantity_received`,
                         [sku, finalLot, expiryDate, qty, qty, qty, targetBranchId, tenantId]
-                    ).catch(() => {});
+                    ).catch(() => { });
                 }
 
                 results.success++;
@@ -4686,7 +4686,7 @@ app.put('/api/products/:id', authenticateToken, requireRole(MANAGER_ROLES), asyn
                 'reorder_alerts', 'inventory_audit_log', 'price_history'
             ];
             for (const tbl of cascadeTables) {
-                await pool.query(`UPDATE ${tbl} SET product_barcode = $1 WHERE product_barcode = $2`, [newBarcode, currentBarcode]).catch(() => {});
+                await pool.query(`UPDATE ${tbl} SET product_barcode = $1 WHERE product_barcode = $2`, [newBarcode, currentBarcode]).catch(() => { });
             }
         }
 
@@ -5048,7 +5048,7 @@ app.post('/api/categories', authenticateToken, requireRole(MANAGER_ROLES), async
         res.json({ success: true });
     } catch (err) {
         if (err.code === '23505') return res.status(409).json({ message: `Category "${name}" already exists.` });
-        console.error('Error creating category:', err); 
+        console.error('Error creating category:', err);
         res.status(500).json({ message: 'Error creating category: ' + (err.message || '') });
     }
 });
@@ -5573,7 +5573,7 @@ app.post('/api/suppliers/:id/payment', authenticateToken, requireRole(MANAGER_RO
         await logActivity(req, 'SUPPLIER_PAYMENT_RECORDED', { supplier_id: supplierId, purchase_order_id: resolvedPoId, amount: amt });
         res.status(201).json({ success: true, payment: ins.rows[0] });
     } catch (err) {
-        await client.query('ROLLBACK').catch(() => {});
+        await client.query('ROLLBACK').catch(() => { });
         console.error('POST /api/suppliers/:id/payment error:', err);
         res.status(500).json({ message: err.message || 'Failed to record supplier payment' });
     } finally {
@@ -5607,9 +5607,9 @@ app.post('/api/suppliers', authenticateToken, requireRole(MANAGER_ROLES), async 
         );
         await logActivity(req, 'CREATE_SUPPLIER', { name, branchId });
         res.json({ success: true, id: created.rows[0].id });
-    } catch (err) { 
+    } catch (err) {
         console.error('Error adding supplier:', err);
-        res.status(500).json({ message: 'Error adding supplier: ' + (err.message || '') }); 
+        res.status(500).json({ message: 'Error adding supplier: ' + (err.message || '') });
     }
 });
 
@@ -7695,7 +7695,7 @@ app.get('/api/reports/branches-audit', authenticateToken, requireRole(MANAGER_RO
                     if (obj.totalTax != null) return Number(obj.totalTax) || 0;
                     return Object.values(obj).reduce((s, v) => s + (Number(v) || 0), 0);
                 }
-            } catch (_) {}
+            } catch (_) { }
             return 0;
         };
 
@@ -7741,7 +7741,7 @@ app.get('/api/reports/branches-audit', authenticateToken, requireRole(MANAGER_RO
                             for (const sp of splits) addPaymentBucket(entry, sp.method || sp.type, Number(sp.amount || 0));
                             usedSplits = true;
                         }
-                    } catch (_) {}
+                    } catch (_) { }
                 }
                 if (!usedSplits) addPaymentBucket(entry, t.payment_method, amt);
             }
@@ -8873,7 +8873,7 @@ app.post('/api/stock-adjustments', authenticateToken, requireRole(MANAGER_ROLES)
         await pool.query(`
             INSERT INTO inventory_audit_log (action_type, product_barcode, quantity_after, reference_id, reference_type, user_id, branch_id, notes)
             SELECT 'Stock Adjustment', $1::varchar, stock - $6, stock, $2, 'Adjustment', $3, $4, $5 FROM products WHERE barcode = $1 AND COALESCE(tenant_id, 1) = $7
-        `, [product_barcode, result.rows[0].id, user_id || req.user.id || null, branch_id || req.user.store_id || (await mainBranchId(pool, req.user.tenant_id || 1)), reason || '', quantity_adjusted, tenantId]).catch(() => {});
+        `, [product_barcode, result.rows[0].id, user_id || req.user.id || null, branch_id || req.user.store_id || (await mainBranchId(pool, req.user.tenant_id || 1)), reason || '', quantity_adjusted, tenantId]).catch(() => { });
 
         await logActivity(req, 'STOCK_ADJUSTMENT', {
             product: prodName,
@@ -8981,7 +8981,7 @@ app.post('/api/stock-adjustments/bulk', authenticateToken, requireRole(MANAGER_R
         });
         res.json({ success: true, count, reference_no: refNo });
     } catch (err) {
-        await client.query('ROLLBACK').catch(() => {});
+        await client.query('ROLLBACK').catch(() => { });
         console.error('POST /api/stock-adjustments/bulk error:', err);
         res.status(500).json({ message: 'Bulk stock adjustment failed' });
     } finally {
@@ -9268,7 +9268,7 @@ app.post('/api/transfers/:id/confirm', authenticateToken, requireRole(PAGE_ROLES
         await logActivity(req, 'CONFIRM_TRANSFER', { id });
         res.json({ success: true, message: 'Transfer confirmed' });
     } catch (err) {
-        try { await client.query('ROLLBACK'); } catch (_) {}
+        try { await client.query('ROLLBACK'); } catch (_) { }
         res.status(500).json({ message: 'Error confirming transfer' });
     } finally { client.release(); }
 });
@@ -11453,7 +11453,7 @@ app.post('/api/company/proforma-invoices', authenticateToken, requireRole(COMPAN
                         company_snapshot.momo_name || '',
                         companyId
                     ]
-                ).catch(() => {});
+                ).catch(() => { });
             }
 
             // Create proforma invoice

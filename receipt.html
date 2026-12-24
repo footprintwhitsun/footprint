@@ -15,187 +15,221 @@
     <!-- Add JsBarcode library -->
     <script src="/vendor/JsBarcode-3.11.5.all.min.js" defer></script>
     <style>
+        *, *::before, *::after { box-sizing: border-box; }
         body {
-            font-family: 'Courier New', Courier, monospace;
-            font-weight: bold;
-            background: #f5f5f5;
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: #f1f5f9;
+            color: #0f172a;
             display: flex;
             flex-direction: column;
             align-items: center;
             min-height: 100vh;
             margin: 0;
-            padding: 8px;
+            padding: 16px 10px 28px;
         }
         .receipt-container {
-            background: white;
-            width: 216px;
+            background: #ffffff;
+            width: 340px;
             max-width: 100%;
-            padding: 8px 9px;
-            box-shadow: 0 2px 8px rgba(0,0,0,0.08);
-            margin-bottom: 10px;
-            border: 1px solid #ddd;
+            padding: 16px 14px;
+            box-shadow: 0 8px 24px rgba(15, 23, 42, 0.08);
+            margin-bottom: 14px;
+            border: 1px solid #e2e8f0;
+            border-radius: 10px;
+            overflow: hidden;
         }
-        .header { text-align: center; margin-bottom: 4px; }
-        .store-logo { margin-bottom: 2px; }
+        .header { text-align: center; margin-bottom: 8px; }
+        .store-logo { margin-bottom: 6px; }
         .store-logo img {
             width: auto;
-            max-width: 96px;
-            height: 20px;
-            aspect-ratio: auto;
-            border-radius: 3px;
+            max-width: 120px;
+            height: 28px;
+            border-radius: 4px;
             object-fit: contain;
             background: #ffffff;
-            padding: 1px 4px;
-            border: 1px solid rgba(248, 168, 8, 0.7);
+            padding: 2px 6px;
+            border: 1px solid #cbd5e1;
         }
         .store-name { 
-            font-size: 11.5px; 
+            font-size: 14px; 
             font-weight: 800; 
             text-transform: uppercase; 
-            margin-top: 2px;
-            margin-bottom: 1px;
-            color: #111216;
-            letter-spacing: 0.2px;
+            margin: 2px 0 3px;
+            color: #0f172a;
+            letter-spacing: 0.3px;
         }
         .store-info { 
-            font-size: 8.5px; 
-            font-weight: 600;
-            color: #555; 
-            margin-bottom: 0;
-            line-height: 1.15;
+            font-size: 10.5px; 
+            font-weight: 500;
+            color: #475569; 
+            margin-bottom: 2px;
+            line-height: 1.35;
+            overflow-wrap: anywhere;
         }
         
         .divider { 
-            border-top: 1px dashed #333; 
-            margin: 3px 0; 
+            border-top: 1px dashed #cbd5e1; 
+            margin: 8px 0; 
         }
         
         .barcode-section {
             text-align: center;
-            margin: 3px 0;
-            padding: 2px 4px;
-            background: #f9f9f9;
-            border-radius: 3px;
+            margin: 8px 0 6px;
+            padding: 8px 6px;
+            background: #f8fafc;
+            border: 1px solid #e2e8f0;
+            border-radius: 6px;
         }
         .barcode-label {
-            font-size: 8px;
-            font-weight: bold;
-            color: #666;
-            margin-bottom: 1px;
+            font-size: 9px;
+            font-weight: 700;
+            color: #64748b;
+            margin-bottom: 3px;
+            letter-spacing: 0.5px;
             text-transform: uppercase;
+        }
+        #barcode {
+            max-width: 100%;
+            height: auto;
+            display: block;
+            margin: 0 auto;
         }
         
         .txn-details { 
-            font-size: 9px; 
-            margin-bottom: 3px;
-            background: #f9f9f9;
-            padding: 3px 5px;
-            border-radius: 3px;
+            font-size: 11px; 
+            margin-bottom: 6px;
+            background: #f8fafc;
+            border: 1px solid #e2e8f0;
+            padding: 8px 10px;
+            border-radius: 6px;
         }
         .detail-row { 
             display: flex; 
-            justify-content: space-between; 
-            margin-bottom: 1px;
-            padding: 0;
-            line-height: 1.15;
+            justify-content: space-between;
+            align-items: flex-start;
+            gap: 8px;
+            margin-bottom: 3px;
+            line-height: 1.35;
         }
+        .detail-row:last-child { margin-bottom: 0; }
         .detail-label {
-            font-weight: bold;
-            color: #333;
+            font-weight: 600;
+            color: #475569;
+            white-space: nowrap;
+        }
+        .detail-row > span:last-child {
+            font-weight: 600;
+            color: #0f172a;
+            text-align: right;
+            overflow-wrap: anywhere;
         }
         
         .items-table { 
             width: 100%; 
-            font-size: 9px; 
+            font-size: 10.5px; 
             border-collapse: collapse;
-            margin-bottom: 2px;
+            table-layout: fixed;
+            margin-bottom: 4px;
+            border: 1px solid #cbd5e1;
         }
         .items-table th { 
             text-align: left; 
-            border-bottom: 1px solid #f8a808; 
-            padding-bottom: 2px;
-            font-weight: bold;
-            color: #b45309;
-            font-size: 8.5px;
+            background: #f1f5f9;
+            border: 1px solid #cbd5e1;
+            padding: 5px 4px;
+            font-weight: 700;
+            color: #182888;
+            font-size: 9.5px;
             text-transform: uppercase;
+            letter-spacing: 0.2px;
         }
         .items-table td { 
-            padding: 1.5px 0;
+            padding: 5px 4px;
             vertical-align: top;
-            border-bottom: 1px dotted #ddd;
-            font-weight: bold;
-            line-height: 1.15;
-        }
-        .items-table tr:last-child td {
-            border-bottom: none;
+            border: 1px solid #e2e8f0;
+            font-weight: 500;
+            line-height: 1.3;
+            font-variant-numeric: tabular-nums;
         }
         .item-name {
-            font-weight: 500;
-            color: #333;
+            width: 40%;
+            font-weight: 600;
+            color: #0f172a;
+            word-break: break-word;
+            overflow-wrap: anywhere;
         }
         .qty-col { 
-            width: 24px; 
-            text-align: center; 
-            font-weight: bold;
+            width: 14%; 
+            text-align: center !important; 
+            font-weight: 700;
+        }
+        .unit-price-col {
+            width: 22%;
+            text-align: right !important;
+            color: #334155;
+            white-space: nowrap;
         }
         .price-col { 
-            text-align: right; 
+            width: 24%;
+            text-align: right !important; 
             white-space: nowrap;
-            font-weight: bold;
-            color: #b45309;
+            font-weight: 700;
+            color: #0f172a;
         }
         
         .totals-section { 
-            margin-top: 3px; 
-            font-size: 9px;
-            font-weight: bold;
-            background: #f9f9f9;
-            padding: 3px 5px;
-            border-radius: 3px;
+            margin-top: 6px; 
+            font-size: 11px;
+            font-weight: 600;
+            background: #f8fafc;
+            border: 1px solid #e2e8f0;
+            padding: 8px 10px;
+            border-radius: 6px;
         }
         .total-row { 
             display: flex; 
-            justify-content: space-between; 
-            margin-bottom: 1px;
-            padding: 0;
-            line-height: 1.15;
+            justify-content: space-between;
+            gap: 8px;
+            margin-bottom: 3px;
+            line-height: 1.35;
+            font-variant-numeric: tabular-nums;
         }
         .grand-total { 
-            font-size: 11.5px; 
-            font-weight: bold; 
-            margin-top: 3px; 
-            border-top: 1px solid #f8a808; 
-            padding-top: 3px;
+            font-size: 13px; 
+            font-weight: 800; 
+            margin-top: 5px; 
+            border-top: 1.5px solid #182888; 
+            padding-top: 5px;
             color: #182888;
         }
         
         .footer { 
             text-align: center; 
-            font-size: 8px; 
-            font-weight: bold;
-            margin-top: 4px; 
-            color: #555;
-            padding-top: 3px;
-            border-top: 1px dashed #333;
-            line-height: 1.15;
+            font-size: 9.5px; 
+            font-weight: 500;
+            margin-top: 8px; 
+            color: #475569;
+            padding-top: 6px;
+            border-top: 1px dashed #cbd5e1;
+            line-height: 1.35;
         }
-        .footer p { margin: 1px 0; }
+        .footer p { margin: 2px 0; }
         
         .actions { 
             display: flex; 
             gap: 8px; 
-            width: 216px;
+            width: 340px;
             max-width: 100%;
         }
         .btn { 
             flex: 1; 
-            padding: 8px; 
+            padding: 10px 12px; 
             border: none; 
-            border-radius: 6px; 
+            border-radius: 8px; 
             cursor: pointer; 
-            font-weight: bold; 
-            font-family: sans-serif;
-            font-size: 12.5px;
+            font-weight: 700; 
+            font-family: inherit;
+            font-size: 13px;
             transition: all 0.2s;
         }
         .btn-print { 
@@ -203,14 +237,14 @@
             color: white; 
         }
         .btn-print:hover {
-            background: #384898;
+            background: #273990;
         }
         .btn-back { 
-            background: #e0e0e0; 
-            color: #333; 
+            background: #e2e8f0; 
+            color: #1e293b; 
         }
         .btn-back:hover {
-            background: #d0d0d0;
+            background: #cbd5e1;
         }
 
         @media print {
@@ -219,26 +253,33 @@
                 padding: 0; 
                 margin: 0; 
                 display: block; 
-                font-weight: bold;
+                color: #000;
             }
             .receipt-container { 
                 box-shadow: none; 
-                width: 54mm; 
-                max-width: 100%;
-                margin: 0; 
-                padding: 1.5mm 2mm;
+                width: 100%;
+                max-width: 72mm;
+                margin: 0 auto; 
+                padding: 2mm;
                 border: none;
+                border-radius: 0;
             }
             .actions { display: none; }
             @page { 
-                margin: 0; 
-                size: 58mm auto; 
+                margin: 2mm; 
+                size: 80mm auto; 
             }
-            .barcode-section {
+            .barcode-section,
+            .txn-details,
+            .totals-section,
+            .items-table th {
                 background: white;
             }
-            .txn-details, .totals-section {
-                background: white;
+            .items-table,
+            .items-table th,
+            .items-table td {
+                border-color: #333;
+                color: #000;
             }
         }
     </style>
@@ -280,6 +321,10 @@
                 <span class="detail-label">Customer:</span>
                 <span id="rCustomer">...</span>
             </div>
+            <div class="detail-row" id="rCustomerPhoneRow" style="display:none;">
+                <span class="detail-label">Customer Tel:</span>
+                <span id="rCustomerPhone">...</span>
+            </div>
         </div>
 
         <div class="divider"></div>
@@ -289,6 +334,7 @@
                 <tr>
                     <th>Item</th>
                     <th class="qty-col">Qty</th>
+                    <th class="unit-price-col">Price</th>
                     <th class="price-col">Total</th>
                 </tr>
             </thead>
@@ -362,14 +408,23 @@
             try {
                 const token = localStorage.getItem('authToken') || localStorage.getItem('companyToken');
                 
+                function formatSupportPhones(rawPhone) {
+                    const list = String(rawPhone || '')
+                        .split(/[,;/|\n]+/)
+                        .map(s => s.trim())
+                        .filter(Boolean);
+                    return list.join(' / ');
+                }
+
                 // Pre-populate from posSettings cache if available to prevent any layout jump
                 try {
                     const cachedSettings = JSON.parse(localStorage.getItem('posSettings') || '{}');
                     if (cachedSettings.store_name && document.getElementById('rStoreName')) {
                         document.getElementById('rStoreName').textContent = cachedSettings.store_name.toUpperCase();
                     }
-                    if (cachedSettings.phone && document.getElementById('rPhone')) {
-                        document.getElementById('rPhone').textContent = `Tel: ${cachedSettings.phone}`;
+                    const cachedPhones = formatSupportPhones(cachedSettings.phone);
+                    if (cachedPhones && document.getElementById('rPhone')) {
+                        document.getElementById('rPhone').textContent = `Tel: ${cachedPhones}`;
                         document.getElementById('rPhone').style.display = 'block';
                     }
                     if (cachedSettings.receipt_footer && document.getElementById('rFooter')) {
@@ -384,8 +439,9 @@
                     if(settings.store_name && document.getElementById('rStoreName')) {
                         document.getElementById('rStoreName').textContent = settings.store_name.toUpperCase();
                     }
-                    if(settings.phone && document.getElementById('rPhone')) {
-                        document.getElementById('rPhone').textContent = `Tel: ${settings.phone}`;
+                    const formattedPhones = formatSupportPhones(settings.phone);
+                    if(formattedPhones && document.getElementById('rPhone')) {
+                        document.getElementById('rPhone').textContent = `Tel: ${formattedPhones}`;
                         document.getElementById('rPhone').style.display = 'block';
                     }
                     if(settings.receipt_footer && document.getElementById('rFooter')) {
@@ -444,6 +500,11 @@
                     document.getElementById('rCustomer').textContent = data.customer_name;
                     document.getElementById('rCustomerRow').style.display = 'flex';
                 }
+                const custPhone = data.customer_phone || data.phone || '';
+                if (custPhone) {
+                    document.getElementById('rCustomerPhone').textContent = custPhone;
+                    document.getElementById('rCustomerPhoneRow').style.display = 'flex';
+                }
 
                 function escHtml(v) {
                     return String(v == null ? '' : v)
@@ -460,8 +521,10 @@
                 if(typeof items === 'string') items = JSON.parse(items);
                 
                 tbody.innerHTML = items.map(item => {
-                    const itemTotal = (item.price * item.qty);
-                    const itemDiscount = item.discount || 0;
+                    const unitPrice = Number(item.price ?? item.unit_price ?? 0) || 0;
+                    const qty = Number(item.qty ?? item.quantity ?? 0) || 0;
+                    const itemTotal = unitPrice * qty;
+                    const itemDiscount = Number(item.discount || 0) || 0;
                     const finalTotal = itemTotal - itemDiscount;
                     
                     // Calculate net amount (before tax) for display
@@ -476,17 +539,18 @@
                     const wExp = item.warranty_expires_at ? new Date(item.warranty_expires_at).toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' }) : '';
                     const wSerial = item.serial_no ? ` · S/N: ${escHtml(item.serial_no)}` : '';
                     const warrantyLine = wName
-                        ? `<div style="font-size:10px; color:#111; font-weight:600; margin-top:3px; padding-left:6px; border-left:2px solid #111;">Warranty: ${escHtml(wName)}${wExp ? ` · Valid until ${escHtml(wExp)}` : ''}${wSerial}</div>`
+                        ? `<div style="font-size:9px; color:#334155; font-weight:600; margin-top:3px; padding-left:5px; border-left:2px solid #182888;">Warranty: ${escHtml(wName)}${wExp ? ` · Valid until ${escHtml(wExp)}` : ''}${wSerial}</div>`
                         : '';
 
                     return `
                         <tr>
                             <td class="item-name">
                                 <div>${escHtml(item.name)}</div>
-                                ${itemDiscount > 0 ? `<div style="font-size:9.5px; color:#182888;">Discount: ${formatCurrency(itemDiscount)}</div>` : ''}
+                                ${itemDiscount > 0 ? `<div style="font-size:9px; color:#182888;">Discount: ${formatCurrency(itemDiscount)}</div>` : ''}
                                 ${warrantyLine}
                             </td>
-                            <td class="qty-col">${escHtml(item.qty)}</td>
+                            <td class="qty-col">${escHtml(qty)}</td>
+                            <td class="unit-price-col">${formatCurrency(unitPrice)}</td>
                             <td class="price-col">${formatCurrency(netTotal)}</td>
                         </tr>
                     `;
