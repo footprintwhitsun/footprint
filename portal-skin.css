@@ -3189,20 +3189,41 @@ tbody .okw-btn-danger:hover {
 
     .okw-kpi-value,
     .kpi-value,
-    .okw-kpi .kpi-value {
-        font-size: clamp(16px, 4.6vw, 22px) !important;
+    .stat-value,
+    .okw-kpi .kpi-value,
+    .um-kpi-val,
+    .sr-kpi-val,
+    .tx-kpi-val,
+    .cust-kpi-val,
+    .stmt-kpi-val {
+        font-size: clamp(16px, 4.4vw, 22px) !important;
         white-space: normal !important;
         overflow-wrap: anywhere;
+        word-break: break-word;
         line-height: 1.15;
     }
 
     .okw-kpi-row {
-        grid-template-columns: 1fr 1fr !important;
+        grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
     }
 
     .okw-kpi,
-    .okw-card {
-        min-width: 0;
+    .okw-card,
+    .kpi-card,
+    .stat-card,
+    .kpi-cell,
+    .um-kpi,
+    .sr-kpi,
+    .tx-kpi,
+    .cust-kpi,
+    .stmt-kpi,
+    .cs-kpi,
+    .os-meta-card,
+    .pf-kpi-cell {
+        min-width: 0 !important;
+        max-width: 100%;
+        box-sizing: border-box;
+        overflow: hidden;
     }
 
     .okw-kpi-row>.okw-kpi:first-child,
@@ -3212,9 +3233,9 @@ tbody .okw-btn-danger:hover {
 
     .okw-kpi:first-child .okw-kpi-value,
     .okw-kpi:first-child .kpi-value {
-        font-size: clamp(22px, 6.6vw, 28px) !important;
-        white-space: nowrap !important;
-        overflow-wrap: normal;
+        font-size: clamp(20px, 6vw, 28px) !important;
+        white-space: normal !important;
+        overflow-wrap: anywhere;
     }
 }
 
@@ -3389,7 +3410,18 @@ body {
     .cust-kpis,
     .stmt-kpis,
     .sr-kpis,
+    .tx-kpis,
+    .cs-kpis,
+    .os-meta-grid,
+    .pf-kpi-strip,
+    .kpi-strip,
+    .kpi-grid,
+    .stats-grid,
     .mini-strip,
+    .charts-grid-3,
+    .sk-row-charts,
+    .sh-3col,
+    .st-grid-3,
     .methods-grid {
         grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
     }
@@ -3461,6 +3493,11 @@ body {
     .as-grid-4,
     .as-grid-3,
     .sa-grid-4,
+    .st-grid-3,
+    .st-grid-2,
+    .sh-3col,
+    .charts-grid-3,
+    .sk-row-charts,
     .exp-form-grid,
     .mini-strip {
         grid-template-columns: 1fr !important;
@@ -3470,12 +3507,21 @@ body {
         grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
     }
 
-    .okw-kpi-row {
+    .okw-kpi-row,
+    .kpi-grid,
+    .stats-grid {
         grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
         gap: 8px !important;
     }
 
-    .okw-kpi {
+    .okw-kpi,
+    .kpi-card,
+    .stat-card,
+    .um-kpi,
+    .sr-kpi,
+    .tx-kpi,
+    .cust-kpi,
+    .stmt-kpi {
         padding: 12px !important;
     }
 
@@ -3536,11 +3582,36 @@ body {
 @media (max-width: 480px) {
 
     .kpi-strip,
-    .okw-kpi-row {
+    .okw-kpi-row,
+    .kpi-grid,
+    .stats-grid,
+    .um-kpis,
+    .sr-kpis,
+    .tx-kpis,
+    .cust-kpis,
+    .stmt-kpis,
+    .cs-kpis,
+    .os-meta-grid,
+    .pf-kpi-strip {
         grid-template-columns: 1fr !important;
     }
 
-    .kpi-strip>.kpi-cell:nth-child(even) {
+    .kpi-strip>.kpi-cell:nth-child(even),
+    .um-kpis>.um-kpi,
+    .sr-kpis>.sr-kpi,
+    .tx-kpis>.tx-kpi,
+    .cust-kpis>.cust-kpi,
+    .stmt-kpis>.stmt-kpi,
+    .pf-kpi-strip>.pf-kpi-cell {
         border-left: 0 !important;
+    }
+
+    .um-kpis>.um-kpi + .um-kpi,
+    .sr-kpis>.sr-kpi + .sr-kpi,
+    .tx-kpis>.tx-kpi + .tx-kpi,
+    .cust-kpis>.cust-kpi + .cust-kpi,
+    .stmt-kpis>.stmt-kpi + .stmt-kpi,
+    .pf-kpi-strip>.pf-kpi-cell + .pf-kpi-cell {
+        border-top: 1px solid var(--edge, #e2e8f0) !important;
     }
 }
