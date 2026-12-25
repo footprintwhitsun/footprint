@@ -1601,7 +1601,7 @@
                         OkwUI.warnIfPartial(cacheAll);
                     }
                     const d = cacheAll;
-                    const unitBreakdownHtml = (rows, key, asBadges = false) => {
+                    const unitBreakdownEntries = (rows, key) => {
             const m = new Map();
             (rows || []).forEach((r) => {
                 if (!r) return;
@@ -1618,14 +1618,11 @@
                 if (!u) return;
                 m.set(u, (m.get(u) || 0) + Number(r[key] || 0));
             });
-            if (!m.size) return "";
-            const entries = [...m.entries()].filter(([, q]) => q).sort((a, b) => b[1] - a[1]);
+            return [...m.entries()].filter(([, q]) => q).sort((a, b) => b[1] - a[1]);
+        };
+                    const unitBreakdownHtml = (rows, key) => {
+            const entries = unitBreakdownEntries(rows, key);
             if (!entries.length) return "";
-            if (asBadges) {
-                return `<div style="display:flex;flex-wrap:wrap;gap:4px;margin-top:6px;">` +
-                    entries.map(([u, q]) => `<span style="display:inline-flex;align-items:center;gap:3px;padding:2px 7px;border-radius:999px;font-size:11px;font-weight:700;background:var(--frame-hover, rgba(39,57,144,0.08));color:var(--brand, #273990);border:1px solid var(--edge, #dbe2ee);white-space:nowrap;">${esc(Number(q.toFixed(2)).toLocaleString())} <span style="font-weight:600;opacity:.8;">${esc(u)}</span></span>`).join("") +
-                    `</div>`;
-            }
             return entries.map(([u, q]) => `<div style="white-space:nowrap;">${esc(Number(q.toFixed(2)).toLocaleString())} <span style="font-weight:600;opacity:.7;">${esc(u)}</span></div>`).join("");
         };
         const cediFmt = (v) => "¢ " + Number(v || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -1745,12 +1742,26 @@
                                         const kpiLbl = /^total$/i.test(String(c.label || "").trim())
                                             ? "Grand Total"
                                             : (/^total\b/i.test(String(c.label || "").trim()) ? c.label : "Total " + c.label);
-                                        const breakdown = c.sumType === "qty" ? unitBreakdownHtml(filtered, c.key, true) : "";
-                                        return `<div style="padding:10px 14px;border-radius:8px;border:1px solid ${isLast ? "var(--brand, #1F3A60)" : "var(--color-border)"};background:${isLast ? "var(--brand, #1F3A60)" : "var(--color-surface, #ffffff)"};color:${isLast ? "#ffffff" : "inherit"};">
+                                        const cardHtml = `<div style="padding:10px 14px;border-radius:8px;border:1px solid ${isLast ? "var(--brand, #1F3A60)" : "var(--color-border)"};background:${isLast ? "var(--brand, #1F3A60)" : "var(--color-surface, #ffffff)"};color:${isLast ? "#ffffff" : "inherit"};">
                                             <div style="font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:0.04em;opacity:${isLast ? "0.85" : "0.7"};margin-bottom:4px;">${esc(kpiLbl)}</div>
                                             <div style="font-size:17px;font-weight:800;font-variant-numeric:tabular-nums;">${esc(disp)}</div>
-                                            ${breakdown}
                                         </div>`;
+                                        if (c.sumType === "qty") {
+                                            const uEntries = unitBreakdownEntries(filtered, c.key);
+                                            if (uEntries.length) {
+                                                const rowsHtml = uEntries.map(([u, q]) =>
+                                                    `<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:12.5px;line-height:1.45;font-variant-numeric:tabular-nums;">` +
+                                                    `<span style="font-weight:600;color:var(--muted, #64748b);white-space:nowrap;">${esc(u)}</span>` +
+                                                    `<span style="font-weight:800;color:var(--brand, #1F3A60);white-space:nowrap;">${esc(Number(q.toFixed(2)).toLocaleString())}</span>` +
+                                                    `</div>`
+                                                ).join("");
+                                                return cardHtml + `<div style="padding:10px 14px;border-radius:8px;border:1px solid var(--color-border);background:var(--color-surface, #ffffff);">
+                                                    <div style="font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:0.04em;opacity:0.7;margin-bottom:5px;">Unit Breakdown</div>
+                                                    <div style="display:flex;flex-direction:column;gap:2px;">${rowsHtml}</div>
+                                                </div>`;
+                                            }
+                                        }
+                                        return cardHtml;
                                     }).join("");
                                 }
                             } else if (cfg.showTotalFooter !== false) {
