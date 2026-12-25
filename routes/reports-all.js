@@ -103,6 +103,28 @@ router.get('/api/reports/all', authenticateToken, async (req, res) => {
         ], 4);
 
         const prodMap = new Map(products.map(p => [p.barcode, p]));
+        const toShortUnit = (raw) => {
+            const s = String(raw || '').trim();
+            if (!s) return 'PC';
+            const k = s.toLowerCase();
+            const map = {
+                'box': 'BX', 'boxes': 'BX', 'bx': 'BX',
+                'carton': 'CTN', 'cartons': 'CTN', 'ctn': 'CTN',
+                'gallon': 'GAL', 'gallons': 'GAL', 'gal': 'GAL',
+                'litre': 'LT', 'litres': 'LT', 'liter': 'LT', 'liters': 'LT', 'ltr': 'LT', 'lt': 'LT',
+                'bucket': 'BKT', 'buckets': 'BKT', 'bkt': 'BKT',
+                'bundle': 'BND', 'bundles': 'BND', 'bnd': 'BND',
+                'dozen': 'DZN', 'dzn': 'DZN',
+                'kilo gram': 'KG', 'kilogram': 'KG', 'kilograms': 'KG', 'kg': 'KG',
+                'pack': 'PK', 'packs': 'PK', 'pk': 'PK',
+                'pair': 'PR', 'pairs': 'PR', 'pr': 'PR',
+                'piece': 'PC', 'pieces': 'PC', 'pc(s)': 'PC', 'pcs': 'PC', 'pc': 'PC', 'unit': 'PC', 'units': 'PC',
+                'roll': 'RL', 'rolls': 'RL', 'rl': 'RL',
+                'set': 'ST', 'sets': 'ST', 'st': 'ST',
+                'bag': 'BAG', 'bags': 'BAG'
+            };
+            return map[k] || s.toUpperCase();
+        };
         const catMap = new Map();
         const dailyMap = new Map();
         const tellerMap = new Map();
@@ -372,6 +394,8 @@ router.get('/api/reports/all', authenticateToken, async (req, res) => {
             const qty = Number(it.quantity || 0);
             const unitCost = Number(it.unit_cost || 0);
             const sub = Number(it.line_total || (qty * unitCost));
+            const pInfo = prodMap.get(it.product_barcode) || {};
+            const rowUnit = toShortUnit(it.unit || it.unit_name || pInfo.selling_unit || 'PC');
             const row = {
                 product: it.product_name || it.product_barcode || 'Item',
                 sku: it.product_barcode || '',
@@ -379,6 +403,7 @@ router.get('/api/reports/all', authenticateToken, async (req, res) => {
                 reference_no: it.reference_no || ('PO-' + it.po_id),
                 date: it.purchase_date || it.created_at,
                 quantity: qty,
+                unit: rowUnit,
                 total_unit_adjusted: Number(adjByBarcode.get(it.product_barcode) || 0),
                 unit_purchase_price: Number(unitCost.toFixed(2)),
                 subtotal: Number(sub.toFixed(2)),
@@ -472,6 +497,10 @@ router.get('/api/reports/all', authenticateToken, async (req, res) => {
                 const category = p.category || 'General';
                 const brand = p.brand || 'Unbranded';
                 const curStock = Number(p.stock || 0);
+                const rawItemUnit = String(it.unit || it.unit_name || it.selling_unit || '').trim();
+                const dbProdUnit = String(p.selling_unit || '').trim();
+                const chosenUnit = (!rawItemUnit || /^(unit|units|pc|pcs|pc\(s\))$/i.test(rawItemUnit)) && dbProdUnit ? dbProdUnit : (rawItemUnit || dbProdUnit || 'PC');
+                const unitLabel = toShortUnit(chosenUnit);
                 const custName = tx.customer_name || 'Walk-in Customer';
                 const loc = tx.store_location || DEFAULT_BRANCH_NAME;
                 const cashier = tx.teller_name || 'Staff';
@@ -497,6 +526,7 @@ router.get('/api/reports/all', authenticateToken, async (req, res) => {
                     purchase_ref_no: po ? po.reference_no : '—',
                     supplier_name: po ? po.supplier : '—',
                     quantity: qty,
+                    unit: unitLabel,
                     unit_price: Number(price.toFixed(2)),
                     discount: Number(lineDisc.toFixed(2)),
                     tax: lineTax,
@@ -534,21 +564,24 @@ router.get('/api/reports/all', authenticateToken, async (req, res) => {
                 dailySalesByProductMap.set(dk, dp);
 
                 // Product Sell -> Grouped (By Date)
-                const gd = psGroupedByDateMap.get(dk) || { product: prodName, sku, date: day, current_stock: curStock, total_unit_sold: 0, total: 0 };
+                const gd = psGroupedByDateMap.get(dk) || { product: prodName, sku, date: day, current_stock: curStock, total_unit_sold: 0, total: 0, unit: unitLabel, unit_breakdown: {} };
                 gd.total_unit_sold = Number((gd.total_unit_sold + qty).toFixed(3));
                 gd.total = Number((gd.total + lineTotal).toFixed(2));
+                gd.unit_breakdown[unitLabel] = Number(((gd.unit_breakdown[unitLabel] || 0) + qty).toFixed(3));
                 psGroupedByDateMap.set(dk, gd);
 
                 // Product Sell -> By Category
-                const pc = psByCatMap.get(category) || { category, current_stock: catStockMap.get(category) || 0, total_unit_sold: 0, total: 0 };
+                const pc = psByCatMap.get(category) || { category, current_stock: catStockMap.get(category) || 0, total_unit_sold: 0, total: 0, unit_breakdown: {} };
                 pc.total_unit_sold = Number((pc.total_unit_sold + qty).toFixed(3));
                 pc.total = Number((pc.total + lineTotal).toFixed(2));
+                pc.unit_breakdown[unitLabel] = Number(((pc.unit_breakdown[unitLabel] || 0) + qty).toFixed(3));
                 psByCatMap.set(category, pc);
 
                 // Product Sell -> By Brand
-                const pb = psByBrandMap.get(brand) || { brand, current_stock: brandStockMap.get(brand) || 0, total_unit_sold: 0, total: 0 };
+                const pb = psByBrandMap.get(brand) || { brand, current_stock: brandStockMap.get(brand) || 0, total_unit_sold: 0, total: 0, unit_breakdown: {} };
                 pb.total_unit_sold = Number((pb.total_unit_sold + qty).toFixed(3));
                 pb.total = Number((pb.total + lineTotal).toFixed(2));
+                pb.unit_breakdown[unitLabel] = Number(((pb.unit_breakdown[unitLabel] || 0) + qty).toFixed(3));
                 psByBrandMap.set(brand, pb);
 
                 // Daily Sales by Product -> Summary
