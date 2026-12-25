@@ -816,9 +816,12 @@
             <div class="okw-card" style="width:min(1180px, calc(100vw - 32px));max-width:1180px;max-height:92vh;overflow-y:auto;padding:22px 26px;box-shadow:0 20px 50px rgba(0,0,0,0.3);background:#fff;color:#0f172a;">
                 <style>${sharedDocStyles}</style>
                 <div id="okw-print-record-body">${bodyHtml}</div>
-                <div style="display:flex;justify-content:flex-end;gap:10px;margin-top:18px;padding-top:14px;border-top:1px solid #e2e8f0;">
-                    <button type="button" class="okw-btn okw-btn-outline" id="okw-pr-close">Close</button>
-                    <button type="button" class="okw-btn okw-btn-primary" id="okw-pr-print">${escapeHtml(opts.printLabel || 'Print Form')}</button>
+                <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;margin-top:18px;padding-top:14px;border-top:1px solid #e2e8f0;">
+                    <div id="okw-pr-extra-actions" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;"></div>
+                    <div style="display:flex;gap:10px;margin-left:auto;">
+                        <button type="button" class="okw-btn okw-btn-outline" id="okw-pr-close">Close</button>
+                        <button type="button" class="okw-btn okw-btn-primary" id="okw-pr-print">${escapeHtml(opts.printLabel || 'Print Form')}</button>
+                    </div>
                 </div>
             </div>`;
         document.body.appendChild(backdrop);
@@ -833,6 +836,21 @@
         const onEscRecord = (ev) => { if (ev.key === 'Escape') closeRecordModal(); };
         document.addEventListener('keydown', onEscRecord);
         backdrop.querySelector('#okw-pr-close').onclick = closeRecordModal;
+        const extraHost = backdrop.querySelector('#okw-pr-extra-actions');
+        if (extraHost && Array.isArray(opts.actions) && opts.actions.length) {
+            opts.actions.forEach((act) => {
+                if (!act || !act.label || typeof act.onClick !== 'function') return;
+                const b = document.createElement('button');
+                b.type = 'button';
+                b.className = act.className || 'okw-btn okw-btn-outline';
+                b.textContent = act.label;
+                b.addEventListener('click', () => {
+                    if (act.closeFirst !== false) closeRecordModal();
+                    act.onClick();
+                });
+                extraHost.appendChild(b);
+            });
+        }
         backdrop.addEventListener('click', (e) => { if (e.target === backdrop) closeRecordModal(); });
         // Receipt layout: narrow 80mm thermal-printer style instead of the A4 table document.
         const buildReceiptDoc = () => {

@@ -4711,10 +4711,30 @@ document.getElementById('btnCloseSupStmt').addEventListener('click', function(){
             if (d.due <= 0) return OkwUI.toast('This purchase is already fully paid', 'info');
             const now = new Date(); const pad = (n) => String(n).padStart(2, '0');
             const nowLocal = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}T${pad(now.getHours())}:${pad(now.getMinutes())}`;
+            const payStatusLabel = d.due <= 0 ? 'Paid' : (d.paid > 0 ? 'Partial' : 'Unpaid');
+            const payBadgeStyle = d.due <= 0
+                ? 'background:#dcfce7;color:#15803d;border:1px solid #bbf7d0;'
+                : (d.paid > 0 ? 'background:#fef3c7;color:#b45309;border:1px solid #fde68a;' : 'background:#fee2e2;color:#b91c1c;border:1px solid #fecaca;');
             const m = poModal('Add payment', `
-                <div style="display:flex;justify-content:space-between;font-size:13px;margin-bottom:12px;padding:10px 12px;border-radius:8px;background:var(--frame,#f8fafc);border:1px solid var(--edge,#e2e8f0);">
-                    <span>${OkwUI.escapeHtml(d.reference_no || ('PO-' + d.po_id))}</span>
-                    <span>Total ${formatCurrency(d.total)} · Paid ${formatCurrency(d.paid)} · <strong>Due ${formatCurrency(d.due)}</strong></span>
+                <div style="margin-bottom:14px;">
+                    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;">
+                        <span style="font-size:13.5px;font-weight:700;color:var(--ink,#0f172a);">${OkwUI.escapeHtml(d.reference_no || ('PO-' + d.po_id))}</span>
+                        <span style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.04em;padding:2px 8px;border-radius:999px;${payBadgeStyle}">${payStatusLabel}</span>
+                    </div>
+                    <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;">
+                        <div style="padding:10px 12px;border-radius:8px;background:#f8fafc;border:1px solid #e2e8f0;">
+                            <div style="font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:0.04em;color:#64748b;margin-bottom:2px;">Total</div>
+                            <div style="font-size:14.5px;font-weight:800;color:#0f172a;font-variant-numeric:tabular-nums;">${formatCurrency(d.total)}</div>
+                        </div>
+                        <div style="padding:10px 12px;border-radius:8px;background:#f0fdf4;border:1px solid #bbf7d0;">
+                            <div style="font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:0.04em;color:#166534;margin-bottom:2px;">Paid</div>
+                            <div style="font-size:14.5px;font-weight:800;color:#15803d;font-variant-numeric:tabular-nums;">${formatCurrency(d.paid)}</div>
+                        </div>
+                        <div style="padding:10px 12px;border-radius:8px;background:${d.due > 0 ? '#fef2f2' : '#f0fdf4'};border:1px solid ${d.due > 0 ? '#fecaca' : '#bbf7d0'};">
+                            <div style="font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:0.04em;color:${d.due > 0 ? '#991b1b' : '#166534'};margin-bottom:2px;">Due</div>
+                            <div style="font-size:14.5px;font-weight:800;color:${d.due > 0 ? '#b91c1c' : '#15803d'};font-variant-numeric:tabular-nums;">${formatCurrency(d.due)}</div>
+                        </div>
+                    </div>
                 </div>
                 <form id="poPayForm" style="display:flex;flex-direction:column;gap:12px;">
                     <div class="okw-field" style="margin:0;"><label class="okw-label" for="poPayAmt">Amount *</label>
@@ -4766,11 +4786,23 @@ document.getElementById('btnCloseSupStmt').addEventListener('click', function(){
                     <td style="padding:8px 10px;border-bottom:1px solid var(--edge,#e2e8f0);text-align:right;font-variant-numeric:tabular-nums;font-weight:600;">${formatCurrency(p.amount)}</td>
                 </tr>`).join('') : '<tr><td colspan="5" style="padding:22px;text-align:center;color:var(--muted,#586679);">No payments recorded yet</td></tr>';
             const m = poModal(`Payments · ${d.reference_no || ('PO-' + d.po_id)}`, `
-                <div style="display:flex;gap:18px;flex-wrap:wrap;font-size:13px;margin-bottom:12px;">
-                    <span>Total <strong>${formatCurrency(d.total)}</strong></span>
-                    <span>Paid <strong style="color:#15803d;">${formatCurrency(d.paid)}</strong></span>
-                    <span>Due <strong style="color:${d.due > 0 ? '#b91c1c' : '#15803d'};">${formatCurrency(d.due)}</strong></span>
-                    <span>Status <strong>${esc(d.payment_status || '')}</strong></span>
+                <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin-bottom:12px;">
+                    <div style="padding:10px 12px;border-radius:8px;background:#f8fafc;border:1px solid #e2e8f0;">
+                        <div style="font-size:10.5px;font-weight:700;text-transform:uppercase;color:#64748b;margin-bottom:2px;">Total</div>
+                        <div style="font-size:14.5px;font-weight:800;color:#0f172a;font-variant-numeric:tabular-nums;">${formatCurrency(d.total)}</div>
+                    </div>
+                    <div style="padding:10px 12px;border-radius:8px;background:#f0fdf4;border:1px solid #bbf7d0;">
+                        <div style="font-size:10.5px;font-weight:700;text-transform:uppercase;color:#166534;margin-bottom:2px;">Paid</div>
+                        <div style="font-size:14.5px;font-weight:800;color:#15803d;font-variant-numeric:tabular-nums;">${formatCurrency(d.paid)}</div>
+                    </div>
+                    <div style="padding:10px 12px;border-radius:8px;background:${d.due > 0 ? '#fef2f2' : '#f0fdf4'};border:1px solid ${d.due > 0 ? '#fecaca' : '#bbf7d0'};">
+                        <div style="font-size:10.5px;font-weight:700;text-transform:uppercase;color:${d.due > 0 ? '#991b1b' : '#166534'};margin-bottom:2px;">Due</div>
+                        <div style="font-size:14.5px;font-weight:800;color:${d.due > 0 ? '#b91c1c' : '#15803d'};font-variant-numeric:tabular-nums;">${formatCurrency(d.due)}</div>
+                    </div>
+                    <div style="padding:10px 12px;border-radius:8px;background:#f8fafc;border:1px solid #e2e8f0;">
+                        <div style="font-size:10.5px;font-weight:700;text-transform:uppercase;color:#64748b;margin-bottom:2px;">Status</div>
+                        <div style="font-size:14px;font-weight:800;color:#0f172a;">${esc(d.payment_status || 'Unpaid')}</div>
+                    </div>
                 </div>
                 <div style="overflow-x:auto;border:1px solid var(--edge,#e2e8f0);border-radius:10px;padding:6px;">
                     <table style="width:100%;border-collapse:collapse;font-size:13px;">
@@ -5093,6 +5125,22 @@ document.getElementById('btnCloseSupStmt').addEventListener('click', function(){
                             </table></div>`
                         : '';
 
+                    const poActions = [];
+                    const poStatusLc = String(po.status || '').toLowerCase();
+                    if (balance > 0) {
+                        poActions.push({ label: 'Add Payment', className: 'okw-btn okw-btn-primary', onClick: () => poAddPayment(po.id) });
+                    }
+                    poActions.push({ label: 'View Payments', className: 'okw-btn okw-btn-outline', onClick: () => poViewPayments(po.id) });
+                    if (poStatusLc !== 'received' && poStatusLc !== 'completed' && poStatusLc !== 'cancelled') {
+                        poActions.push({ label: 'Receive Goods', className: 'okw-btn okw-btn-outline', onClick: () => receiveGoods(po.id) });
+                        poActions.push({ label: 'Update Status', className: 'okw-btn okw-btn-outline', onClick: () => poUpdateStatus(po.id) });
+                    }
+                    poActions.push({ label: 'Edit', className: 'okw-btn okw-btn-outline', onClick: () => { window.location.href = `/add-purchase?edit=${encodeURIComponent(po.id)}`; } });
+                    poActions.push({ label: 'Labels', className: 'okw-btn okw-btn-outline', onClick: () => { window.location.href = `/print-labels?po=${encodeURIComponent(po.id)}`; } });
+                    if (poStatusLc === 'received' || poStatusLc === 'completed') {
+                        poActions.push({ label: 'Return', className: 'okw-btn okw-btn-outline', onClick: () => poPurchaseReturn(po.id) });
+                    }
+
                     OkwUI.openPrintableRecord({
                         title: 'Purchase Order',
                         refNumber: po.reference_no || ('PO-' + po.id),
@@ -5112,7 +5160,8 @@ document.getElementById('btnCloseSupStmt').addEventListener('click', function(){
                         paidAmount: paid,
                         balanceDue: balance,
                         notes: po.notes || '',
-                        extraHtml: payRowsHtml
+                        extraHtml: payRowsHtml,
+                        actions: poActions
                     });
                     if (opts.print) {
                         const pb = document.getElementById('okw-pr-print');
