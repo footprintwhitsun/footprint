@@ -29,8 +29,15 @@
 
         .sr-filters {
             display: grid; grid-template-columns: 2fr 1fr 1fr 1fr; gap: 10px;
-            margin-bottom: 16px;
+            margin-bottom: 10px;
         }
+        .sr-date-bar {
+            display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+            margin-bottom: 16px; padding: 10px 12px;
+            background: var(--sheet, #fff); border: 1px solid var(--edge, #e2e8f0); border-radius: 10px;
+        }
+        .sr-date-bar .sr-select, .sr-date-bar .sr-input { width: auto; min-width: 140px; height: 34px; font-size: 13px; }
+        .sr-date-lbl { font-size: 12px; font-weight: 600; color: var(--muted, #64748b); }
         .sr-input, .sr-select {
             width: 100%; height: 40px; padding: 0 12px;
             border: 1px solid var(--edge-strong, #cbd5e1); border-radius: 8px;
@@ -146,6 +153,26 @@
             <select id="srBrand" class="sr-select" aria-label="Brand">
                 <option value="">All Brands</option>
             </select>
+        </div>
+
+        <div class="sr-date-bar" aria-label="Stock movement date filter">
+            <span class="sr-date-lbl">Date Filter:</span>
+            <select id="srDatePreset" class="sr-select" aria-label="Date preset">
+                <option value="all">All Time</option>
+                <option value="today">Today</option>
+                <option value="yesterday">Yesterday</option>
+                <option value="7d">Last 7 Days</option>
+                <option value="30d">Last 30 Days</option>
+                <option value="month">This Month</option>
+                <option value="custom">Custom Range</option>
+            </select>
+            <span class="sr-date-lbl">From</span>
+            <input type="date" id="srFrom" class="sr-input" aria-label="From date">
+            <span class="sr-date-lbl">To</span>
+            <input type="date" id="srTo" class="sr-input" aria-label="To date">
+            <button type="button" id="srApplyDate" class="okw-btn okw-btn-primary" style="height:34px;padding:0 14px;font-size:13px;">Apply</button>
+            <button type="button" id="srResetDate" class="okw-btn okw-btn-outline" style="height:34px;padding:0 12px;font-size:13px;">Reset</button>
+            <span id="srDateNote" style="font-size:12px;color:var(--muted,#64748b);margin-left:auto;"></span>
         </div>
 
         <div class="sr-kpis">
@@ -419,7 +446,19 @@
 
         async function loadReport() {
             const loc = document.getElementById('srLocation').value;
-            const qs = loc ? `?location=${encodeURIComponent(loc)}` : '';
+            const from = document.getElementById('srFrom')?.value || '';
+            const to = document.getElementById('srTo')?.value || '';
+            const params = new URLSearchParams();
+            if (loc) params.set('location', loc);
+            if (from) params.set('from', from);
+            if (to) params.set('to', to);
+            const qs = params.toString() ? `?${params.toString()}` : '';
+            const noteEl = document.getElementById('srDateNote');
+            if (noteEl) {
+                noteEl.textContent = (from && to)
+                    ? `Sold/Transferred/Adjusted: ${from === to ? from : `${from} to ${to}`}`
+                    : (from ? `From ${from}` : (to ? `Up to ${to}` : 'All Time movements'));
+            }
             try {
                 const res = await fetch(`/api/products/stock-report${qs}`, { headers, credentials: 'include' });
                 if (!res.ok) throw new Error('HTTP ' + res.status);
@@ -587,6 +626,28 @@
         document.getElementById('srCategory').addEventListener('change', renderTable);
         document.getElementById('srBrand').addEventListener('change', renderTable);
         document.getElementById('srLocation').addEventListener('change', loadReport);
+        document.getElementById('srDatePreset').addEventListener('change', (e) => {
+            const v = e.target.value;
+            const fromEl = document.getElementById('srFrom');
+            const toEl = document.getElementById('srTo');
+            const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+            const now = new Date();
+            if (v === 'all') { fromEl.value = ''; toEl.value = ''; loadReport(); }
+            else if (v === 'today') { fromEl.value = iso(now); toEl.value = iso(now); loadReport(); }
+            else if (v === 'yesterday') { const y = new Date(now); y.setDate(y.getDate() - 1); fromEl.value = iso(y); toEl.value = iso(y); loadReport(); }
+            else if (v === '7d') { const s = new Date(now); s.setDate(s.getDate() - 6); fromEl.value = iso(s); toEl.value = iso(now); loadReport(); }
+            else if (v === '30d') { const s = new Date(now); s.setDate(s.getDate() - 29); fromEl.value = iso(s); toEl.value = iso(now); loadReport(); }
+            else if (v === 'month') { const s = new Date(now.getFullYear(), now.getMonth(), 1); fromEl.value = iso(s); toEl.value = iso(now); loadReport(); }
+        });
+        document.getElementById('srFrom').addEventListener('change', () => { document.getElementById('srDatePreset').value = 'custom'; });
+        document.getElementById('srTo').addEventListener('change', () => { document.getElementById('srDatePreset').value = 'custom'; });
+        document.getElementById('srApplyDate').addEventListener('click', loadReport);
+        document.getElementById('srResetDate').addEventListener('click', () => {
+            document.getElementById('srDatePreset').value = 'all';
+            document.getElementById('srFrom').value = '';
+            document.getElementById('srTo').value = '';
+            loadReport();
+        });
         document.getElementById('btnRefreshStock').addEventListener('click', loadReport);
         document.getElementById('btnExportCsv').addEventListener('click', () => {
             if (!filteredRows.length) return OkwUI.toast('No rows to export', 'warning');

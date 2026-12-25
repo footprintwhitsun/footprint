@@ -1253,6 +1253,10 @@ router.post('/api/purchase-returns', authenticateToken, requireRole(MANAGER_ROLE
 router.get('/api/products/stock-report', authenticateToken, requireRole(MANAGER_ROLES), async (req, res) => {
     const tenantId = req.user.tenant_id || 1;
     const locationFilter = (await resolveScopedBranch(pool, req.user, req.query.location)) || '';
+    const rawFrom = String(req.query.from || '').trim();
+    const rawTo = String(req.query.to || '').trim();
+    const fromDate = /^\d{4}-\d{2}-\d{2}$/.test(rawFrom) ? rawFrom : '';
+    const toDate = /^\d{4}-\d{2}-\d{2}$/.test(rawTo) ? rawTo : '';
     try {
         const [prodRes, branchRes] = await Promise.all([
             pool.query(
@@ -1277,16 +1281,24 @@ router.get('/api/products/stock-report', authenticateToken, requireRole(MANAGER_
         const soldByBarcode = new Map();
         try {
             const txParams = [tenantId];
-            let locSql = '';
+            let extraSql = '';
             if (locationFilter) {
                 txParams.push(locationFilter);
-                locSql = ` AND LOWER(COALESCE(store_location, '')) = LOWER($2)`;
+                extraSql += ` AND LOWER(COALESCE(store_location, '')) = LOWER($${txParams.length})`;
+            }
+            if (fromDate) {
+                txParams.push(fromDate);
+                extraSql += ` AND created_at::date >= $${txParams.length}::date`;
+            }
+            if (toDate) {
+                txParams.push(toDate);
+                extraSql += ` AND created_at::date <= $${txParams.length}::date`;
             }
             const txRes = await pool.query(
                 `SELECT items FROM transactions
                  WHERE COALESCE(tenant_id, 1) = $1
                    AND COALESCE(is_return, false) = false
-                   AND COALESCE(status, 'completed') NOT IN ('void', 'cancelled', 'parked')${locSql}`,
+                   AND COALESCE(status, 'completed') NOT IN ('void', 'cancelled', 'parked')${extraSql}`,
                 txParams
             );
             for (const row of txRes.rows) {
@@ -1307,13 +1319,23 @@ router.get('/api/products/stock-report', authenticateToken, requireRole(MANAGER_
         // 2. Units transferred per barcode
         const transferredByBarcode = new Map();
         try {
+            const trParams = [tenantId];
+            let trDateSql = '';
+            if (fromDate) {
+                trParams.push(fromDate);
+                trDateSql += ` AND COALESCE(st.transfer_date, st.created_at)::date >= $${trParams.length}::date`;
+            }
+            if (toDate) {
+                trParams.push(toDate);
+                trDateSql += ` AND COALESCE(st.transfer_date, st.created_at)::date <= $${trParams.length}::date`;
+            }
             const trRes = await pool.query(
                 `SELECT sti.product_barcode, COALESCE(sti.quantity_received, sti.quantity_sent, 0) AS qty,
                         st.from_location, st.to_location, st.from_branch_id, st.to_branch_id
                  FROM stock_transfer_items sti
                  JOIN stock_transfers st ON st.id = sti.transfer_id
-                 WHERE COALESCE(st.tenant_id, 1) = $1`,
-                [tenantId]
+                 WHERE COALESCE(st.tenant_id, 1) = $1${trDateSql}`,
+                trParams
             );
             for (const r of trRes.rows) {
                 const bc = String(r.product_barcode || '').trim();
@@ -1330,11 +1352,21 @@ router.get('/api/products/stock-report', authenticateToken, requireRole(MANAGER_
         // 3. Units adjusted per barcode
         const adjustedByBarcode = new Map();
         try {
+            const adjParams = [tenantId];
+            let adjDateSql = '';
+            if (fromDate) {
+                adjParams.push(fromDate);
+                adjDateSql += ` AND COALESCE(adjustment_date, created_at)::date >= $${adjParams.length}::date`;
+            }
+            if (toDate) {
+                adjParams.push(toDate);
+                adjDateSql += ` AND COALESCE(adjustment_date, created_at)::date <= $${adjParams.length}::date`;
+            }
             const adjRes = await pool.query(
                 `SELECT product_barcode, quantity_adjusted, branch_id
                  FROM stock_adjustments
-                 WHERE COALESCE(tenant_id, 1) = $1`,
-                [tenantId]
+                 WHERE COALESCE(tenant_id, 1) = $1${adjDateSql}`,
+                adjParams
             );
             for (const r of adjRes.rows) {
                 const bc = String(r.product_barcode || '').trim();

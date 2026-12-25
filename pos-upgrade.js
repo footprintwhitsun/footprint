@@ -245,6 +245,7 @@
             <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;padding-bottom:8px;border-bottom:1px solid #f1f5f9;">
                 <div id="okw-pos-tabs" style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;"></div>
                 <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;">
+                    <button type="button" class="okw-btn okw-btn-outline" id="okw-btn-drafts" style="padding:5px 11px;min-height:30px;font-size:12.5px;display:inline-flex;align-items:center;gap:5px;" title="View Saved Drafts">Drafts <span id="parkedCount" style="display:none;background:var(--brand,#273990);color:#fff;font-size:10.5px;padding:1px 6px;border-radius:999px;line-height:1.3;">0</span></button>
                     <button type="button" class="okw-btn okw-btn-outline" id="okw-btn-hold" style="padding:5px 11px;min-height:30px;font-size:12.5px;" title="Park current sale (F8)">Hold</button>
                     <button type="button" class="okw-btn okw-btn-outline" id="okw-btn-holds" style="padding:5px 11px;min-height:30px;font-size:12.5px;" title="View held sales">Held</button>
                     <button type="button" class="okw-btn okw-btn-outline" id="okw-btn-quote" style="padding:5px 11px;min-height:30px;font-size:12.5px;" title="Save current cart as a quotation">+ Quote</button>
@@ -303,6 +304,13 @@
         }
 
         bindEvents();
+        const draftsBtn = document.getElementById('okw-btn-drafts');
+        if (draftsBtn) {
+            draftsBtn.addEventListener('click', () => {
+                if (typeof window.openParkedModal === 'function') window.openParkedModal();
+            });
+        }
+        if (typeof window.updateParkedCount === 'function') window.updateParkedCount();
         renderAll();
 
         // Check URL query param ?view=quotes|discounts|splits
