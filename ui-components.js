@@ -815,13 +815,11 @@
         backdrop.innerHTML = `
             <div class="okw-card" style="width:min(1180px, calc(100vw - 32px));max-width:1180px;max-height:92vh;overflow-y:auto;padding:22px 26px;box-shadow:0 20px 50px rgba(0,0,0,0.3);background:#fff;color:#0f172a;">
                 <style>${sharedDocStyles}</style>
+                ${Array.isArray(opts.actions) && opts.actions.length ? '<div id="okw-pr-extra-actions" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:16px;padding-bottom:12px;border-bottom:1px solid #e2e8f0;"></div>' : ''}
                 <div id="okw-print-record-body">${bodyHtml}</div>
-                <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;margin-top:18px;padding-top:14px;border-top:1px solid #e2e8f0;">
-                    <div id="okw-pr-extra-actions" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;"></div>
-                    <div style="display:flex;gap:10px;margin-left:auto;">
-                        <button type="button" class="okw-btn okw-btn-outline" id="okw-pr-close">Close</button>
-                        <button type="button" class="okw-btn okw-btn-primary" id="okw-pr-print">${escapeHtml(opts.printLabel || 'Print Form')}</button>
-                    </div>
+                <div style="display:flex;justify-content:flex-end;gap:10px;margin-top:18px;padding-top:14px;border-top:1px solid #e2e8f0;">
+                    <button type="button" class="okw-btn okw-btn-outline" id="okw-pr-close">Close</button>
+                    <button type="button" class="okw-btn okw-btn-primary" id="okw-pr-print">${escapeHtml(opts.printLabel || 'Print Form')}</button>
                 </div>
             </div>`;
         document.body.appendChild(backdrop);
