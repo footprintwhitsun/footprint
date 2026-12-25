@@ -818,7 +818,7 @@
                 <div id="okw-print-record-body">${bodyHtml}</div>
                 <div style="display:flex;justify-content:flex-end;gap:10px;margin-top:18px;padding-top:14px;border-top:1px solid #e2e8f0;">
                     <button type="button" class="okw-btn okw-btn-outline" id="okw-pr-close">Close</button>
-                    <button type="button" class="okw-btn okw-btn-primary" id="okw-pr-print">Print Form</button>
+                    <button type="button" class="okw-btn okw-btn-primary" id="okw-pr-print">${escapeHtml(opts.printLabel || 'Print Form')}</button>
                 </div>
             </div>`;
         document.body.appendChild(backdrop);
@@ -897,6 +897,10 @@
             if (pbtn) pbtn.textContent = 'Print Receipt';
         }
         backdrop.querySelector('#okw-pr-print').onclick = () => {
+            if (opts.printUrl) {
+                window.open(opts.printUrl, '_blank', 'noopener');
+                return;
+            }
             const printDoc = receipt ? buildReceiptDoc() : `<!doctype html><html><head><meta charset="utf-8"><title>${escapeHtml(profile.name)} — ${escapeHtml(title)}</title><style>
                 @page{size:A4 portrait;margin:13mm;}
                 body{font-family:"IBM Plex Sans",system-ui,-apple-system,sans-serif;color:#0f172a;margin:0;padding:0;font-size:12px;background:#ffffff;}

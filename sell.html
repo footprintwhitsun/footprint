@@ -200,7 +200,9 @@
             netTotal: row.total,
             paidAmount: row.paid,
             balanceDue: row.sell_due,
-            notes: row.sell_note !== '—' ? row.sell_note : ''
+            notes: row.sell_note !== '—' ? row.sell_note : '',
+            printLabel: 'Print Receipt',
+            printUrl: `/receipt?id=${encodeURIComponent(row.id)}&as=receipt&print=1`
         });
     }
 
