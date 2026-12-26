@@ -179,6 +179,13 @@
             font-variant-numeric: tabular-nums;
         }
 
+        .num-col {
+            text-align: center !important;
+            font-weight: 700;
+            white-space: nowrap;
+            width: 1%;
+        }
+
         .item-name {
             width: auto;
             font-weight: 600;
@@ -405,6 +412,20 @@
             vertical-align: top !important;
             font-family: inherit !important;
         }
+        .receipt-container .items-table td.num-col {
+            text-align: center !important;
+            font-weight: 700 !important;
+            white-space: nowrap !important;
+            width: 1% !important;
+            padding-left: 2px !important;
+            padding-right: 2px !important;
+        }
+        .receipt-container .items-table th.num-col {
+            text-align: center !important;
+            width: 1% !important;
+            padding-left: 2px !important;
+            padding-right: 2px !important;
+        }
         .receipt-container .items-table td.item-name { font-weight: 700 !important; }
         .receipt-container .items-table td.qty-col,
         .receipt-container .items-table td.price-col { font-weight: 700 !important; }
@@ -480,6 +501,7 @@
         <table class="items-table">
             <thead>
                 <tr>
+                    <th class="num-col">#</th>
                     <th>Item</th>
                     <th class="qty-col">Qty</th>
                     <th class="unit-price-col">Price</th>
@@ -721,8 +743,9 @@
 
                     return `
                         <tr>
+                            <td class="num-col">${idx + 1}</td>
                             <td class="item-name">
-                                <div>${idx + 1}. ${escHtml(item.name)}</div>
+                                <div>${escHtml(item.name)}</div>
                                 ${itemDiscount > 0 ? `<div style="font-size:11px; color:#182888;">Discount: ${formatCurrency(itemDiscount)}</div>` : ''}
                                 ${warrantyLine}
                             </td>
