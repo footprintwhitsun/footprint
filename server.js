@@ -5220,8 +5220,62 @@ app.delete('/api/categories/:id', authenticateToken, requireRole(MANAGER_ROLES),
 });
 
 // --- SUPPLIER MANAGEMENT ---
+let supplierExtSchemaReady = false;
+async function ensureSupplierExtendedSchema() {
+    if (supplierExtSchemaReady) return;
+    const ddl = adminPool || pool;
+    try {
+        await ddl.query(`
+            ALTER TABLE suppliers ADD COLUMN IF NOT EXISTS status VARCHAR(20) DEFAULT 'Active';
+            ALTER TABLE suppliers ADD COLUMN IF NOT EXISTS opening_balance NUMERIC(12,2) DEFAULT 0;
+            ALTER TABLE suppliers ADD COLUMN IF NOT EXISTS opening_balance_paid NUMERIC(12,2) DEFAULT 0;
+            CREATE TABLE IF NOT EXISTS supplier_payments (
+                id SERIAL PRIMARY KEY,
+                tenant_id INTEGER NOT NULL DEFAULT 1,
+                supplier_id INTEGER NOT NULL,
+                purchase_order_id INTEGER NULL,
+                amount NUMERIC(12,2) NOT NULL,
+                payment_method VARCHAR(40) DEFAULT 'bank',
+                reference VARCHAR(120) DEFAULT '',
+                notes TEXT DEFAULT '',
+                paid_by INTEGER NULL,
+                paid_on TIMESTAMPTZ DEFAULT NOW(),
+                document_name VARCHAR(255) DEFAULT '',
+                document_mime VARCHAR(120) DEFAULT '',
+                document_data TEXT DEFAULT '',
+                created_at TIMESTAMPTZ DEFAULT NOW()
+            );
+            ALTER TABLE supplier_payments ADD COLUMN IF NOT EXISTS paid_on TIMESTAMPTZ DEFAULT NOW();
+            ALTER TABLE supplier_payments ADD COLUMN IF NOT EXISTS document_name VARCHAR(255) DEFAULT '';
+            ALTER TABLE supplier_payments ADD COLUMN IF NOT EXISTS document_mime VARCHAR(120) DEFAULT '';
+            ALTER TABLE supplier_payments ADD COLUMN IF NOT EXISTS document_data TEXT DEFAULT '';
+            CREATE TABLE IF NOT EXISTS supplier_documents (
+                id SERIAL PRIMARY KEY,
+                tenant_id INTEGER NOT NULL DEFAULT 1,
+                supplier_id INTEGER NOT NULL,
+                kind VARCHAR(20) DEFAULT 'document',
+                title VARCHAR(255) DEFAULT '',
+                note TEXT DEFAULT '',
+                file_name VARCHAR(255) DEFAULT '',
+                file_mime VARCHAR(120) DEFAULT '',
+                file_data TEXT DEFAULT '',
+                created_by INTEGER NULL,
+                created_by_name VARCHAR(120) DEFAULT '',
+                created_at TIMESTAMPTZ DEFAULT NOW()
+            );
+        `);
+        supplierExtSchemaReady = true;
+    } catch (e) {
+        console.warn('Supplier extended schema notice:', e.message);
+    }
+}
+
+const SUPPLIER_ALLOWED_DOC_EXT = /\.(pdf|csv|zip|doc|docx|jpeg|jpg|png)$/i;
+const SUPPLIER_MAX_DOC_DATA_LEN = 7 * 1024 * 1024; // ~5MB file encoded as base64 data URL
+
 app.get('/api/suppliers', authenticateToken, async (req, res) => {
     try {
+        await ensureSupplierExtendedSchema();
         const tenantId = req.user.tenant_id || 1;
         let where = `WHERE COALESCE(s.tenant_id, 1) = $1 AND s.deleted_at IS NULL`;
         const params = [tenantId];
@@ -5232,14 +5286,18 @@ app.get('/api/suppliers', authenticateToken, async (req, res) => {
             params.push(req.user.store_id);
         }
 
-        const supRes = await pool.query(
-            `SELECT s.*, b.name AS branch_name, b.location AS branch_location
-             FROM suppliers s
-             LEFT JOIN branches b ON s.branch_id = b.id
-             ${where}
-             ORDER BY s.name`,
-            params
-        );
+        const [supRes, bizProfile] = await Promise.all([
+            pool.query(
+                `SELECT s.*, b.name AS branch_name, b.location AS branch_location
+                 FROM suppliers s
+                 LEFT JOIN branches b ON s.branch_id = b.id
+                 ${where}
+                 ORDER BY s.name`,
+                params
+            ),
+            resolveTenantBusinessProfile(tenantId, req.user.store_id || null).catch(() => ({}))
+        ]);
+        const businessName = (bizProfile && bizProfile.store_name) || 'OKWESIWA CO LTD';
 
         // Attach live purchase totals, paid amounts, balance owed, and pending order counts
         const statsBySupplier = new Map();
@@ -5294,12 +5352,22 @@ app.get('/api/suppliers', authenticateToken, async (req, res) => {
             const st = statsBySupplier.get(s.id) || { purchase_count: 0, total_purchased: 0, total_paid: 0, pending_orders: 0 };
             const totalPurchased = Number(st.total_purchased.toFixed(2));
             const totalPaid = Number(st.total_paid.toFixed(2));
-            const balanceOwed = Math.max(0, Number((totalPurchased - totalPaid).toFixed(2)));
+            const purchaseDue = Math.max(0, Number((totalPurchased - totalPaid).toFixed(2)));
+            const openingBal = Number(s.opening_balance || 0);
+            const openingPaid = Number(s.opening_balance_paid || 0);
+            const openingDue = Math.max(0, Number((openingBal - openingPaid).toFixed(2)));
+            const balanceOwed = Number((purchaseDue + openingDue).toFixed(2));
             return {
                 ...s,
+                status: s.status || 'Active',
+                business_name: businessName,
                 purchase_count: st.purchase_count,
                 total_purchased: totalPurchased,
                 total_paid: totalPaid,
+                total_purchase_due: purchaseDue,
+                opening_balance: openingBal,
+                opening_balance_paid: openingPaid,
+                opening_balance_due: openingDue,
                 balance_owed: balanceOwed,
                 pending_orders: st.pending_orders
             };
@@ -5582,7 +5650,10 @@ app.get('/api/suppliers/:id/profile-statement', authenticateToken, requireRole(M
                 email: supplier.email || '',
                 address: supplier.address || '',
                 status: supplier.status || 'Active',
-                branch_name: supplier.branch_name || ''
+                branch_name: supplier.branch_name || '',
+                opening_balance: Number(supplier.opening_balance || 0),
+                opening_balance_paid: Number(supplier.opening_balance_paid || 0),
+                opening_balance_due: Math.max(0, Number((Number(supplier.opening_balance || 0) - Number(supplier.opening_balance_paid || 0)).toFixed(2)))
             },
             period: {
                 from: fromDate || (entries.length ? new Date(entries[0].date).toISOString().slice(0, 10) : null),
@@ -5597,7 +5668,10 @@ app.get('/api/suppliers/:id/profile-statement', authenticateToken, requireRole(M
                 lifetime_purchased: Number(lifetimePurchased.toFixed(2)),
                 lifetime_orders: lifetimeOrders,
                 total_paid: Number(totalPaidAll.toFixed(2)),
-                balance_owed: balanceOwed,
+                total_purchase_due: balanceOwed,
+                opening_balance_total: Number(supplier.opening_balance || 0),
+                opening_balance_due: Math.max(0, Number((Number(supplier.opening_balance || 0) - Number(supplier.opening_balance_paid || 0)).toFixed(2))),
+                balance_owed: Number((balanceOwed + Math.max(0, Number(supplier.opening_balance || 0) - Number(supplier.opening_balance_paid || 0))).toFixed(2)),
                 pending_count: pendingOrders.length,
                 pending_value: pendingValue
             },
@@ -5612,34 +5686,42 @@ app.get('/api/suppliers/:id/profile-statement', authenticateToken, requireRole(M
     }
 });
 
-// Record a payment to a supplier (either against a specific PO or general supplier account)
+// Record a payment to a supplier (against a specific PO, opening balance, or general supplier account)
 app.post('/api/suppliers/:id/payment', authenticateToken, requireRole(MANAGER_ROLES), async (req, res) => {
+    await ensureSupplierExtendedSchema();
     const supplierId = parseInt(req.params.id, 10);
-    const { purchase_order_id = null, amount, payment_method = 'bank', reference = '', notes = '' } = req.body || {};
+    const {
+        purchase_order_id = null,
+        apply_to = '',
+        amount,
+        payment_method = 'bank',
+        paid_on = null,
+        reference = '',
+        notes = '',
+        document_name = '',
+        document_mime = '',
+        document_data = ''
+    } = req.body || {};
     const amt = Number(amount);
     if (!Number.isFinite(supplierId) || supplierId <= 0 || !Number.isFinite(amt) || amt <= 0) {
         return res.status(400).json({ message: 'Valid supplier and positive payment amount are required' });
     }
+    const cleanDocName = String(document_name || '').trim().slice(0, 255);
+    const cleanDocData = String(document_data || '');
+    const cleanDocMime = String(document_mime || '').trim().slice(0, 120);
+    if (cleanDocName && !SUPPLIER_ALLOWED_DOC_EXT.test(cleanDocName)) {
+        return res.status(400).json({ message: 'Unsupported file type. Allowed: .pdf, .csv, .zip, .doc, .docx, .jpeg, .jpg, .png' });
+    }
+    if (cleanDocData.length > SUPPLIER_MAX_DOC_DATA_LEN) {
+        return res.status(400).json({ message: 'Attached document exceeds the 5MB limit' });
+    }
+    const resolvedPaidOn = (paid_on && !Number.isNaN(new Date(paid_on).getTime())) ? new Date(paid_on) : new Date();
     const tenantId = req.user.tenant_id || 1;
     const client = await pool.connect();
     try {
         await client.query('BEGIN');
-        await client.query(`
-            CREATE TABLE IF NOT EXISTS supplier_payments (
-                id SERIAL PRIMARY KEY,
-                tenant_id INTEGER NOT NULL DEFAULT 1,
-                supplier_id INTEGER NOT NULL,
-                purchase_order_id INTEGER NULL,
-                amount NUMERIC(12,2) NOT NULL,
-                payment_method VARCHAR(40) DEFAULT 'bank',
-                reference VARCHAR(120) DEFAULT '',
-                notes TEXT DEFAULT '',
-                paid_by INTEGER NULL,
-                created_at TIMESTAMPTZ DEFAULT NOW()
-            )
-        `);
         const supCheck = await client.query(
-            'SELECT id, name FROM suppliers WHERE id = $1 AND COALESCE(tenant_id, 1) = $2 AND deleted_at IS NULL',
+            'SELECT id, name, COALESCE(opening_balance, 0) AS opening_balance, COALESCE(opening_balance_paid, 0) AS opening_balance_paid FROM suppliers WHERE id = $1 AND COALESCE(tenant_id, 1) = $2 AND deleted_at IS NULL FOR UPDATE',
             [supplierId, tenantId]
         );
         if (supCheck.rows.length === 0) {
@@ -5648,7 +5730,14 @@ app.post('/api/suppliers/:id/payment', authenticateToken, requireRole(MANAGER_RO
         }
 
         let resolvedPoId = null;
-        if (purchase_order_id) {
+        if (apply_to === 'opening') {
+            const supRow = supCheck.rows[0];
+            const nextOpeningPaid = Number((Number(supRow.opening_balance_paid || 0) + amt).toFixed(2));
+            await client.query(
+                'UPDATE suppliers SET opening_balance_paid = $1 WHERE id = $2 AND COALESCE(tenant_id, 1) = $3',
+                [nextOpeningPaid, supplierId, tenantId]
+            );
+        } else if (purchase_order_id) {
             await client.query(`
                 ALTER TABLE purchase_orders ADD COLUMN IF NOT EXISTS paid_amount NUMERIC(12,2) DEFAULT 0;
                 ALTER TABLE purchase_orders ADD COLUMN IF NOT EXISTS payment_status VARCHAR(30) DEFAULT 'Unpaid';
@@ -5678,12 +5767,32 @@ app.post('/api/suppliers/:id/payment', authenticateToken, requireRole(MANAGER_RO
         }
 
         const ins = await client.query(
-            `INSERT INTO supplier_payments (tenant_id, supplier_id, purchase_order_id, amount, payment_method, reference, notes, paid_by)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING *`,
-            [tenantId, supplierId, resolvedPoId, amt, payment_method, String(reference || '').trim(), String(notes || '').trim(), req.user.id || null]
+            `INSERT INTO supplier_payments (tenant_id, supplier_id, purchase_order_id, amount, payment_method, reference, notes, paid_by, paid_on, document_name, document_mime, document_data)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) RETURNING id, tenant_id, supplier_id, purchase_order_id, amount, payment_method, reference, notes, paid_on, document_name, created_at`,
+            [tenantId, supplierId, resolvedPoId, amt, payment_method, String(reference || '').trim(), String(notes || '').trim(), req.user.id || null, resolvedPaidOn, cleanDocName, cleanDocMime, cleanDocData]
         );
+
+        // If a document was attached, mirror it into supplier_documents so it appears in Documents & Note
+        if (cleanDocName && cleanDocData) {
+            await client.query(
+                `INSERT INTO supplier_documents (tenant_id, supplier_id, kind, title, note, file_name, file_mime, file_data, created_by, created_by_name)
+                 VALUES ($1, $2, 'document', $3, $4, $5, $6, $7, $8, $9)`,
+                [
+                    tenantId,
+                    supplierId,
+                    `Payment Receipt (${amt.toFixed(2)})`,
+                    String(notes || `Attached to ${payment_method} payment on ${resolvedPaidOn.toISOString().slice(0, 10)}`).trim(),
+                    cleanDocName,
+                    cleanDocMime,
+                    cleanDocData,
+                    req.user.id || null,
+                    String(req.user.name || req.user.username || 'Staff')
+                ]
+            );
+        }
+
         await client.query('COMMIT');
-        await logActivity(req, 'SUPPLIER_PAYMENT_RECORDED', { supplier_id: supplierId, purchase_order_id: resolvedPoId, amount: amt });
+        await logActivity(req, 'SUPPLIER_PAYMENT_RECORDED', { supplier_id: supplierId, purchase_order_id: resolvedPoId, apply_to: apply_to || (resolvedPoId ? 'po' : 'general'), amount: amt, paid_on: resolvedPaidOn.toISOString(), has_document: Boolean(cleanDocName) });
         res.status(201).json({ success: true, payment: ins.rows[0] });
     } catch (err) {
         await client.query('ROLLBACK').catch(() => { });
@@ -5694,9 +5803,187 @@ app.post('/api/suppliers/:id/payment', authenticateToken, requireRole(MANAGER_RO
     }
 });
 
+// Toggle / set supplier status (Active / Inactive)
+app.patch('/api/suppliers/:id/status', authenticateToken, requireRole(MANAGER_ROLES), async (req, res) => {
+    await ensureSupplierExtendedSchema();
+    const supplierId = parseInt(req.params.id, 10);
+    if (!Number.isFinite(supplierId) || supplierId <= 0) return res.status(400).json({ message: 'Invalid supplier ID' });
+    const nextStatus = String(req.body?.status || '').trim().toLowerCase() === 'inactive' ? 'Inactive' : 'Active';
+    try {
+        let query = 'UPDATE suppliers SET status = $1 WHERE id = $2 AND COALESCE(tenant_id, 1) = $3 AND deleted_at IS NULL RETURNING id, name, status';
+        const params = [nextStatus, supplierId, req.user.tenant_id || 1];
+        if (!['super_admin', 'admin', 'ceo'].includes(String(req.user.role || '').toLowerCase()) && req.user.store_id) {
+            query = 'UPDATE suppliers SET status = $1 WHERE id = $2 AND COALESCE(tenant_id, 1) = $3 AND deleted_at IS NULL AND (branch_id = $4 OR branch_id IS NULL) RETURNING id, name, status';
+            params.push(req.user.store_id);
+        }
+        const r = await pool.query(query, params);
+        if (!r.rows.length) return res.status(404).json({ message: 'Supplier not found or access denied' });
+        await logActivity(req, 'UPDATE_SUPPLIER_STATUS', { id: supplierId, name: r.rows[0].name, status: nextStatus });
+        res.json({ success: true, supplier: r.rows[0] });
+    } catch (err) {
+        console.error('PATCH /api/suppliers/:id/status error:', err);
+        res.status(500).json({ message: 'Failed to update supplier status' });
+    }
+});
+
+// Supplier Stock Report (all products purchased from this supplier with current stock)
+app.get('/api/suppliers/:id/stock-report', authenticateToken, requireRole(MANAGER_ROLES), async (req, res) => {
+    const supplierId = parseInt(req.params.id, 10);
+    if (!Number.isFinite(supplierId) || supplierId <= 0) return res.status(400).json({ message: 'Invalid supplier ID' });
+    const tenantId = req.user.tenant_id || 1;
+    try {
+        const supRes = await pool.query(
+            'SELECT id, name, contact_person, phone FROM suppliers WHERE id = $1 AND COALESCE(tenant_id, 1) = $2 AND deleted_at IS NULL',
+            [supplierId, tenantId]
+        );
+        if (!supRes.rows.length) return res.status(404).json({ message: 'Supplier not found' });
+
+        const rowsRes = await pool.query(
+            `SELECT poi.product_barcode AS barcode,
+                    COALESCE(MAX(p.name), poi.product_barcode) AS name,
+                    COALESCE(MAX(p.selling_unit), 'Pc(s)') AS unit,
+                    COALESCE(SUM(poi.quantity), 0) AS total_purchased_qty,
+                    COALESCE(SUM(poi.quantity * poi.unit_cost), 0) AS total_purchased_value,
+                    MAX(po.created_at) AS last_purchase_date,
+                    COALESCE(MAX(p.stock), 0) AS current_stock,
+                    COALESCE(MAX(p.reorder_level), 10) AS reorder_level,
+                    COALESCE(MAX(p.cost_price), AVG(poi.unit_cost), 0) AS cost_price
+             FROM purchase_order_items poi
+             JOIN purchase_orders po ON po.id = poi.po_id
+             LEFT JOIN products p ON p.barcode = poi.product_barcode AND COALESCE(p.tenant_id, 1) = $2 AND p.deleted_at IS NULL
+             WHERE po.supplier_id = $1
+               AND COALESCE(po.tenant_id, 1) = $2
+               AND LOWER(COALESCE(po.status, '')) NOT IN ('cancelled', 'void')
+             GROUP BY poi.product_barcode
+             ORDER BY name ASC`,
+            [supplierId, tenantId]
+        );
+        const items = rowsRes.rows.map((r) => {
+            const stock = Number(r.current_stock || 0);
+            const reorder = Number(r.reorder_level || 10);
+            const cost = Number(r.cost_price || 0);
+            return {
+                barcode: r.barcode || '',
+                name: r.name || r.barcode || 'Item',
+                unit: r.unit || 'Pc(s)',
+                total_purchased_qty: Number(r.total_purchased_qty || 0),
+                total_purchased_value: Number(Number(r.total_purchased_value || 0).toFixed(2)),
+                last_purchase_date: r.last_purchase_date,
+                current_stock: stock,
+                reorder_level: reorder,
+                cost_price: Number(cost.toFixed(2)),
+                stock_value: Number((Math.max(0, stock) * cost).toFixed(2)),
+                stock_status: stock <= 0 ? 'Out of Stock' : (stock <= reorder ? 'Low Stock' : 'In Stock')
+            };
+        });
+        res.json({ supplier: supRes.rows[0], items });
+    } catch (err) {
+        console.error('GET /api/suppliers/:id/stock-report error:', err);
+        res.status(500).json({ message: 'Failed to load supplier stock report' });
+    }
+});
+
+// Supplier Documents & Notes
+app.get('/api/suppliers/:id/documents', authenticateToken, requireRole(MANAGER_ROLES), async (req, res) => {
+    await ensureSupplierExtendedSchema();
+    const supplierId = parseInt(req.params.id, 10);
+    if (!Number.isFinite(supplierId) || supplierId <= 0) return res.status(400).json({ message: 'Invalid supplier ID' });
+    const tenantId = req.user.tenant_id || 1;
+    try {
+        const docsRes = await pool.query(
+            `SELECT id, kind, title, note, file_name, file_mime, (LENGTH(COALESCE(file_data, '')) > 0) AS has_file, created_by_name, created_at
+             FROM supplier_documents
+             WHERE supplier_id = $1 AND COALESCE(tenant_id, 1) = $2
+             ORDER BY created_at DESC, id DESC`,
+            [supplierId, tenantId]
+        );
+        res.json({ documents: docsRes.rows });
+    } catch (err) {
+        console.error('GET /api/suppliers/:id/documents error:', err);
+        res.status(500).json({ message: 'Failed to load supplier documents' });
+    }
+});
+
+app.get('/api/suppliers/:id/documents/:docId/download', authenticateToken, requireRole(MANAGER_ROLES), async (req, res) => {
+    await ensureSupplierExtendedSchema();
+    const supplierId = parseInt(req.params.id, 10);
+    const docId = parseInt(req.params.docId, 10);
+    if (!Number.isFinite(supplierId) || !Number.isFinite(docId)) return res.status(400).json({ message: 'Invalid ID' });
+    const tenantId = req.user.tenant_id || 1;
+    try {
+        const r = await pool.query(
+            'SELECT file_name, file_mime, file_data FROM supplier_documents WHERE id = $1 AND supplier_id = $2 AND COALESCE(tenant_id, 1) = $3',
+            [docId, supplierId, tenantId]
+        );
+        if (!r.rows.length || !r.rows[0].file_data) return res.status(404).json({ message: 'Document not found' });
+        res.json(r.rows[0]);
+    } catch (err) {
+        res.status(500).json({ message: 'Failed to retrieve document' });
+    }
+});
+
+app.post('/api/suppliers/:id/documents', authenticateToken, requireRole(MANAGER_ROLES), async (req, res) => {
+    await ensureSupplierExtendedSchema();
+    const supplierId = parseInt(req.params.id, 10);
+    if (!Number.isFinite(supplierId) || supplierId <= 0) return res.status(400).json({ message: 'Invalid supplier ID' });
+    const tenantId = req.user.tenant_id || 1;
+    const title = String(req.body?.title || '').trim().slice(0, 255);
+    const note = String(req.body?.note || '').trim();
+    const fileName = String(req.body?.file_name || '').trim().slice(0, 255);
+    const fileMime = String(req.body?.file_mime || '').trim().slice(0, 120);
+    const fileData = String(req.body?.file_data || '');
+    if (!note && !fileData) return res.status(400).json({ message: 'Provide a note or attach a document' });
+    if (fileName && !SUPPLIER_ALLOWED_DOC_EXT.test(fileName)) {
+        return res.status(400).json({ message: 'Unsupported file type. Allowed: .pdf, .csv, .zip, .doc, .docx, .jpeg, .jpg, .png' });
+    }
+    if (fileData.length > SUPPLIER_MAX_DOC_DATA_LEN) {
+        return res.status(400).json({ message: 'Document exceeds the 5MB limit' });
+    }
+    try {
+        const supOk = await pool.query(
+            'SELECT id FROM suppliers WHERE id = $1 AND COALESCE(tenant_id, 1) = $2 AND deleted_at IS NULL',
+            [supplierId, tenantId]
+        );
+        if (!supOk.rows.length) return res.status(404).json({ message: 'Supplier not found' });
+        const kind = fileData ? 'document' : 'note';
+        const ins = await pool.query(
+            `INSERT INTO supplier_documents (tenant_id, supplier_id, kind, title, note, file_name, file_mime, file_data, created_by, created_by_name)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+             RETURNING id, kind, title, note, file_name, file_mime, (LENGTH(COALESCE(file_data, '')) > 0) AS has_file, created_by_name, created_at`,
+            [tenantId, supplierId, kind, title || (fileData ? fileName : 'Supplier Note'), note, fileName, fileMime, fileData, req.user.id || null, String(req.user.name || req.user.username || 'Staff')]
+        );
+        await logActivity(req, 'ADD_SUPPLIER_DOCUMENT', { supplier_id: supplierId, kind, title: ins.rows[0].title, file_name: fileName });
+        res.status(201).json({ success: true, document: ins.rows[0] });
+    } catch (err) {
+        console.error('POST /api/suppliers/:id/documents error:', err);
+        res.status(500).json({ message: 'Failed to save document/note' });
+    }
+});
+
+app.delete('/api/suppliers/:id/documents/:docId', authenticateToken, requireRole(MANAGER_ROLES), async (req, res) => {
+    await ensureSupplierExtendedSchema();
+    const supplierId = parseInt(req.params.id, 10);
+    const docId = parseInt(req.params.docId, 10);
+    if (!Number.isFinite(supplierId) || !Number.isFinite(docId)) return res.status(400).json({ message: 'Invalid ID' });
+    const tenantId = req.user.tenant_id || 1;
+    try {
+        const del = await pool.query(
+            'DELETE FROM supplier_documents WHERE id = $1 AND supplier_id = $2 AND COALESCE(tenant_id, 1) = $3 RETURNING id',
+            [docId, supplierId, tenantId]
+        );
+        if (!del.rows.length) return res.status(404).json({ message: 'Document/note not found' });
+        await logActivity(req, 'DELETE_SUPPLIER_DOCUMENT', { supplier_id: supplierId, doc_id: docId });
+        res.json({ success: true });
+    } catch (err) {
+        res.status(500).json({ message: 'Failed to delete document/note' });
+    }
+});
+
 app.post('/api/suppliers', authenticateToken, requireRole(MANAGER_ROLES), async (req, res) => {
-    const { contact, phone, email, address } = req.body;
+    await ensureSupplierExtendedSchema();
+    const { contact, phone, email, address, opening_balance = 0 } = req.body;
     const name = String(req.body.name || '').trim();
+    const openingBal = Math.max(0, Number(opening_balance) || 0);
     if (!name) return res.status(400).json({ message: 'Supplier name is required' });
     const branchId = req.user.store_id || (await mainBranchId(pool, req.user.tenant_id || 1));
     const tenantId = req.user.tenant_id || 1;
@@ -5708,17 +5995,17 @@ app.post('/api/suppliers', authenticateToken, requireRole(MANAGER_ROLES), async 
         );
         if (deletedRes.rows.length > 0) {
             await pool.query(
-                'UPDATE suppliers SET contact_person=$1, phone=$2, email=$3, address=$4, deleted_at=NULL WHERE id=$5 AND tenant_id=$6',
-                [contact, phone, email, address, deletedRes.rows[0].id, tenantId]
+                'UPDATE suppliers SET contact_person=$1, phone=$2, email=$3, address=$4, opening_balance=$5, status=\'Active\', deleted_at=NULL WHERE id=$6 AND tenant_id=$7',
+                [contact, phone, email, address, openingBal, deletedRes.rows[0].id, tenantId]
             );
             await logActivity(req, 'RESTORE_SUPPLIER', { name, branchId });
             return res.json({ success: true, restored: true, id: deletedRes.rows[0].id });
         }
         const created = await pool.query(
-            'INSERT INTO suppliers (name, contact_person, phone, email, address, branch_id, tenant_id) VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id',
-            [name, contact, phone, email, address, branchId, tenantId]
+            'INSERT INTO suppliers (name, contact_person, phone, email, address, opening_balance, branch_id, tenant_id) VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id',
+            [name, contact, phone, email, address, openingBal, branchId, tenantId]
         );
-        await logActivity(req, 'CREATE_SUPPLIER', { name, branchId });
+        await logActivity(req, 'CREATE_SUPPLIER', { name, branchId, opening_balance: openingBal });
         res.json({ success: true, id: created.rows[0].id });
     } catch (err) {
         console.error('Error adding supplier:', err);
@@ -5727,20 +6014,27 @@ app.post('/api/suppliers', authenticateToken, requireRole(MANAGER_ROLES), async 
 });
 
 app.put('/api/suppliers/:id', authenticateToken, requireRole(MANAGER_ROLES), async (req, res) => {
-    const { name, contact, phone, email, address } = req.body;
+    await ensureSupplierExtendedSchema();
+    const { name, contact, phone, email, address, opening_balance } = req.body;
+    const hasOpening = opening_balance !== undefined && opening_balance !== null && opening_balance !== '';
+    const openingBal = hasOpening ? Math.max(0, Number(opening_balance) || 0) : null;
     try {
-        let query = 'UPDATE suppliers SET name = $1, contact_person = $2, phone = $3, email = $4, address = $5 WHERE id = $6 AND tenant_id = $7';
-        let params = [name, contact, phone, email, address, req.params.id, req.user.tenant_id];
+        let query = hasOpening
+            ? 'UPDATE suppliers SET name = $1, contact_person = $2, phone = $3, email = $4, address = $5, opening_balance = $8 WHERE id = $6 AND tenant_id = $7'
+            : 'UPDATE suppliers SET name = $1, contact_person = $2, phone = $3, email = $4, address = $5 WHERE id = $6 AND tenant_id = $7';
+        let params = hasOpening
+            ? [name, contact, phone, email, address, req.params.id, req.user.tenant_id, openingBal]
+            : [name, contact, phone, email, address, req.params.id, req.user.tenant_id];
 
         if (req.user.role !== 'super_admin' && req.user.role !== 'admin' && req.user.role !== 'ceo' && req.user.store_id) {
-            query += ' AND branch_id = $8';
+            query += ` AND branch_id = $${params.length + 1}`;
             params.push(req.user.store_id);
         }
 
         const result = await pool.query(query, params);
         if (result.rowCount === 0) return res.status(404).json({ message: 'Supplier not found or access denied' });
 
-        await logActivity(req, 'UPDATE_SUPPLIER', { id: req.params.id, name });
+        await logActivity(req, 'UPDATE_SUPPLIER', { id: req.params.id, name, ...(hasOpening ? { opening_balance: openingBal } : {}) });
         res.json({ success: true });
     } catch (err) { res.status(500).json({ message: 'Error updating supplier' }); }
 });

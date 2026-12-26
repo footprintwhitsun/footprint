@@ -800,9 +800,7 @@
                     <option value="10">10</option>
                     <option value="25">25</option>
                     <option value="50">50</option>
-                    <option value=\"50\">50</option>
                     <option value="100">100</option>
-                    <option value=\"all\">All</option>
                     <option value="all">All</option>
                 </select>
                 <span id="stockPageInfo" style="font-size: 13px; color: #666;">Page 1 of 1</span>
@@ -853,9 +851,7 @@
                     <option value="10">10</option>
                     <option value="25">25</option>
                     <option value="50">50</option>
-                    <option value=\"50\">50</option>
                     <option value="100">100</option>
-                    <option value=\"all\">All</option>
                     <option value="all">All</option>
                 </select>
                 <span id="supPageInfo" style="font-size: 13px; color: #666;">Page 1 of 1</span>
@@ -1002,9 +998,7 @@
                     <option value="10">10</option>
                     <option value="25">25</option>
                     <option value="50">50</option>
-                    <option value=\"50\">50</option>
                     <option value="100">100</option>
-                    <option value=\"all\">All</option>
                     <option value="all">All</option>
                 </select>
                 <span id="recvPageInfo" style="font-size: 13px; color: #666;">Page 1 of 1</span>
@@ -1046,9 +1040,7 @@
                     <option value="10">10</option>
                     <option value="25">25</option>
                     <option value="50">50</option>
-                    <option value=\"50\">50</option>
                     <option value="100">100</option>
-                    <option value=\"all\">All</option>
                     <option value="all">All</option>
                 </select>
                 <span id="transPageInfo" style="font-size: 13px; color: #666;">Page 1 of 1</span>
@@ -1130,9 +1122,7 @@
                     <option value="10">10</option>
                     <option value="25">25</option>
                     <option value="50">50</option>
-                    <option value=\"50\">50</option>
                     <option value="100">100</option>
-                    <option value=\"all\">All</option>
                     <option value="all">All</option>
                 </select>
                 <span id="analPageInfo" style="font-size: 13px; color: #666;">Page 1 of 1</span>
@@ -1169,9 +1159,7 @@
                     <option value="10">10</option>
                     <option value="25">25</option>
                     <option value="50">50</option>
-                    <option value=\"50\">50</option>
                     <option value="100">100</option>
-                    <option value=\"all\">All</option>
                     <option value="all">All</option>
                 </select>
                 <span id="barPageInfo" style="font-size: 13px; color: #666;">Page 1 of 1</span>
@@ -1243,9 +1231,7 @@
                     <option value="10">10</option>
                     <option value="25">25</option>
                     <option value="50">50</option>
-                    <option value=\"50\">50</option>
                     <option value="100">100</option>
-                    <option value=\"all\">All</option>
                     <option value="all">All</option>
                 </select>
                 <span id="catPageInfo" style="font-size: 13px; color: #666;">Page 1 of 1</span>
@@ -1294,9 +1280,7 @@
                     <option value="10">10</option>
                     <option value="25">25</option>
                     <option value="50">50</option>
-                    <option value=\"50\">50</option>
                     <option value="100">100</option>
-                    <option value=\"all\">All</option>
                     <option value="all">All</option>
                 </select>
                 <span id="takePageInfo" style="font-size: 13px; color: #666;">Page 1 of 1</span>
@@ -1424,9 +1408,7 @@
                     <option value="10">10</option>
                     <option value="25">25</option>
                     <option value="50">50</option>
-                    <option value=\"50\">50</option>
                     <option value="100">100</option>
-                    <option value=\"all\">All</option>
                     <option value="all">All</option>
                 </select>
                 <span id="negPageInfo" style="font-size: 13px; color: #666;">Page 1 of 1</span>
@@ -1777,6 +1759,7 @@
                 <div class="form-group"><label>Phone</label><input id="supPhone"></div>
                 <div class="form-group"><label>Email</label><input id="supEmail" type="email"></div>
                 <div class="form-group"><label>Address</label><input id="supAddress"></div>
+                <div class="form-group"><label>Opening Balance (GH₵)</label><input id="supOpeningBalance" type="number" step="0.01" min="0" placeholder="0.00"></div>
                 <div class="modal-actions">
                     <button type="button" class="btn-cancel" data-onclick="document.getElementById('supplierModal').classList.remove('active')">Cancel</button>
                     <button type="submit" class="btn-save">Save Supplier</button>
@@ -3880,8 +3863,9 @@
                 const owed = Number(s.balance_owed || 0);
                 const purchased = Number(s.total_purchased || 0);
                 const orders = Number(s.purchase_count || 0);
+                const isInactive = String(s.status || 'Active').toLowerCase() === 'inactive';
                 return `
-                <tr class="sup-profile-row" data-sup-id="${s.id}" style="cursor:pointer;">
+                <tr class="sup-profile-row" data-sup-id="${s.id}" style="cursor:pointer;${isInactive ? 'opacity:0.72;' : ''}">
                     <td data-label="Supplier">
                         <div style="font-weight:600;color:var(--ink,#0f172a);">${OkwUI.escapeHtml(s.name)}</div>
                         ${orders > 0 ? `<div style="font-size:11.5px;color:var(--muted,#64748b);">${orders} purchase${orders === 1 ? '' : 's'}${s.pending_orders > 0 ? ` · ${s.pending_orders} pending` : ''}</div>` : ''}
@@ -3891,11 +3875,9 @@
                     <td data-label="Address">${OkwUI.escapeHtml(s.address || '-')}</td>
                     <td data-label="Total Purchased" style="text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap;">${purchased > 0 ? fmtM(purchased) : '-'}</td>
                     <td data-label="Balance Owed" style="text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap;font-weight:${owed > 0 ? '700' : '400'};color:${owed > 0 ? '#b45309' : 'var(--muted,#64748b)'};">${owed > 0 ? fmtM(owed) : '-'}</td>
-                    <td data-label="Status"><span class="stock-badge stock-ok">${OkwUI.escapeHtml(s.status || 'Active')}</span></td>
+                    <td data-label="Status"><span class="stock-badge ${isInactive ? 'stock-low' : 'stock-ok'}" style="${isInactive ? 'background:#f1f5f9;color:#475569;border:1px solid #cbd5e1;' : ''}">${OkwUI.escapeHtml(s.status || 'Active')}</span></td>
                     <td data-label="Actions" style="text-align:right;white-space:nowrap;">
-                        <button type="button" class="action-btn" data-sup-stmt="${s.id}" title="View Purchases &amp; Statement" style="width:auto;padding:0 10px;gap:5px;background:#eef2ff;color:#273990;font-size:12px;font-weight:600;"><i class="fas fa-file-invoice-dollar"></i> Statement</button>
-                        <button type="button" class="action-btn btn-edit" data-onclick="editSupplier(${s.id})" title="Edit"><i class="fas fa-edit"></i></button>
-                        <button type="button" class="action-btn btn-delete" data-onclick="deleteSupplier(${s.id})" title="Delete"><i class="fas fa-trash"></i></button>
+                        <button type="button" class="sup-action-trigger" data-sup-menu-id="${s.id}" style="display:inline-flex;align-items:center;gap:5px;height:30px;padding:0 11px;border-radius:7px;border:1px solid #cbd5e1;background:#ffffff;color:#0f172a;font-size:12px;font-weight:600;cursor:pointer;white-space:nowrap;">Actions &#9662;</button>
                     </td>
                 </tr>`;
             }).join('') : '<tr><td colspan="8" style="text-align:center; padding:20px;">No suppliers found</td></tr>';
@@ -4409,20 +4391,699 @@ document.getElementById('btnCloseSupStmt').addEventListener('click', function(){
                 fetchProfile();
             };
 
+            // --- Supplier Floating Action Menu + Dedicated Action Modals ---
+            const SUP_ALLOWED_DOC_RE = /\.(pdf|csv|zip|doc|docx|jpeg|jpg|png)$/i;
+            const SUP_MAX_DOC_BYTES = 5 * 1024 * 1024;
+            const supAuthHeaders = (json = true) => {
+                const t = localStorage.getItem('authToken') || localStorage.getItem('token') || '';
+                const h = t ? { Authorization: 'Bearer ' + t } : {};
+                if (json) h['Content-Type'] = 'application/json';
+                return h;
+            };
+            const supCedi = (n) => '¢ ' + Number(n || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+            const getSupObj = (id) => (Array.isArray(suppliers) ? suppliers : []).find(x => String(x.id) === String(id)) || { id };
+
+            function closeSupplierActionMenu() {
+                const m = document.getElementById('supFloatingActionMenu');
+                if (m) m.remove();
+            }
+
+            if (!window.__okwSupMenuGlobalBound) {
+                window.__okwSupMenuGlobalBound = true;
+                document.addEventListener('click', (e) => {
+                    if (!e.target.closest('#supFloatingActionMenu, .sup-action-trigger')) closeSupplierActionMenu();
+                });
+                document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeSupplierActionMenu(); });
+                window.addEventListener('scroll', closeSupplierActionMenu, true);
+            }
+
+            function openSupplierActionMenu(btn, sup) {
+                const existing = document.getElementById('supFloatingActionMenu');
+                const same = existing && existing.dataset.forId === String(sup.id);
+                closeSupplierActionMenu();
+                if (same) return;
+
+                const isInactive = String(sup.status || 'Active').toLowerCase() === 'inactive';
+                const menu = document.createElement('div');
+                menu.id = 'supFloatingActionMenu';
+                menu.dataset.forId = String(sup.id);
+                menu.setAttribute('role', 'menu');
+                menu.style.cssText = 'position:fixed;min-width:195px;background:#ffffff;border:1px solid #cbd5e1;border-radius:10px;box-shadow:0 14px 34px rgba(15,23,42,0.18);z-index:10060;padding:5px;display:flex;flex-direction:column;gap:2px;';
+                const itemStyle = 'width:100%;text-align:left;background:transparent;border:none;padding:8px 11px;border-radius:6px;font-size:12.5px;font-weight:500;cursor:pointer;display:flex;align-items:center;gap:8px;color:#0f172a;box-sizing:border-box;';
+                menu.innerHTML = `
+                    <button type="button" role="menuitem" data-sup-act="pay" style="${itemStyle}color:#047857;font-weight:600;"><i class="fas fa-money-bill-wave" style="width:15px;"></i> Pay</button>
+                    <button type="button" role="menuitem" data-sup-act="view" style="${itemStyle}"><i class="fas fa-eye" style="width:15px;color:#475569;"></i> View</button>
+                    <button type="button" role="menuitem" data-sup-act="edit" style="${itemStyle}color:#273990;"><i class="fas fa-edit" style="width:15px;"></i> Edit</button>
+                    <button type="button" role="menuitem" data-sup-act="delete" style="${itemStyle}color:#b91c1c;"><i class="fas fa-trash" style="width:15px;"></i> Delete</button>
+                    <button type="button" role="menuitem" data-sup-act="toggle-status" style="${itemStyle}color:${isInactive ? '#047857' : '#b45309'};"><i class="fas ${isInactive ? 'fa-check-circle' : 'fa-ban'}" style="width:15px;"></i> ${isInactive ? 'Activate' : 'Deactivate'}</button>
+                    <div style="height:1px;background:#e2e8f0;margin:3px 4px;"></div>
+                    <button type="button" role="menuitem" data-sup-act="ledger" style="${itemStyle}"><i class="fas fa-book" style="width:15px;color:#273990;"></i> Ledger</button>
+                    <button type="button" role="menuitem" data-sup-act="purchases" style="${itemStyle}"><i class="fas fa-shopping-bag" style="width:15px;color:#0f766e;"></i> Purchases</button>
+                    <button type="button" role="menuitem" data-sup-act="stock-report" style="${itemStyle}"><i class="fas fa-boxes" style="width:15px;color:#4338ca;"></i> Stock Report</button>
+                    <button type="button" role="menuitem" data-sup-act="docs" style="${itemStyle}"><i class="fas fa-folder-open" style="width:15px;color:#64748b;"></i> Documents &amp; Note</button>
+                `;
+                document.body.appendChild(menu);
+
+                const rect = btn.getBoundingClientRect();
+                const mRect = menu.getBoundingClientRect();
+                const spaceBelow = window.innerHeight - rect.bottom;
+                const top = spaceBelow < mRect.height + 12 ? Math.max(8, rect.top - mRect.height - 6) : (rect.bottom + 6);
+                const left = Math.min(Math.max(8, rect.right - mRect.width), window.innerWidth - mRect.width - 8);
+                menu.style.top = top + 'px';
+                menu.style.left = left + 'px';
+
+                menu.addEventListener('click', (ev) => {
+                    const actBtn = ev.target.closest('[data-sup-act]');
+                    if (!actBtn) return;
+                    ev.stopPropagation();
+                    const act = actBtn.getAttribute('data-sup-act');
+                    closeSupplierActionMenu();
+                    if (act === 'pay') window.openSupplierPayModal(sup.id);
+                    else if (act === 'view') window.openSupplierViewModal(sup.id);
+                    else if (act === 'edit') editSupplier(sup.id);
+                    else if (act === 'delete') deleteSupplier(sup.id);
+                    else if (act === 'toggle-status') toggleSupplierStatus(sup);
+                    else if (act === 'ledger') window.openSupplierProfileModal(sup.id);
+                    else if (act === 'purchases') window.openSupplierPurchasesModal(sup.id);
+                    else if (act === 'stock-report') window.openSupplierStockReportModal(sup.id);
+                    else if (act === 'docs') window.openSupplierDocsModal(sup.id);
+                });
+            }
+
+            async function toggleSupplierStatus(sup) {
+                const isInactive = String(sup.status || 'Active').toLowerCase() === 'inactive';
+                const nextStatus = isInactive ? 'Active' : 'Inactive';
+                const label = isInactive ? 'Activate' : 'Deactivate';
+                const ok = await OkwUI.confirm(
+                    `${label} Supplier`,
+                    `${label} "${sup.name}"? ${isInactive ? 'They will appear as Active again.' : 'They will remain in history but be marked Inactive.'}`,
+                    { confirmText: label, danger: !isInactive }
+                );
+                if (!ok) return;
+                try {
+                    const res = await fetch(`/api/suppliers/${encodeURIComponent(sup.id)}/status`, {
+                        method: 'PATCH',
+                        headers: supAuthHeaders(true),
+                        credentials: 'include',
+                        body: JSON.stringify({ status: nextStatus })
+                    });
+                    const d = await res.json().catch(() => ({}));
+                    if (!res.ok) throw new Error(d.message || 'Status update failed');
+                    showNotification(`Supplier marked ${nextStatus}`, 'success');
+                    await loadSuppliers();
+                } catch (err) {
+                    showNotification(err.message || 'Could not update supplier status', 'error');
+                }
+            }
+
+            // 1. Dedicated Add Payment Modal (matches requested layout exactly)
+            window.openSupplierPayModal = async function openSupplierPayModal(supplierId) {
+                const prev = document.getElementById('okw-sup-pay-modal');
+                if (prev) prev.remove();
+                const sup = getSupObj(supplierId);
+                const todayIso = new Date().toISOString().slice(0, 10);
+
+                const backdrop = document.createElement('div');
+                backdrop.id = 'okw-sup-pay-modal';
+                backdrop.style.cssText = 'position:fixed;inset:0;background:rgba(15,23,42,0.58);backdrop-filter:blur(2px);z-index:10080;display:flex;align-items:center;justify-content:center;padding:16px;';
+                backdrop.innerHTML = `
+                    <div role="dialog" aria-modal="true" style="background:var(--sheet,#fff);color:var(--ink,#0f172a);border:1px solid var(--edge,#e2e8f0);border-radius:14px;width:min(760px,100%);max-height:92vh;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 24px 60px rgba(0,0,0,0.28);">
+                        <div style="display:flex;justify-content:space-between;align-items:center;padding:16px 22px;border-bottom:1px solid var(--edge,#e2e8f0);background:var(--frame,#f8fafc);">
+                            <h2 style="margin:0;font-size:18px;font-weight:700;">Add payment</h2>
+                            <button type="button" id="spPayClose" aria-label="Close" style="border:0;background:transparent;font-size:22px;cursor:pointer;color:var(--muted,#64748b);line-height:1;">&times;</button>
+                        </div>
+                        <div style="padding:18px 22px;overflow-y:auto;display:flex;flex-direction:column;gap:16px;">
+                            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;background:var(--frame,#f8fafc);border:1px solid var(--edge,#e2e8f0);border-radius:10px;padding:12px 14px;font-size:13.5px;">
+                                <div><span style="color:#64748b;font-weight:600;">Supplier:</span> <strong id="spPaySupplierName">${supEsc(sup.name || '—')}</strong></div>
+                                <div><span style="color:#64748b;font-weight:600;">Business:</span> <strong id="spPayBusinessName">${supEsc(sup.business_name || 'OKWESIWA CO LTD')}</strong></div>
+                            </div>
+                            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:10px;">
+                                <div style="background:#eff6ff;border:1px solid #bfdbfe;border-radius:10px;padding:10px 12px;">
+                                    <div style="font-size:11px;font-weight:700;color:#1d4ed8;">Total Purchase:</div>
+                                    <div id="spTotPurchase" style="font-size:15.5px;font-weight:800;color:#1e3a8a;margin-top:3px;font-variant-numeric:tabular-nums;">${supCedi(sup.total_purchased || 0)}</div>
+                                </div>
+                                <div style="background:#ecfdf5;border:1px solid #a7f3d0;border-radius:10px;padding:10px 12px;">
+                                    <div style="font-size:11px;font-weight:700;color:#047857;">Total Paid:</div>
+                                    <div id="spTotPaid" style="font-size:15.5px;font-weight:800;color:#065f46;margin-top:3px;font-variant-numeric:tabular-nums;">${supCedi(sup.total_paid || 0)}</div>
+                                </div>
+                                <div style="background:#fffbeb;border:1px solid #fde68a;border-radius:10px;padding:10px 12px;">
+                                    <div style="font-size:11px;font-weight:700;color:#b45309;">Total Purchase Due:</div>
+                                    <div id="spTotDue" style="font-size:15.5px;font-weight:800;color:#92400e;margin-top:3px;font-variant-numeric:tabular-nums;">${supCedi(sup.total_purchase_due ?? sup.balance_owed ?? 0)}</div>
+                                </div>
+                                <div style="background:#f8fafc;border:1px solid #cbd5e1;border-radius:10px;padding:10px 12px;">
+                                    <div style="font-size:11px;font-weight:700;color:#475569;">Opening Balance:</div>
+                                    <div id="spOpenBal" style="font-size:15.5px;font-weight:800;color:#0f172a;margin-top:3px;font-variant-numeric:tabular-nums;">${supCedi(sup.opening_balance || 0)}</div>
+                                </div>
+                                <div style="background:#fef2f2;border:1px solid #fecaca;border-radius:10px;padding:10px 12px;">
+                                    <div style="font-size:11px;font-weight:700;color:#b91c1c;">Opening Balance Due:</div>
+                                    <div id="spOpenDue" style="font-size:15.5px;font-weight:800;color:#991b1b;margin-top:3px;font-variant-numeric:tabular-nums;">${supCedi(sup.opening_balance_due || 0)}</div>
+                                </div>
+                            </div>
+
+                            <form id="spAddPayForm" style="display:flex;flex-direction:column;gap:14px;">
+                                <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;">
+                                    <div>
+                                        <label for="spApplyTo" style="display:block;font-size:12.5px;font-weight:600;margin-bottom:5px;">Apply To</label>
+                                        <select id="spApplyTo" class="okw-select" style="width:100%;height:38px;">
+                                            <option value="">General Account</option>
+                                        </select>
+                                    </div>
+                                    <div>
+                                        <label for="spPayMethod" style="display:block;font-size:12.5px;font-weight:600;margin-bottom:5px;">Payment Method:<span style="color:#dc2626;">*</span></label>
+                                        <select id="spPayMethod" class="okw-select" required style="width:100%;height:38px;">
+                                            <option value="cash">Cash</option>
+                                            <option value="momo">Mobile Money</option>
+                                            <option value="bank" selected>Bank Transfer</option>
+                                            <option value="card">Card</option>
+                                            <option value="cheque">Cheque</option>
+                                            <option value="advance">Advance</option>
+                                        </select>
+                                    </div>
+                                    <div>
+                                        <label for="spPaidOn" style="display:block;font-size:12.5px;font-weight:600;margin-bottom:5px;">Paid on:<span style="color:#dc2626;">*</span></label>
+                                        <input id="spPaidOn" type="date" required value="${todayIso}" class="okw-input" style="width:100%;height:38px;box-sizing:border-box;">
+                                    </div>
+                                </div>
+
+                                <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;align-items:end;">
+                                    <div>
+                                        <label for="spAmount" style="display:block;font-size:12.5px;font-weight:600;margin-bottom:5px;">Amount:<span style="color:#dc2626;">*</span></label>
+                                        <div style="display:flex;gap:8px;">
+                                            <input id="spAmount" type="number" step="0.01" min="0.01" required placeholder="0.00" class="okw-input" style="flex:1;height:38px;box-sizing:border-box;">
+                                            <button type="button" id="spPayFullBtn" class="okw-btn okw-btn-outline" style="height:38px;white-space:nowrap;font-size:12px;">Pay Full Due</button>
+                                        </div>
+                                    </div>
+                                    <div>
+                                        <label for="spReference" style="display:block;font-size:12.5px;font-weight:600;margin-bottom:5px;">Reference # (optional)</label>
+                                        <input id="spReference" type="text" placeholder="Receipt / Transfer / Cheque #" class="okw-input" style="width:100%;height:38px;box-sizing:border-box;">
+                                    </div>
+                                </div>
+
+                                <div>
+                                    <label for="spDocument" style="display:block;font-size:12.5px;font-weight:600;margin-bottom:5px;">Attach Document:</label>
+                                    <input id="spDocument" type="file" accept=".pdf,.csv,.zip,.doc,.docx,.jpeg,.jpg,.png" style="width:100%;padding:8px;border:1px solid var(--edge-strong,#cbd5e1);border-radius:8px;background:var(--sheet,#fff);font-size:12.5px;box-sizing:border-box;">
+                                    <div style="font-size:11.5px;color:#64748b;margin-top:4px;">Allowed File: .pdf, .csv, .zip, .doc, .docx, .jpeg, .jpg, .png</div>
+                                </div>
+
+                                <div>
+                                    <label for="spPayNote" style="display:block;font-size:12.5px;font-weight:600;margin-bottom:5px;">Payment Note:</label>
+                                    <textarea id="spPayNote" rows="3" placeholder="Optional notes about this payment..." class="okw-input" style="width:100%;height:auto;min-height:74px;padding:10px 12px;box-sizing:border-box;resize:vertical;"></textarea>
+                                </div>
+
+                                <div style="display:flex;justify-content:flex-end;gap:10px;padding-top:10px;border-top:1px solid var(--edge,#e2e8f0);">
+                                    <button type="button" id="spPayCancel" class="okw-btn okw-btn-outline">Close</button>
+                                    <button type="submit" id="spPaySubmit" class="okw-btn okw-btn-primary">Save Payment</button>
+                                </div>
+                            </form>
+                        </div>
+                    </div>`;
+                document.body.appendChild(backdrop);
+
+                const close = () => backdrop.remove();
+                backdrop.querySelector('#spPayClose').addEventListener('click', close);
+                backdrop.querySelector('#spPayCancel').addEventListener('click', close);
+                backdrop.addEventListener('click', (e) => { if (e.target === backdrop) close(); });
+
+                let attachedFile = null;
+                let totalDueAvailable = Number(sup.balance_owed || 0);
+                backdrop.querySelector('#spDocument').addEventListener('change', (e) => {
+                    const f = e.target.files && e.target.files[0];
+                    if (!f) { attachedFile = null; return; }
+                    if (!SUP_ALLOWED_DOC_RE.test(f.name)) {
+                        showNotification('Unsupported file. Allowed: .pdf, .csv, .zip, .doc, .docx, .jpeg, .jpg, .png', 'error');
+                        e.target.value = '';
+                        attachedFile = null;
+                        return;
+                    }
+                    if (f.size > SUP_MAX_DOC_BYTES) {
+                        showNotification('Document exceeds 5MB limit', 'error');
+                        e.target.value = '';
+                        attachedFile = null;
+                        return;
+                    }
+                    const reader = new FileReader();
+                    reader.onload = () => {
+                        attachedFile = { name: f.name, mime: f.type || '', data: String(reader.result || '') };
+                    };
+                    reader.readAsDataURL(f);
+                });
+
+                backdrop.querySelector('#spPayFullBtn').addEventListener('click', () => {
+                    if (totalDueAvailable > 0) backdrop.querySelector('#spAmount').value = totalDueAvailable.toFixed(2);
+                });
+
+                // Refresh live totals & unpaid POs from backend
+                try {
+                    const res = await fetch(`/api/suppliers/${encodeURIComponent(supplierId)}/profile-statement`, { headers: supAuthHeaders(false), credentials: 'include' });
+                    if (res.ok) {
+                        const data = await res.json();
+                        const s = data.summary || {};
+                        const biz = data.business || {};
+                        const supLive = data.supplier || sup;
+                        backdrop.querySelector('#spPaySupplierName').textContent = supLive.name || sup.name || '—';
+                        backdrop.querySelector('#spPayBusinessName').textContent = biz.name || sup.business_name || 'OKWESIWA CO LTD';
+                        backdrop.querySelector('#spTotPurchase').textContent = supCedi(s.lifetime_purchased || 0);
+                        backdrop.querySelector('#spTotPaid').textContent = supCedi(s.total_paid || 0);
+                        backdrop.querySelector('#spTotDue').textContent = supCedi(s.total_purchase_due ?? s.balance_owed ?? 0);
+                        backdrop.querySelector('#spOpenBal').textContent = supCedi(s.opening_balance_total ?? supLive.opening_balance ?? 0);
+                        backdrop.querySelector('#spOpenDue').textContent = supCedi(s.opening_balance_due ?? supLive.opening_balance_due ?? 0);
+                        totalDueAvailable = Number(s.balance_owed || 0);
+
+                        const applySel = backdrop.querySelector('#spApplyTo');
+                        const opts = ['<option value="">General Account</option>'];
+                        if (Number(s.opening_balance_due || 0) > 0.005) {
+                            opts.push(`<option value="opening">Opening Balance Due (${supEsc(supCedi(s.opening_balance_due))})</option>`);
+                        }
+                        for (const po of (data.unpaid_pos || [])) {
+                            opts.push(`<option value="po:${po.id}">${supEsc(supShortRef(po.ref))} — Due ${supEsc(supCedi(po.outstanding))}</option>`);
+                        }
+                        applySel.innerHTML = opts.join('');
+                    }
+                } catch (_) { /* keep cached supplier totals */ }
+
+                backdrop.querySelector('#spAddPayForm').addEventListener('submit', async (e) => {
+                    e.preventDefault();
+                    const amt = Number(backdrop.querySelector('#spAmount').value);
+                    if (!Number.isFinite(amt) || amt <= 0) {
+                        return showNotification('Enter a valid positive payment amount', 'error');
+                    }
+                    const applyVal = backdrop.querySelector('#spApplyTo').value;
+                    const payload = {
+                        amount: amt,
+                        payment_method: backdrop.querySelector('#spPayMethod').value,
+                        paid_on: backdrop.querySelector('#spPaidOn').value,
+                        reference: backdrop.querySelector('#spReference').value.trim(),
+                        notes: backdrop.querySelector('#spPayNote').value.trim(),
+                        apply_to: applyVal === 'opening' ? 'opening' : '',
+                        purchase_order_id: applyVal.startsWith('po:') ? Number(applyVal.slice(3)) : null,
+                        document_name: attachedFile ? attachedFile.name : '',
+                        document_mime: attachedFile ? attachedFile.mime : '',
+                        document_data: attachedFile ? attachedFile.data : ''
+                    };
+                    const btn = backdrop.querySelector('#spPaySubmit');
+                    btn.disabled = true;
+                    try {
+                        const res = await fetch(`/api/suppliers/${encodeURIComponent(supplierId)}/payment`, {
+                            method: 'POST',
+                            headers: supAuthHeaders(true),
+                            credentials: 'include',
+                            body: JSON.stringify(payload)
+                        });
+                        const d = await res.json().catch(() => ({}));
+                        if (!res.ok) throw new Error(d.message || 'Failed to save payment');
+                        showNotification(`Payment of ${supCedi(amt)} saved`, 'success');
+                        close();
+                        if (typeof loadSuppliers === 'function') await loadSuppliers();
+                    } catch (err) {
+                        showNotification(err.message || 'Failed to save payment', 'error');
+                        btn.disabled = false;
+                    }
+                });
+            };
+
+            // 2. View Supplier Modal (with contextual action bar at top)
+            window.openSupplierViewModal = function openSupplierViewModal(supplierId) {
+                const prev = document.getElementById('okw-sup-view-modal');
+                if (prev) prev.remove();
+                const s = getSupObj(supplierId);
+                const isInactive = String(s.status || 'Active').toLowerCase() === 'inactive';
+
+                const backdrop = document.createElement('div');
+                backdrop.id = 'okw-sup-view-modal';
+                backdrop.style.cssText = 'position:fixed;inset:0;background:rgba(15,23,42,0.58);z-index:10075;display:flex;align-items:center;justify-content:center;padding:16px;';
+                backdrop.innerHTML = `
+                    <div role="dialog" aria-modal="true" style="background:var(--sheet,#fff);color:var(--ink,#0f172a);border:1px solid var(--edge,#e2e8f0);border-radius:14px;width:min(820px,100%);max-height:92vh;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 24px 60px rgba(0,0,0,0.28);">
+                        <div style="display:flex;justify-content:space-between;align-items:center;padding:16px 22px;border-bottom:1px solid var(--edge,#e2e8f0);background:var(--frame,#f8fafc);">
+                            <div>
+                                <h2 style="margin:0;font-size:19px;font-weight:700;">${supEsc(s.name || 'Supplier')}</h2>
+                                <div style="font-size:12.5px;color:#64748b;margin-top:2px;">Business: ${supEsc(s.business_name || 'OKWESIWA CO LTD')} · Status: <strong>${supEsc(s.status || 'Active')}</strong></div>
+                            </div>
+                            <button type="button" id="svClose" style="border:0;background:transparent;font-size:22px;cursor:pointer;color:#64748b;">&times;</button>
+                        </div>
+                        <div style="display:flex;flex-wrap:wrap;gap:8px;padding:10px 22px;border-bottom:1px solid var(--edge,#e2e8f0);background:#fff;">
+                            <button type="button" class="okw-btn okw-btn-primary" data-sv="pay" style="height:32px;font-size:12px;">Pay</button>
+                            <button type="button" class="okw-btn okw-btn-outline" data-sv="edit" style="height:32px;font-size:12px;">Edit</button>
+                            <button type="button" class="okw-btn okw-btn-outline" data-sv="ledger" style="height:32px;font-size:12px;">Ledger</button>
+                            <button type="button" class="okw-btn okw-btn-outline" data-sv="purchases" style="height:32px;font-size:12px;">Purchases</button>
+                            <button type="button" class="okw-btn okw-btn-outline" data-sv="stock" style="height:32px;font-size:12px;">Stock Report</button>
+                            <button type="button" class="okw-btn okw-btn-outline" data-sv="docs" style="height:32px;font-size:12px;">Documents &amp; Note</button>
+                            <button type="button" class="okw-btn okw-btn-outline" data-sv="toggle" style="height:32px;font-size:12px;color:${isInactive ? '#047857' : '#b45309'};">${isInactive ? 'Activate' : 'Deactivate'}</button>
+                        </div>
+                        <div style="padding:18px 22px;overflow-y:auto;display:flex;flex-direction:column;gap:16px;">
+                            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;">
+                                <div style="background:#eff6ff;border:1px solid #bfdbfe;border-radius:10px;padding:10px 12px;"><div style="font-size:10.5px;font-weight:700;color:#1d4ed8;text-transform:uppercase;">Total Purchase</div><div style="font-size:16px;font-weight:800;color:#1e3a8a;margin-top:2px;">${supCedi(s.total_purchased || 0)}</div></div>
+                                <div style="background:#ecfdf5;border:1px solid #a7f3d0;border-radius:10px;padding:10px 12px;"><div style="font-size:10.5px;font-weight:700;color:#047857;text-transform:uppercase;">Total Paid</div><div style="font-size:16px;font-weight:800;color:#065f46;margin-top:2px;">${supCedi(s.total_paid || 0)}</div></div>
+                                <div style="background:#fffbeb;border:1px solid #fde68a;border-radius:10px;padding:10px 12px;"><div style="font-size:10.5px;font-weight:700;color:#b45309;text-transform:uppercase;">Purchase Due</div><div style="font-size:16px;font-weight:800;color:#92400e;margin-top:2px;">${supCedi(s.total_purchase_due ?? s.balance_owed ?? 0)}</div></div>
+                                <div style="background:#f8fafc;border:1px solid #cbd5e1;border-radius:10px;padding:10px 12px;"><div style="font-size:10.5px;font-weight:700;color:#475569;text-transform:uppercase;">Opening Balance</div><div style="font-size:16px;font-weight:800;margin-top:2px;">${supCedi(s.opening_balance || 0)}</div></div>
+                                <div style="background:#fef2f2;border:1px solid #fecaca;border-radius:10px;padding:10px 12px;"><div style="font-size:10.5px;font-weight:700;color:#b91c1c;text-transform:uppercase;">Opening Due</div><div style="font-size:16px;font-weight:800;color:#991b1b;margin-top:2px;">${supCedi(s.opening_balance_due || 0)}</div></div>
+                            </div>
+                            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;border:1px solid var(--edge,#e2e8f0);border-radius:10px;padding:14px;">
+                                <div><div style="font-size:11px;color:#64748b;font-weight:600;text-transform:uppercase;">Contact Person</div><div style="margin-top:3px;font-weight:600;">${supEsc(s.contact_person || s.contact || '—')}</div></div>
+                                <div><div style="font-size:11px;color:#64748b;font-weight:600;text-transform:uppercase;">Phone</div><div style="margin-top:3px;font-weight:600;">${supEsc(s.phone || '—')}</div></div>
+                                <div><div style="font-size:11px;color:#64748b;font-weight:600;text-transform:uppercase;">Email</div><div style="margin-top:3px;font-weight:600;">${supEsc(s.email || '—')}</div></div>
+                                <div><div style="font-size:11px;color:#64748b;font-weight:600;text-transform:uppercase;">Address</div><div style="margin-top:3px;font-weight:600;">${supEsc(s.address || '—')}</div></div>
+                                <div><div style="font-size:11px;color:#64748b;font-weight:600;text-transform:uppercase;">Branch</div><div style="margin-top:3px;font-weight:600;">${supEsc(s.branch_name || 'All Branches')}</div></div>
+                                <div><div style="font-size:11px;color:#64748b;font-weight:600;text-transform:uppercase;">Total Orders</div><div style="margin-top:3px;font-weight:600;">${Number(s.purchase_count || 0)} (${Number(s.pending_orders || 0)} pending)</div></div>
+                            </div>
+                        </div>
+                    </div>`;
+                document.body.appendChild(backdrop);
+                const close = () => backdrop.remove();
+                backdrop.querySelector('#svClose').addEventListener('click', close);
+                backdrop.addEventListener('click', (e) => { if (e.target === backdrop) close(); });
+                backdrop.addEventListener('click', (e) => {
+                    const b = e.target.closest('[data-sv]');
+                    if (!b) return;
+                    const act = b.getAttribute('data-sv');
+                    close();
+                    if (act === 'pay') window.openSupplierPayModal(s.id);
+                    else if (act === 'edit') editSupplier(s.id);
+                    else if (act === 'ledger') window.openSupplierProfileModal(s.id);
+                    else if (act === 'purchases') window.openSupplierPurchasesModal(s.id);
+                    else if (act === 'stock') window.openSupplierStockReportModal(s.id);
+                    else if (act === 'docs') window.openSupplierDocsModal(s.id);
+                    else if (act === 'toggle') toggleSupplierStatus(s);
+                });
+            };
+
+            // 3. Supplier Purchases Modal
+            window.openSupplierPurchasesModal = async function openSupplierPurchasesModal(supplierId) {
+                const prev = document.getElementById('okw-sup-pur-modal');
+                if (prev) prev.remove();
+                const s = getSupObj(supplierId);
+                const backdrop = document.createElement('div');
+                backdrop.id = 'okw-sup-pur-modal';
+                backdrop.style.cssText = 'position:fixed;inset:0;background:rgba(15,23,42,0.58);z-index:10075;display:flex;align-items:center;justify-content:center;padding:16px;';
+                backdrop.innerHTML = `
+                    <div role="dialog" aria-modal="true" style="background:var(--sheet,#fff);color:var(--ink,#0f172a);border:1px solid var(--edge,#e2e8f0);border-radius:14px;width:min(1060px,100%);max-height:90vh;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 24px 60px rgba(0,0,0,0.28);">
+                        <div style="display:flex;justify-content:space-between;align-items:center;padding:16px 22px;border-bottom:1px solid var(--edge,#e2e8f0);background:var(--frame,#f8fafc);">
+                            <div>
+                                <h2 style="margin:0;font-size:18px;font-weight:700;">Purchases · ${supEsc(s.name || 'Supplier')}</h2>
+                                <div style="font-size:12px;color:#64748b;margin-top:2px;">All purchase orders placed with this supplier</div>
+                            </div>
+                            <div style="display:flex;gap:8px;align-items:center;">
+                                <button type="button" id="spuPayBtn" class="okw-btn okw-btn-primary" style="height:32px;font-size:12px;">Add Payment</button>
+                                <button type="button" id="spuClose" style="border:0;background:transparent;font-size:22px;cursor:pointer;color:#64748b;">&times;</button>
+                            </div>
+                        </div>
+                        <div id="spuBody" style="padding:18px 22px;overflow-y:auto;">Loading purchases...</div>
+                    </div>`;
+                document.body.appendChild(backdrop);
+                const close = () => backdrop.remove();
+                backdrop.querySelector('#spuClose').addEventListener('click', close);
+                backdrop.querySelector('#spuPayBtn').addEventListener('click', () => { close(); window.openSupplierPayModal(supplierId); });
+                backdrop.addEventListener('click', (e) => { if (e.target === backdrop) close(); });
+
+                try {
+                    const res = await fetch(`/api/suppliers/${encodeURIComponent(supplierId)}/profile-statement`, { headers: supAuthHeaders(false), credentials: 'include' });
+                    if (!res.ok) throw new Error('Failed to load purchases');
+                    const data = await res.json();
+                    const purchases = (data.entries || []).filter(ev => ev.type !== 'Payment');
+                    const paidMap = new Map((data.unpaid_pos || []).map(p => [String(p.ref), p]));
+                    const body = backdrop.querySelector('#spuBody');
+                    body.innerHTML = `
+                        <table data-no-table-tools="1" style="width:100%;border-collapse:collapse;font-size:13px;">
+                            <thead>
+                                <tr style="background:var(--frame,#f8fafc);border-bottom:1px solid var(--edge,#e2e8f0);text-align:left;font-size:11px;text-transform:uppercase;color:#64748b;">
+                                    <th style="padding:9px 8px;">Date</th>
+                                    <th style="padding:9px 8px;">Reference</th>
+                                    <th style="padding:9px 8px;">Branch</th>
+                                    <th style="padding:9px 8px;">Status</th>
+                                    <th style="padding:9px 8px;text-align:right;">Total</th>
+                                    <th style="padding:9px 8px;text-align:right;">Due</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                ${purchases.length ? purchases.map(p => {
+                                    const up = paidMap.get(String(p.ref));
+                                    const due = up ? Number(up.outstanding || 0) : 0;
+                                    return `
+                                    <tr style="border-bottom:1px solid var(--edge,#f1f5f9);">
+                                        <td style="padding:9px 8px;white-space:nowrap;">${supEsc(supDate(p.date))}</td>
+                                        <td style="padding:9px 8px;font-family:monospace;font-weight:600;">${supEsc(p.ref)}</td>
+                                        <td style="padding:9px 8px;">${supEsc(p.branch || '—')}</td>
+                                        <td style="padding:9px 8px;">${supEsc(p.status)}</td>
+                                        <td style="padding:9px 8px;text-align:right;font-weight:700;">${supEsc(supCedi(p.debit))}</td>
+                                        <td style="padding:9px 8px;text-align:right;font-weight:700;color:${due > 0 ? '#b45309' : '#047857'};">${due > 0 ? supEsc(supCedi(due)) : 'Paid'}</td>
+                                    </tr>`;
+                                }).join('') : '<tr><td colspan="6" style="text-align:center;padding:24px;color:#64748b;">No purchase orders recorded for this supplier yet.</td></tr>'}
+                            </tbody>
+                        </table>`;
+                } catch (err) {
+                    backdrop.querySelector('#spuBody').innerHTML = '<div style="padding:20px;color:#b91c1c;">Could not load supplier purchases.</div>';
+                }
+            };
+
+            // 4. Supplier Stock Report Modal
+            window.openSupplierStockReportModal = async function openSupplierStockReportModal(supplierId) {
+                const prev = document.getElementById('okw-sup-stock-modal');
+                if (prev) prev.remove();
+                const s = getSupObj(supplierId);
+                const backdrop = document.createElement('div');
+                backdrop.id = 'okw-sup-stock-modal';
+                backdrop.style.cssText = 'position:fixed;inset:0;background:rgba(15,23,42,0.58);z-index:10075;display:flex;align-items:center;justify-content:center;padding:16px;';
+                backdrop.innerHTML = `
+                    <div role="dialog" aria-modal="true" style="background:var(--sheet,#fff);color:var(--ink,#0f172a);border:1px solid var(--edge,#e2e8f0);border-radius:14px;width:min(1120px,100%);max-height:92vh;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 24px 60px rgba(0,0,0,0.28);">
+                        <div style="display:flex;justify-content:space-between;align-items:center;padding:16px 22px;border-bottom:1px solid var(--edge,#e2e8f0);background:var(--frame,#f8fafc);">
+                            <div>
+                                <h2 style="margin:0;font-size:18px;font-weight:700;">Stock Report · ${supEsc(s.name || 'Supplier')}</h2>
+                                <div style="font-size:12px;color:#64748b;margin-top:2px;">Products sourced from this supplier and their current inventory levels</div>
+                            </div>
+                            <button type="button" id="ssrClose" style="border:0;background:transparent;font-size:22px;cursor:pointer;color:#64748b;">&times;</button>
+                        </div>
+                        <div id="ssrBody" style="padding:18px 22px;overflow-y:auto;">Loading stock report...</div>
+                    </div>`;
+                document.body.appendChild(backdrop);
+                const close = () => backdrop.remove();
+                backdrop.querySelector('#ssrClose').addEventListener('click', close);
+                backdrop.addEventListener('click', (e) => { if (e.target === backdrop) close(); });
+
+                try {
+                    const res = await fetch(`/api/suppliers/${encodeURIComponent(supplierId)}/stock-report`, { headers: supAuthHeaders(false), credentials: 'include' });
+                    if (!res.ok) throw new Error('Failed to load stock report');
+                    const data = await res.json();
+                    const items = data.items || [];
+                    const totalQty = items.reduce((a, b) => a + Number(b.total_purchased_qty || 0), 0);
+                    const totalStock = items.reduce((a, b) => a + Math.max(0, Number(b.current_stock || 0)), 0);
+                    const totalVal = items.reduce((a, b) => a + Number(b.stock_value || 0), 0);
+                    const lowCount = items.filter(i => i.stock_status !== 'In Stock').length;
+
+                    backdrop.querySelector('#ssrBody').innerHTML = `
+                        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:16px;">
+                            <div style="background:#f8fafc;border:1px solid #cbd5e1;border-radius:10px;padding:10px 12px;"><div style="font-size:10.5px;font-weight:700;color:#64748b;text-transform:uppercase;">Products Supplied</div><div style="font-size:18px;font-weight:800;">${items.length}</div></div>
+                            <div style="background:#eff6ff;border:1px solid #bfdbfe;border-radius:10px;padding:10px 12px;"><div style="font-size:10.5px;font-weight:700;color:#1d4ed8;text-transform:uppercase;">Total Purchased Qty</div><div style="font-size:18px;font-weight:800;color:#1e3a8a;">${totalQty}</div></div>
+                            <div style="background:#ecfdf5;border:1px solid #a7f3d0;border-radius:10px;padding:10px 12px;"><div style="font-size:10.5px;font-weight:700;color:#047857;text-transform:uppercase;">Current Stock Qty</div><div style="font-size:18px;font-weight:800;color:#065f46;">${totalStock}</div></div>
+                            <div style="background:#f8fafc;border:1px solid #cbd5e1;border-radius:10px;padding:10px 12px;"><div style="font-size:10.5px;font-weight:700;color:#475569;text-transform:uppercase;">Current Stock Value</div><div style="font-size:18px;font-weight:800;">${supEsc(supCedi(totalVal))}</div></div>
+                            <div style="background:${lowCount > 0 ? '#fffbeb' : '#f8fafc'};border:1px solid ${lowCount > 0 ? '#fde68a' : '#cbd5e1'};border-radius:10px;padding:10px 12px;"><div style="font-size:10.5px;font-weight:700;color:${lowCount > 0 ? '#b45309' : '#64748b'};text-transform:uppercase;">Low / Out of Stock</div><div style="font-size:18px;font-weight:800;color:${lowCount > 0 ? '#92400e' : '#0f172a'};">${lowCount}</div></div>
+                        </div>
+                        <table data-no-table-tools="1" style="width:100%;border-collapse:collapse;font-size:13px;">
+                            <thead>
+                                <tr style="background:var(--frame,#f8fafc);border-bottom:1px solid var(--edge,#e2e8f0);text-align:left;font-size:11px;text-transform:uppercase;color:#64748b;">
+                                    <th style="padding:9px 8px;">Product</th>
+                                    <th style="padding:9px 8px;">Barcode</th>
+                                    <th style="padding:9px 8px;text-align:right;">Purchased Qty</th>
+                                    <th style="padding:9px 8px;text-align:right;">Current Stock</th>
+                                    <th style="padding:9px 8px;text-align:right;">Cost Price</th>
+                                    <th style="padding:9px 8px;text-align:right;">Stock Value</th>
+                                    <th style="padding:9px 8px;">Status</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                ${items.length ? items.map(it => `
+                                    <tr style="border-bottom:1px solid var(--edge,#f1f5f9);">
+                                        <td style="padding:9px 8px;font-weight:600;">${supEsc(it.name)}</td>
+                                        <td style="padding:9px 8px;font-family:monospace;font-size:12px;">${supEsc(it.barcode)}</td>
+                                        <td style="padding:9px 8px;text-align:right;">${it.total_purchased_qty} ${supEsc(it.unit)}</td>
+                                        <td style="padding:9px 8px;text-align:right;font-weight:700;">${it.current_stock} ${supEsc(it.unit)}</td>
+                                        <td style="padding:9px 8px;text-align:right;">${supEsc(supCedi(it.cost_price))}</td>
+                                        <td style="padding:9px 8px;text-align:right;font-weight:700;">${supEsc(supCedi(it.stock_value))}</td>
+                                        <td style="padding:9px 8px;"><span class="stock-badge ${it.stock_status === 'In Stock' ? 'stock-ok' : (it.stock_status === 'Low Stock' ? 'stock-low' : 'stock-out')}">${supEsc(it.stock_status)}</span></td>
+                                    </tr>`).join('') : '<tr><td colspan="7" style="text-align:center;padding:24px;color:#64748b;">No purchased items linked to this supplier yet.</td></tr>'}
+                            </tbody>
+                        </table>`;
+                } catch (err) {
+                    backdrop.querySelector('#ssrBody').innerHTML = '<div style="padding:20px;color:#b91c1c;">Could not load supplier stock report.</div>';
+                }
+            };
+
+            // 5. Documents & Note Modal
+            window.openSupplierDocsModal = function openSupplierDocsModal(supplierId) {
+                const prev = document.getElementById('okw-sup-docs-modal');
+                if (prev) prev.remove();
+                const s = getSupObj(supplierId);
+                const backdrop = document.createElement('div');
+                backdrop.id = 'okw-sup-docs-modal';
+                backdrop.style.cssText = 'position:fixed;inset:0;background:rgba(15,23,42,0.58);z-index:10075;display:flex;align-items:center;justify-content:center;padding:16px;';
+                backdrop.innerHTML = `
+                    <div role="dialog" aria-modal="true" style="background:var(--sheet,#fff);color:var(--ink,#0f172a);border:1px solid var(--edge,#e2e8f0);border-radius:14px;width:min(820px,100%);max-height:92vh;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 24px 60px rgba(0,0,0,0.28);">
+                        <div style="display:flex;justify-content:space-between;align-items:center;padding:16px 22px;border-bottom:1px solid var(--edge,#e2e8f0);background:var(--frame,#f8fafc);">
+                            <div>
+                                <h2 style="margin:0;font-size:18px;font-weight:700;">Documents &amp; Note · ${supEsc(s.name || 'Supplier')}</h2>
+                                <div style="font-size:12px;color:#64748b;margin-top:2px;">Upload invoices, agreements, payment proofs, or internal notes</div>
+                            </div>
+                            <button type="button" id="sdClose" style="border:0;background:transparent;font-size:22px;cursor:pointer;color:#64748b;">&times;</button>
+                        </div>
+                        <div style="padding:18px 22px;overflow-y:auto;display:flex;flex-direction:column;gap:16px;">
+                            <form id="sdForm" style="background:var(--frame,#f8fafc);border:1px solid var(--edge,#e2e8f0);border-radius:10px;padding:14px;display:flex;flex-direction:column;gap:10px;">
+                                <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;">
+                                    <div>
+                                        <label for="sdTitle" style="display:block;font-size:12px;font-weight:600;margin-bottom:4px;">Title</label>
+                                        <input id="sdTitle" type="text" placeholder="e.g. Price List 2026 / Agreement" class="okw-input" style="width:100%;height:36px;box-sizing:border-box;">
+                                    </div>
+                                    <div>
+                                        <label for="sdFile" style="display:block;font-size:12px;font-weight:600;margin-bottom:4px;">Attach Document (optional)</label>
+                                        <input id="sdFile" type="file" accept=".pdf,.csv,.zip,.doc,.docx,.jpeg,.jpg,.png" style="width:100%;padding:6px;border:1px solid var(--edge-strong,#cbd5e1);border-radius:7px;background:#fff;font-size:12px;box-sizing:border-box;">
+                                        <div style="font-size:11px;color:#64748b;margin-top:2px;">Allowed File: .pdf, .csv, .zip, .doc, .docx, .jpeg, .jpg, .png</div>
+                                    </div>
+                                </div>
+                                <div>
+                                    <label for="sdNote" style="display:block;font-size:12px;font-weight:600;margin-bottom:4px;">Note</label>
+                                    <textarea id="sdNote" rows="2" placeholder="Write a note or description..." class="okw-input" style="width:100%;height:auto;min-height:60px;padding:8px 10px;box-sizing:border-box;"></textarea>
+                                </div>
+                                <div style="display:flex;justify-content:flex-end;">
+                                    <button type="submit" id="sdSaveBtn" class="okw-btn okw-btn-primary" style="height:34px;">Save Document / Note</button>
+                                </div>
+                            </form>
+                            <div id="sdList" style="display:flex;flex-direction:column;gap:8px;">Loading...</div>
+                        </div>
+                    </div>`;
+                document.body.appendChild(backdrop);
+                const close = () => backdrop.remove();
+                backdrop.querySelector('#sdClose').addEventListener('click', close);
+                backdrop.addEventListener('click', (e) => { if (e.target === backdrop) close(); });
+
+                let docFile = null;
+                backdrop.querySelector('#sdFile').addEventListener('change', (e) => {
+                    const f = e.target.files && e.target.files[0];
+                    if (!f) { docFile = null; return; }
+                    if (!SUP_ALLOWED_DOC_RE.test(f.name)) {
+                        showNotification('Unsupported file. Allowed: .pdf, .csv, .zip, .doc, .docx, .jpeg, .jpg, .png', 'error');
+                        e.target.value = '';
+                        docFile = null;
+                        return;
+                    }
+                    if (f.size > SUP_MAX_DOC_BYTES) {
+                        showNotification('Document exceeds 5MB limit', 'error');
+                        e.target.value = '';
+                        docFile = null;
+                        return;
+                    }
+                    const reader = new FileReader();
+                    reader.onload = () => { docFile = { name: f.name, mime: f.type || '', data: String(reader.result || '') }; };
+                    reader.readAsDataURL(f);
+                });
+
+                async function loadDocs() {
+                    const listEl = backdrop.querySelector('#sdList');
+                    try {
+                        const res = await fetch(`/api/suppliers/${encodeURIComponent(supplierId)}/documents`, { headers: supAuthHeaders(false), credentials: 'include' });
+                        if (!res.ok) throw new Error('Load failed');
+                        const data = await res.json();
+                        const docs = data.documents || [];
+                        if (!docs.length) {
+                            listEl.innerHTML = '<div style="text-align:center;padding:22px;color:#64748b;border:1px dashed var(--edge-strong,#cbd5e1);border-radius:10px;">No documents or notes added yet.</div>';
+                            return;
+                        }
+                        listEl.innerHTML = docs.map(d => `
+                            <div style="border:1px solid var(--edge,#e2e8f0);border-radius:10px;padding:12px 14px;display:flex;justify-content:space-between;align-items:flex-start;gap:12px;">
+                                <div style="min-width:0;">
+                                    <div style="font-weight:700;font-size:13.5px;">${supEsc(d.title || 'Note')} ${d.has_file ? `<span style="font-size:11px;font-weight:600;color:#273990;background:#eef2ff;padding:2px 7px;border-radius:999px;margin-left:6px;">${supEsc(d.file_name || 'File')}</span>` : ''}</div>
+                                    ${d.note ? `<div style="font-size:12.5px;color:#334155;margin-top:4px;white-space:pre-wrap;">${supEsc(d.note)}</div>` : ''}
+                                    <div style="font-size:11px;color:#64748b;margin-top:5px;">By ${supEsc(d.created_by_name || 'Staff')} · ${supEsc(supDateTime(d.created_at))}</div>
+                                </div>
+                                <div style="display:flex;gap:6px;flex-shrink:0;">
+                                    ${d.has_file ? `<button type="button" class="okw-btn okw-btn-outline" data-sd-dl="${d.id}" style="height:30px;padding:0 10px;font-size:12px;">Download</button>` : ''}
+                                    <button type="button" class="okw-btn okw-btn-outline" data-sd-del="${d.id}" style="height:30px;padding:0 10px;font-size:12px;color:#b91c1c;border-color:#fecaca;">Delete</button>
+                                </div>
+                            </div>
+                        `).join('');
+                    } catch (_) {
+                        listEl.innerHTML = '<div style="color:#b91c1c;">Failed to load documents &amp; notes.</div>';
+                    }
+                }
+
+                backdrop.querySelector('#sdList').addEventListener('click', async (e) => {
+                    const dlBtn = e.target.closest('[data-sd-dl]');
+                    if (dlBtn) {
+                        const docId = dlBtn.getAttribute('data-sd-dl');
+                        try {
+                            const res = await fetch(`/api/suppliers/${encodeURIComponent(supplierId)}/documents/${encodeURIComponent(docId)}/download`, { headers: supAuthHeaders(false), credentials: 'include' });
+                            if (!res.ok) throw new Error('Download failed');
+                            const f = await res.json();
+                            const a = document.createElement('a');
+                            a.href = f.file_data;
+                            a.download = f.file_name || 'document';
+                            document.body.appendChild(a);
+                            a.click();
+                            a.remove();
+                        } catch (_) {
+                            showNotification('Could not download file', 'error');
+                        }
+                        return;
+                    }
+                    const delBtn = e.target.closest('[data-sd-del]');
+                    if (delBtn) {
+                        const docId = delBtn.getAttribute('data-sd-del');
+                        const ok = await OkwUI.confirm('Delete Entry', 'Delete this document/note permanently?', { confirmText: 'Delete', danger: true });
+                        if (!ok) return;
+                        const res = await fetch(`/api/suppliers/${encodeURIComponent(supplierId)}/documents/${encodeURIComponent(docId)}`, { method: 'DELETE', headers: supAuthHeaders(false), credentials: 'include' });
+                        if (res.ok) { showNotification('Deleted', 'success'); loadDocs(); }
+                        else showNotification('Could not delete entry', 'error');
+                    }
+                });
+
+                backdrop.querySelector('#sdForm').addEventListener('submit', async (e) => {
+                    e.preventDefault();
+                    const title = backdrop.querySelector('#sdTitle').value.trim();
+                    const note = backdrop.querySelector('#sdNote').value.trim();
+                    if (!note && !docFile) return showNotification('Enter a note or attach a document', 'error');
+                    const btn = backdrop.querySelector('#sdSaveBtn');
+                    btn.disabled = true;
+                    try {
+                        const res = await fetch(`/api/suppliers/${encodeURIComponent(supplierId)}/documents`, {
+                            method: 'POST',
+                            headers: supAuthHeaders(true),
+                            credentials: 'include',
+                            body: JSON.stringify({
+                                title,
+                                note,
+                                file_name: docFile ? docFile.name : '',
+                                file_mime: docFile ? docFile.mime : '',
+                                file_data: docFile ? docFile.data : ''
+                            })
+                        });
+                        const d = await res.json().catch(() => ({}));
+                        if (!res.ok) throw new Error(d.message || 'Save failed');
+                        showNotification('Document/note saved', 'success');
+                        backdrop.querySelector('#sdTitle').value = '';
+                        backdrop.querySelector('#sdNote').value = '';
+                        backdrop.querySelector('#sdFile').value = '';
+                        docFile = null;
+                        loadDocs();
+                    } catch (err) {
+                        showNotification(err.message || 'Failed to save', 'error');
+                    } finally {
+                        btn.disabled = false;
+                    }
+                });
+
+                loadDocs();
+            };
+
             const supTbody = document.getElementById('supplierTable');
             if (supTbody) {
                 supTbody.dataset.okwExpandBound = '1';
                 supTbody.addEventListener('click', (e) => {
-                    if (e.target.closest('.btn-edit, .btn-delete')) return;
-                    const stmtBtn = e.target.closest('[data-sup-stmt]');
-                    if (stmtBtn) {
+                    const menuBtn = e.target.closest('.sup-action-trigger');
+                    if (menuBtn) {
                         e.stopPropagation();
-                        window.openSupplierProfileModal(stmtBtn.getAttribute('data-sup-stmt'));
+                        const sup = getSupObj(menuBtn.getAttribute('data-sup-menu-id'));
+                        openSupplierActionMenu(menuBtn, sup);
                         return;
                     }
                     const row = e.target.closest('tr.sup-profile-row[data-sup-id]');
                     if (row) {
-                        window.openSupplierProfileModal(row.getAttribute('data-sup-id'));
+                        window.openSupplierViewModal(row.getAttribute('data-sup-id'));
                     }
                 });
             }
@@ -4431,6 +5092,8 @@ document.getElementById('btnCloseSupStmt').addEventListener('click', function(){
         function openSupplierModal() { 
             document.getElementById('supplierForm').reset();
             document.getElementById('supId').value = '';
+            const ob = document.getElementById('supOpeningBalance');
+            if (ob) ob.value = '0';
             document.getElementById('supplierModalTitle').textContent = 'Add Supplier';
             document.getElementById('supplierModal').classList.add('active'); 
         }
@@ -4445,6 +5108,8 @@ document.getElementById('btnCloseSupStmt').addEventListener('click', function(){
             document.getElementById('supPhone').value = supplier.phone || '';
             document.getElementById('supEmail').value = supplier.email || '';
             document.getElementById('supAddress').value = supplier.address || '';
+            const ob = document.getElementById('supOpeningBalance');
+            if (ob) ob.value = Number(supplier.opening_balance || 0).toFixed(2);
             
             document.getElementById('supplierModalTitle').textContent = 'Edit Supplier';
             document.getElementById('supplierModal').classList.add('active');
@@ -4454,13 +5119,15 @@ document.getElementById('btnCloseSupStmt').addEventListener('click', function(){
             e.preventDefault();
             const idInput = document.getElementById('supId').value;
             const isEdit = idInput !== '';
+            const obEl = document.getElementById('supOpeningBalance');
             
             const supplierData = {
                 name: document.getElementById('supName').value,
                 contact: document.getElementById('supContact').value,
                 phone: document.getElementById('supPhone').value,
                 email: document.getElementById('supEmail').value,
-                address: document.getElementById('supAddress').value
+                address: document.getElementById('supAddress').value,
+                opening_balance: obEl ? (parseFloat(obEl.value) || 0) : 0
             };
 
             try {
