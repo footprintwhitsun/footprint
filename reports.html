@@ -17,7 +17,7 @@
         .app-shell { display: flex; min-height: 100vh; }
         .main-content { flex: 1; margin-left: var(--sidebar-width); min-width: 0; display: flex; flex-direction: column; }
         body.sidebar-collapsed .main-content { margin-left: var(--sidebar-collapsed-width); }
-        .page-wrap { flex: 1; padding: 24px; max-width: 1360px; width: 100%; margin: 0 auto; box-sizing: border-box; }
+        .page-wrap { flex: 1; padding: 24px; max-width: 100%; width: 100%; margin: 0 auto; box-sizing: border-box; }
         @media (max-width: 900px) { .main-content { margin-left: 0; } }
     </style>
     <link rel="stylesheet" href="/portal-skin.css">
@@ -2506,18 +2506,19 @@
                                     btn.addEventListener("click", () => {
                                         const item = filtered[Number(btn.getAttribute("data-idx"))];
                                         if (!item) return;
-                                        const html = `
-                                            <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;font-size:13px;">
-                                                <div><strong>Reference No:</strong> ${esc(item.reference_no || "")}</div>
-                                                <div><strong>Paid on:</strong> ${esc(shortDateFmt(item.paid_on))}</div>
-                                                <div><strong>Amount:</strong> ${esc(cediFmt(item.amount))}</div>
-                                                <div><strong>Supplier:</strong> ${esc(item.supplier || "")}</div>
-                                                <div><strong>Payment Method:</strong> ${esc(item.payment_method || "")}</div>
-                                                <div><strong>Purchase:</strong> ${esc(item.purchase || "")}</div>
-                                                <div style="grid-column:1/-1;"><strong>Notes:</strong> ${esc(item.notes || "—")}</div>
-                                            </div>
-                                        `;
-                                        if (OkwUI.modal) OkwUI.modal({ title: "Purchase Payment Details", bodyHtml: html, confirmLabel: "Close", hideCancel: true });
+                                        OkwUI.openPrintableRecord({
+                                            title: "Purchase Payment Details",
+                                            refNumber: item.reference_no || "",
+                                            date: shortDateFmt(item.paid_on),
+                                            partyLabel: "Supplier",
+                                            partyName: item.supplier || "",
+                                            metaRows: [
+                                                ["Amount", cediFmt(item.amount)],
+                                                ["Payment Method", item.payment_method || "—"],
+                                                ["Purchase", item.purchase || "—"]
+                                            ],
+                                            notes: item.notes || ""
+                                        });
                                     });
                                 });
                             }
@@ -2550,21 +2551,22 @@
                                     btn.addEventListener("click", () => {
                                         const item = filtered[Number(btn.getAttribute("data-idx"))];
                                         if (!item) return;
-                                        const html = `
-                                            <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;font-size:13px;">
-                                                <div><strong>Reference No:</strong> ${esc(item.reference_no || "")}</div>
-                                                <div><strong>Paid on:</strong> ${esc(shortDateFmt(item.paid_on))}</div>
-                                                <div><strong>Amount:</strong> ${esc(cediFmt(item.amount))}</div>
-                                                <div><strong>Age:</strong> ${esc(item.age || "")}</div>
-                                                <div><strong>Customer:</strong> ${esc(item.customer || "")}</div>
-                                                <div><strong>Contact ID:</strong> ${esc(item.contact_id || "—")}</div>
-                                                <div><strong>Customer Group:</strong> ${esc(item.customer_group || "")}</div>
-                                                <div><strong>Payment Method:</strong> ${esc(item.payment_method || "")}</div>
-                                                <div><strong>Sell:</strong> ${esc(item.sell || "")}</div>
-                                                <div><strong>User:</strong> ${esc(item.user || "")}</div>
-                                            </div>
-                                        `;
-                                        if (OkwUI.modal) OkwUI.modal({ title: "Sell Payment Details", bodyHtml: html, confirmLabel: "Close", hideCancel: true });
+                                        OkwUI.openPrintableRecord({
+                                            title: "Sell Payment Details",
+                                            refNumber: item.reference_no || "",
+                                            date: shortDateFmt(item.paid_on),
+                                            partyLabel: "Customer",
+                                            partyName: item.customer || "",
+                                            metaRows: [
+                                                ["Amount", cediFmt(item.amount)],
+                                                ["Age", item.age || "—"],
+                                                ["Contact ID", item.contact_id || "—"],
+                                                ["Customer Group", item.customer_group || "—"],
+                                                ["Payment Method", item.payment_method || "—"],
+                                                ["Sell", item.sell || "—"],
+                                                ["User", item.user || "—"]
+                                            ]
+                                        });
                                     });
                                 });
                             }
@@ -2813,25 +2815,21 @@
                                     btn.addEventListener("click", () => {
                                         const item = filtered[Number(btn.getAttribute("data-idx"))];
                                         if (!item) return;
-                                        const detailHtml = `
-                                            <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;font-size:13px;">
-                                                <div><strong>Reference No:</strong> ${esc(item.reference_no || "")}</div>
-                                                <div><strong>Date:</strong> ${esc(shortDateFmt(item.date))}</div>
-                                                <div><strong>Location:</strong> ${esc(item.location || "")}</div>
-                                                <div><strong>Adjustment Type:</strong> ${esc(item.adjustment_type || "Normal")}</div>
-                                                <div><strong>Product:</strong> ${esc(item.product_name || "")} (${esc(item.product_barcode || "")})</div>
-                                                <div><strong>Qty Adjusted:</strong> ${esc(String(item.qty_adjusted ?? 0))}</div>
-                                                <div><strong>Total Amount:</strong> ${esc(cediFmt(item.total_amount))}</div>
-                                                <div><strong>Amount Recovered:</strong> ${esc(cediFmt(item.total_amount_recovered))}</div>
-                                                <div style="grid-column:1/-1;"><strong>Reason:</strong> ${esc(item.reason || "—")}</div>
-                                                <div style="grid-column:1/-1;"><strong>Added By:</strong> ${esc(item.added_by || "Staff")}</div>
-                                            </div>
-                                        `;
-                                        if (OkwUI.modal) {
-                                            OkwUI.modal({ title: "Stock Adjustment Details", bodyHtml: detailHtml, confirmLabel: "Close", hideCancel: true });
-                                        } else {
-                                            OkwUI.toast(`${item.reference_no}: ${item.product_name} (${cediFmt(item.total_amount)})`, "info");
-                                        }
+                                        OkwUI.openPrintableRecord({
+                                            title: "Stock Adjustment Details",
+                                            refNumber: item.reference_no || "",
+                                            date: shortDateFmt(item.date),
+                                            branch: item.location || "",
+                                            metaRows: [
+                                                ["Adjustment Type", item.adjustment_type || "Normal"],
+                                                ["Product", `${item.product_name || ""} (${item.product_barcode || ""})`],
+                                                ["Qty Adjusted", String(item.qty_adjusted ?? 0)],
+                                                ["Total Amount", cediFmt(item.total_amount)],
+                                                ["Amount Recovered", cediFmt(item.total_amount_recovered)],
+                                                ["Added By", item.added_by || "Staff"]
+                                            ],
+                                            notes: item.reason || ""
+                                        });
                                     });
                                 });
                             }

@@ -644,18 +644,23 @@
             resolvedDate = date || new Date().toLocaleString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
         }
 
-        // 2. Render Document Summary as a clean horizontal table (headers across top, values in one row underneath)
-        const metaTableHtml = summaryFields.length ? `
+        // 2. Render Document Summary as clean stacked tables (max 5 columns per table, remaining columns shared below — zero horizontal scroll)
+        const summaryChunks = [];
+        for (let i = 0; i < summaryFields.length; i += 5) {
+            summaryChunks.push(summaryFields.slice(i, i + 5));
+        }
+        const metaTableHtml = summaryChunks.length ? `
             <div class="pr-section-bar">Document Summary</div>
-            <div style="overflow-x:auto;-webkit-overflow-scrolling:touch;">
-                <table class="pr-col-tbl" data-no-table-tools="1" data-okw-managed="1" style="display:table !important;width:100%;">
-                    <thead>
-                        <tr>${summaryFields.map(([k]) => `<th style="white-space:nowrap;">${escapeHtml(k)}</th>`).join('')}</tr>
-                    </thead>
-                    <tbody>
-                        <tr>${summaryFields.map(([, v]) => `<td style="min-width:110px;">${escapeHtml(v)}</td>`).join('')}</tr>
-                    </tbody>
-                </table>
+            <div style="display:flex;flex-direction:column;gap:8px;">
+                ${summaryChunks.map((chunk, cIdx) => `
+                    <table class="pr-col-tbl" data-no-table-tools="1" data-okw-managed="1" style="display:table !important;width:100%;table-layout:fixed;${cIdx > 0 ? 'margin-top:2px;' : ''}">
+                        <thead>
+                            <tr>${chunk.map(([k]) => `<th style="white-space:normal;word-break:break-word;">${escapeHtml(k)}</th>`).join('')}</tr>
+                        </thead>
+                        <tbody>
+                            <tr>${chunk.map(([, v]) => `<td style="white-space:normal;word-break:break-word;">${escapeHtml(v)}</td>`).join('')}</tr>
+                        </tbody>
+                    </table>`).join('')}
             </div>` : '';
 
         const isStockTakeItems = items.length > 0 && items.some(it => it && (it.old_qty !== undefined || it.new_qty !== undefined || it.variance !== undefined));
@@ -813,7 +818,7 @@
         backdrop.setAttribute('aria-label', title);
         backdrop.style.cssText = 'position:fixed;inset:0;background:rgba(11,16,23,0.62);z-index:10060;display:flex;align-items:center;justify-content:center;padding:16px;';
         backdrop.innerHTML = `
-            <div class="okw-card" style="width:min(1260px, calc(100vw - 32px));max-width:1260px;max-height:92vh;overflow-y:auto;padding:22px 26px;box-shadow:0 20px 50px rgba(0,0,0,0.3);background:#fff;color:#0f172a;">
+            <div class="okw-card" style="width:min(1380px, calc(100vw - 24px));max-width:1380px;max-height:92vh;overflow-y:auto;padding:22px 26px;box-shadow:0 20px 50px rgba(0,0,0,0.3);background:#fff;color:#0f172a;">
                 <style>${sharedDocStyles}</style>
                 ${Array.isArray(opts.actions) && opts.actions.length ? '<div id="okw-pr-extra-actions" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:16px;padding-bottom:12px;border-bottom:1px solid #e2e8f0;"></div>' : ''}
                 <div id="okw-print-record-body">${bodyHtml}</div>
