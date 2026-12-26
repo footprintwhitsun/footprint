@@ -4967,6 +4967,125 @@ app.get('/api/products/:barcode/stock-summary', authenticateToken, async (req, r
     }
 });
 
+// Recalculate Stock Balance (syncs products.stock with sum of branch stock_levels and returns movement reconciliation)
+app.post('/api/products/:barcode/recalculate-stock', authenticateToken, requireRole(MANAGER_ROLES), async (req, res) => {
+    const tenantId = req.user.tenant_id || 1;
+    const barcode = String(req.params.barcode || '').trim();
+    if (!barcode) return res.status(400).json({ message: 'Barcode is required' });
+
+    const client = await pool.connect();
+    try {
+        await client.query('BEGIN');
+        const prodRes = await client.query(
+            'SELECT id, name, barcode, COALESCE(stock, 0) AS stock, COALESCE(stock_levels, \'{}\'::jsonb) AS stock_levels, COALESCE(selling_unit, \'Pc(s)\') AS selling_unit FROM products WHERE barcode = $1 AND COALESCE(tenant_id, 1) = $2 AND deleted_at IS NULL FOR UPDATE',
+            [barcode, tenantId]
+        );
+        if (!prodRes.rows.length) {
+            await client.query('ROLLBACK');
+            return res.status(404).json({ message: 'Product not found' });
+        }
+        const prod = prodRes.rows[0];
+        const prevStock = Number(prod.stock || 0);
+        let levels = prod.stock_levels || {};
+        if (typeof levels === 'string') {
+            try { levels = JSON.parse(levels); } catch (_) { levels = {}; }
+        }
+        if (!levels || typeof levels !== 'object' || Object.keys(levels).length === 0) {
+            const mainName = await mainBranchName(client, tenantId);
+            levels = { [mainName]: prevStock };
+        }
+        const cleanLevels = {};
+        let recalculated = 0;
+        for (const [k, v] of Object.entries(levels)) {
+            const num = toQty(v);
+            cleanLevels[k] = num;
+            recalculated += num;
+        }
+        recalculated = Number(recalculated.toFixed(3));
+
+        // Movement summary for transparency
+        const [purRes, soldRes, adjRes] = await Promise.all([
+            client.query(
+                `SELECT COALESCE(SUM(poi.quantity), 0) AS total_purchased
+                 FROM purchase_order_items poi
+                 JOIN purchase_orders po ON po.id = poi.po_id
+                 WHERE COALESCE(po.tenant_id, 1) = $1
+                   AND LOWER(COALESCE(po.status, '')) IN ('received', 'completed')
+                   AND poi.product_barcode = $2`,
+                [tenantId, barcode]
+            ).catch(() => ({ rows: [{ total_purchased: 0 }] })),
+            client.query(
+                `SELECT COALESCE(SUM(
+                    CASE WHEN COALESCE(t.is_return, false) THEN -1 ELSE 1 END *
+                    COALESCE(NULLIF(elem->>'qty', '')::numeric, NULLIF(elem->>'quantity', '')::numeric, 0) *
+                    COALESCE(NULLIF(elem->>'unit_factor', '')::numeric, 1)
+                 ), 0) AS total_sold
+                 FROM transactions t,
+                      jsonb_array_elements(CASE WHEN jsonb_typeof(t.items) = 'array' THEN t.items ELSE '[]'::jsonb END) AS elem
+                 WHERE COALESCE(t.tenant_id, 1) = $1
+                   AND LOWER(COALESCE(t.status, '')) NOT IN ('deleted', 'voided', 'cancelled')
+                   AND elem->>'barcode' = $2`,
+                [tenantId, barcode]
+            ).catch(() => ({ rows: [{ total_sold: 0 }] })),
+            client.query(
+                `SELECT COALESCE(SUM(COALESCE(quantity_adjusted, 0)), 0) AS total_adjusted
+                 FROM stock_adjustments
+                 WHERE COALESCE(tenant_id, 1) = $1 AND product_barcode = $2`,
+                [tenantId, barcode]
+            ).catch(() => ({ rows: [{ total_adjusted: 0 }] }))
+        ]);
+
+        const totalPurchased = Number(Number(purRes.rows[0]?.total_purchased || 0).toFixed(3));
+        const totalSold = Number(Number(soldRes.rows[0]?.total_sold || 0).toFixed(3));
+        const totalAdjusted = Number(Number(adjRes.rows[0]?.total_adjusted || 0).toFixed(3));
+        const movementNet = Number((totalPurchased - totalSold + totalAdjusted).toFixed(3));
+
+        await client.query(
+            'UPDATE products SET stock = $1::numeric, stock_levels = $2::jsonb WHERE id = $3 AND COALESCE(tenant_id, 1) = $4',
+            [recalculated, JSON.stringify(cleanLevels), prod.id, tenantId]
+        );
+
+        if (Math.abs(recalculated - prevStock) > 0.0005) {
+            await client.query(
+                `INSERT INTO inventory_audit_log (action_type, product_barcode, quantity_before, quantity_after, reference_type, user_id, notes)
+                 VALUES ('Recalculate Stock', $1, $2, $3, 'Product', $4, $5)`,
+                [barcode, prevStock, recalculated, req.user.id || null, `Recalculated stock balance from branch stock_levels (${prevStock} -> ${recalculated})`]
+            ).catch(() => {});
+        }
+
+        await client.query('COMMIT');
+        await logActivity(req, 'RECALCULATE_STOCK_BALANCE', {
+            barcode,
+            name: prod.name,
+            previous_stock: prevStock,
+            recalculated_stock: recalculated,
+            total_purchased: totalPurchased,
+            total_sold: totalSold,
+            total_adjusted: totalAdjusted
+        });
+
+        res.json({
+            success: true,
+            barcode,
+            name: prod.name,
+            unit: prod.selling_unit,
+            previous_stock: prevStock,
+            recalculated_stock: recalculated,
+            branch_levels: cleanLevels,
+            total_purchased: totalPurchased,
+            total_sold: totalSold,
+            total_adjusted: totalAdjusted,
+            movement_net: movementNet
+        });
+    } catch (err) {
+        await client.query('ROLLBACK').catch(() => {});
+        console.error('POST /api/products/:barcode/recalculate-stock error:', err);
+        res.status(500).json({ message: 'Failed to recalculate stock balance' });
+    } finally {
+        client.release();
+    }
+});
+
 // Varying Quantity Prices for a Product
 app.put('/api/products/:id/varying-prices', authenticateToken, requireRole(MANAGER_ROLES), async (req, res) => {
     const tenantId = req.user.tenant_id || 1;

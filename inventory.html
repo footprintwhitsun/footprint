@@ -2770,12 +2770,13 @@
                 <button type="button" role="menuitem" data-prod-act="labels" style="${itemStyle}">Labels</button>
                 <button type="button" role="menuitem" data-prod-act="view" style="${itemStyle}">View</button>
                 <button type="button" role="menuitem" data-prod-act="edit" style="${itemStyle}">Edit</button>
+                <button type="button" role="menuitem" data-prod-act="delete" style="${itemStyle}color:#b91c1c;font-weight:600;">Delete</button>
+                <div style="border-top:1px solid #e2e8f0;margin:4px 0;"></div>
                 <button type="button" role="menuitem" data-prod-act="opening" style="${itemStyle}">Add or edit opening stock</button>
                 <button type="button" role="menuitem" data-prod-act="history" style="${itemStyle}">Product stock history</button>
+                <button type="button" role="menuitem" data-prod-act="recalc" style="${itemStyle}">Recalculate stock balance</button>
                 <button type="button" role="menuitem" data-prod-act="varying" style="${itemStyle}">Varying Quantity Price</button>
                 <button type="button" role="menuitem" data-prod-act="duplicate" style="${itemStyle}">Duplicate Product</button>
-                <div style="border-top:1px solid #e2e8f0;margin:4px 0;"></div>
-                <button type="button" role="menuitem" data-prod-act="delete" style="${itemStyle}color:#b91c1c;font-weight:600;">Delete</button>
             `;
             document.body.appendChild(menu);
 
@@ -2796,11 +2797,12 @@
                 if (act === 'labels') printLabel(barcode);
                 else if (act === 'view') viewProductPrintable(id);
                 else if (act === 'edit') editProduct(id);
+                else if (act === 'delete') deleteProduct(id);
                 else if (act === 'opening') openOpeningStockModal(id);
                 else if (act === 'history') openProductStockHistory(barcode);
+                else if (act === 'recalc') recalculateProductStock(id, barcode);
                 else if (act === 'varying') openVaryingPriceModal(id);
                 else if (act === 'duplicate') duplicateProduct(id);
-                else if (act === 'delete') deleteProduct(id);
             });
         }
 
@@ -3200,6 +3202,75 @@
                 fr.contentWindow.focus();
                 setTimeout(() => fr.contentWindow.print(), 140);
             });
+        }
+
+        async function recalculateProductStock(id, barcode) {
+            const p = products.find(x => x.id === parseInt(id)) || { barcode, name: barcode };
+            if (!barcode) return showNotification('Product barcode is missing', 'error');
+            const token = localStorage.getItem('authToken') || '';
+            try {
+                const res = await fetch(`/api/products/${encodeURIComponent(barcode)}/recalculate-stock`, {
+                    method: 'POST',
+                    headers: token ? { Authorization: `Bearer ${token}` } : {},
+                    credentials: 'include'
+                });
+                const d = await res.json().catch(() => ({}));
+                if (!res.ok) throw new Error(d.message || 'Failed to recalculate stock balance');
+                const unit = d.unit || 'Pc(s)';
+                const esc = (v) => OkwUI.escapeHtml(String(v == null ? '' : v));
+                const branchHtml = Object.entries(d.branch_levels || {}).map(([loc, qty]) =>
+                    `<div style="display:flex;justify-content:space-between;padding:5px 0;border-bottom:1px solid var(--edge,#f1f5f9);"><span>${esc(loc)}</span><strong>${Number(qty || 0).toFixed(2)} ${esc(unit)}</strong></div>`
+                ).join('') || '<div style="color:#64748b;">No branch stock entries</div>';
+
+                const prev = document.getElementById('okw-recalc-stock-modal');
+                if (prev) prev.remove();
+                const backdrop = document.createElement('div');
+                backdrop.id = 'okw-recalc-stock-modal';
+                backdrop.style.cssText = 'position:fixed;inset:0;background:rgba(15,23,42,0.55);z-index:10080;display:flex;align-items:center;justify-content:center;padding:16px;';
+                backdrop.innerHTML = `
+                    <div role="dialog" aria-modal="true" style="background:var(--sheet,#fff);color:var(--ink,#0f172a);border:1px solid var(--edge,#e2e8f0);border-radius:14px;width:min(520px,100%);overflow:hidden;box-shadow:0 24px 60px rgba(0,0,0,0.28);">
+                        <div style="display:flex;justify-content:space-between;align-items:center;padding:14px 20px;border-bottom:1px solid var(--edge,#e2e8f0);background:var(--frame,#f8fafc);">
+                            <div>
+                                <h3 style="margin:0;font-size:16px;font-weight:700;">Stock Balance Recalculated</h3>
+                                <div style="font-size:12px;color:#64748b;">${esc(d.name || p.name)} (${esc(d.barcode)})</div>
+                            </div>
+                            <button type="button" id="rcCloseX" style="border:0;background:transparent;font-size:22px;cursor:pointer;color:#64748b;">&times;</button>
+                        </div>
+                        <div style="padding:16px 20px;display:flex;flex-direction:column;gap:14px;font-size:13px;">
+                            <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+                                <div style="background:#f8fafc;border:1px solid #cbd5e1;border-radius:10px;padding:10px 12px;">
+                                    <div style="font-size:11px;font-weight:700;color:#64748b;text-transform:uppercase;">Previous Total</div>
+                                    <div style="font-size:18px;font-weight:800;margin-top:2px;">${Number(d.previous_stock || 0).toFixed(2)} ${esc(unit)}</div>
+                                </div>
+                                <div style="background:#ecfdf5;border:1px solid #a7f3d0;border-radius:10px;padding:10px 12px;">
+                                    <div style="font-size:11px;font-weight:700;color:#047857;text-transform:uppercase;">Recalculated Total</div>
+                                    <div style="font-size:18px;font-weight:800;color:#065f46;margin-top:2px;">${Number(d.recalculated_stock || 0).toFixed(2)} ${esc(unit)}</div>
+                                </div>
+                            </div>
+                            <div style="border:1px solid var(--edge,#e2e8f0);border-radius:10px;padding:10px 14px;">
+                                <div style="font-size:11.5px;font-weight:700;text-transform:uppercase;color:#64748b;margin-bottom:6px;">Branch Breakdown</div>
+                                ${branchHtml}
+                            </div>
+                            <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;font-size:12px;text-align:center;">
+                                <div style="background:#eff6ff;border-radius:8px;padding:8px;"><div style="color:#1d4ed8;font-weight:600;">Purchased</div><strong>${Number(d.total_purchased || 0).toFixed(2)}</strong></div>
+                                <div style="background:#fffbeb;border-radius:8px;padding:8px;"><div style="color:#b45309;font-weight:600;">Sold</div><strong>${Number(d.total_sold || 0).toFixed(2)}</strong></div>
+                                <div style="background:#f1f5f9;border-radius:8px;padding:8px;"><div style="color:#475569;font-weight:600;">Adjusted</div><strong>${Number(d.total_adjusted || 0).toFixed(2)}</strong></div>
+                            </div>
+                        </div>
+                        <div style="display:flex;justify-content:flex-end;padding:12px 20px;border-top:1px solid var(--edge,#e2e8f0);background:var(--frame,#f8fafc);">
+                            <button type="button" id="rcOk" class="okw-btn okw-btn-primary">Done</button>
+                        </div>
+                    </div>`;
+                document.body.appendChild(backdrop);
+                const close = () => backdrop.remove();
+                backdrop.querySelector('#rcCloseX').addEventListener('click', close);
+                backdrop.querySelector('#rcOk').addEventListener('click', close);
+                backdrop.addEventListener('click', (e) => { if (e.target === backdrop) close(); });
+                showNotification(`Stock balance synced (${Number(d.previous_stock || 0).toFixed(2)} → ${Number(d.recalculated_stock || 0).toFixed(2)})`, 'success');
+                if (typeof loadInventory === 'function') loadInventory();
+            } catch (err) {
+                showNotification(err.message || 'Could not recalculate stock balance', 'error');
+            }
         }
 
         function duplicateProduct(id) {
