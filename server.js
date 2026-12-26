@@ -11153,13 +11153,101 @@ app.post('/api/settings/auth-code', authenticateToken, requireRole(MANAGER_ROLES
 
 // ============ CUSTOMER MANAGEMENT ENDPOINTS ============
 
+let customerExtSchemaReady = false;
+async function ensureCustomerExtendedSchema() {
+    if (customerExtSchemaReady) return;
+    const ddl = adminPool || pool;
+    try {
+        await ddl.query(`
+            ALTER TABLE customers ADD COLUMN IF NOT EXISTS opening_balance NUMERIC(12,2) DEFAULT 0;
+            ALTER TABLE customers ADD COLUMN IF NOT EXISTS opening_balance_paid NUMERIC(12,2) DEFAULT 0;
+            ALTER TABLE customer_payments ADD COLUMN IF NOT EXISTS tenant_id INTEGER DEFAULT 1;
+            ALTER TABLE customer_payments ADD COLUMN IF NOT EXISTS payment_method VARCHAR(40) DEFAULT 'cash';
+            ALTER TABLE customer_payments ADD COLUMN IF NOT EXISTS paid_on TIMESTAMPTZ DEFAULT NOW();
+            ALTER TABLE customer_payments ADD COLUMN IF NOT EXISTS reference VARCHAR(120) DEFAULT '';
+            ALTER TABLE customer_payments ADD COLUMN IF NOT EXISTS notes TEXT DEFAULT '';
+            ALTER TABLE customer_payments ADD COLUMN IF NOT EXISTS document_name VARCHAR(255) DEFAULT '';
+            ALTER TABLE customer_payments ADD COLUMN IF NOT EXISTS document_mime VARCHAR(120) DEFAULT '';
+            ALTER TABLE customer_payments ADD COLUMN IF NOT EXISTS document_data TEXT DEFAULT '';
+            CREATE TABLE IF NOT EXISTS customer_documents (
+                id SERIAL PRIMARY KEY,
+                tenant_id INTEGER NOT NULL DEFAULT 1,
+                customer_id INTEGER NOT NULL,
+                kind VARCHAR(20) DEFAULT 'document',
+                title VARCHAR(255) DEFAULT '',
+                note TEXT DEFAULT '',
+                file_name VARCHAR(255) DEFAULT '',
+                file_mime VARCHAR(120) DEFAULT '',
+                file_data TEXT DEFAULT '',
+                created_by INTEGER NULL,
+                created_by_name VARCHAR(120) DEFAULT '',
+                created_at TIMESTAMPTZ DEFAULT NOW()
+            );
+        `);
+        customerExtSchemaReady = true;
+    } catch (e) {
+        console.warn('Customer extended schema notice:', e.message);
+    }
+}
+
 app.get('/api/customers', authenticateToken, async (req, res) => {
     const tenantId = req.user.tenant_id || 1;
     try {
-        const result = await pool.query('SELECT * FROM customers WHERE COALESCE(tenant_id, 1) = $1 AND deleted_at IS NULL ORDER BY name', [tenantId]);
+        await ensureCustomerExtendedSchema();
+        const [result, bizProfile, txAgg, payAgg] = await Promise.all([
+            pool.query('SELECT * FROM customers WHERE COALESCE(tenant_id, 1) = $1 AND deleted_at IS NULL ORDER BY name', [tenantId]),
+            resolveTenantBusinessProfile(tenantId, req.user.store_id || null).catch(() => ({})),
+            pool.query(
+                `SELECT customer_id,
+                        COUNT(*)::int AS sales_count,
+                        COALESCE(SUM(total_amount), 0) AS total_sales,
+                        COALESCE(SUM(CASE WHEN COALESCE(paid_amount, 0) <= 0 AND COALESCE(balance_due, 0) <= 0 AND status = 'completed' AND COALESCE(is_return, false) = false THEN total_amount ELSE COALESCE(paid_amount, 0) END), 0) AS total_paid_tx,
+                        COALESCE(SUM(COALESCE(balance_due, 0)), 0) AS total_due_tx
+                 FROM transactions
+                 WHERE customer_id IS NOT NULL
+                   AND COALESCE(tenant_id, 1) = $1
+                   AND LOWER(COALESCE(status, '')) NOT IN ('deleted', 'voided', 'cancelled')
+                 GROUP BY customer_id`,
+                [tenantId]
+            ).catch(() => ({ rows: [] })),
+            pool.query(
+                `SELECT customer_id, COALESCE(SUM(amount), 0) AS debt_paid
+                 FROM customer_payments
+                 WHERE customer_id IS NOT NULL AND COALESCE(tenant_id, 1) = $1
+                 GROUP BY customer_id`,
+                [tenantId]
+            ).catch(() => ({ rows: [] }))
+        ]);
+        const businessName = (bizProfile && bizProfile.store_name) || 'OKWESIWA CO LTD';
+        const txMap = new Map(txAgg.rows.map(r => [String(r.customer_id), r]));
+        const payMap = new Map(payAgg.rows.map(r => [String(r.customer_id), Number(r.debt_paid || 0)]));
+        const enriched = result.rows.map(c => {
+            const tx = txMap.get(String(c.id)) || {};
+            const extraPaid = payMap.get(String(c.id)) || 0;
+            const totalSales = Number(Number(tx.total_sales || 0).toFixed(2));
+            const totalPaid = Number((Number(tx.total_paid_tx || 0) + extraPaid).toFixed(2));
+            const openingBal = Number(c.opening_balance || 0);
+            const openingPaid = Number(c.opening_balance_paid || 0);
+            const openingDue = Math.max(0, Number((openingBal - openingPaid).toFixed(2)));
+            const currentBal = Math.max(0, Number(c.current_balance || 0));
+            return {
+                ...c,
+                business_name: businessName,
+                sales_count: Number(tx.sales_count || 0),
+                total_sales: totalSales,
+                total_paid: totalPaid,
+                total_sale_due: currentBal,
+                opening_balance: openingBal,
+                opening_balance_paid: openingPaid,
+                opening_balance_due: openingDue
+            };
+        });
         await logActivity(req, 'VIEW_CUSTOMER_LIST');
-        res.json(result.rows);
-    } catch (err) { res.status(500).json({ message: 'Server error' }); }
+        res.json(enriched);
+    } catch (err) {
+        console.error('GET /api/customers error:', err);
+        res.status(500).json({ message: 'Server error' });
+    }
 });
 
 app.post('/api/customers', authenticateToken, requireRole(PAGE_ROLES.STAFF_ALL), async (req, res) => {
@@ -11204,12 +11292,33 @@ app.post('/api/customers', authenticateToken, requireRole(PAGE_ROLES.STAFF_ALL),
 });
 
 app.post('/api/customers/:id/payment', authenticateToken, requireRole(PAGE_ROLES.STAFF_ALL), async (req, res) => {
+    await ensureCustomerExtendedSchema();
     const { id } = req.params;
     const tenantId = req.user.tenant_id || 1;
     const paid = parseFloat(req.body.amount);
     if (!Number.isFinite(paid) || paid <= 0) {
         return res.status(400).json({ message: 'amount must be a positive number' });
     }
+    const {
+        payment_method = 'cash',
+        paid_on = null,
+        reference = '',
+        notes = '',
+        apply_to = '',
+        document_name = '',
+        document_mime = '',
+        document_data = ''
+    } = req.body || {};
+    const cleanDocName = String(document_name || '').trim().slice(0, 255);
+    const cleanDocMime = String(document_mime || '').trim().slice(0, 120);
+    const cleanDocData = String(document_data || '');
+    if (cleanDocName && !SUPPLIER_ALLOWED_DOC_EXT.test(cleanDocName)) {
+        return res.status(400).json({ message: 'Unsupported file type. Allowed: .pdf, .csv, .zip, .doc, .docx, .jpeg, .jpg, .png' });
+    }
+    if (cleanDocData.length > SUPPLIER_MAX_DOC_DATA_LEN) {
+        return res.status(400).json({ message: 'Attached document exceeds the 5MB limit' });
+    }
+    const resolvedPaidOn = (paid_on && !Number.isNaN(new Date(paid_on).getTime())) ? new Date(paid_on) : new Date();
     const userId = req.user.id;
 
     const client = await pool.connect();
@@ -11217,46 +11326,203 @@ app.post('/api/customers/:id/payment', authenticateToken, requireRole(PAGE_ROLES
         await client.query('BEGIN');
 
         const curRes = await client.query(
-            'SELECT id, current_balance FROM customers WHERE id = $1 AND COALESCE(tenant_id, 1) = $2 AND deleted_at IS NULL FOR UPDATE',
+            'SELECT id, name, current_balance, COALESCE(opening_balance, 0) AS opening_balance, COALESCE(opening_balance_paid, 0) AS opening_balance_paid FROM customers WHERE id = $1 AND COALESCE(tenant_id, 1) = $2 AND deleted_at IS NULL FOR UPDATE',
             [id, tenantId]
         );
         if (curRes.rows.length === 0) {
             await client.query('ROLLBACK');
             return res.status(404).json({ message: 'Customer not found' });
         }
-        const currentBal = Number(curRes.rows[0].current_balance || 0);
-        if (paid > currentBal + 0.01) {
-            await client.query('ROLLBACK');
-            return res.status(400).json({ message: `Payment exceeds customer balance (owed: GH₵ ${currentBal.toFixed(2)})` });
-        }
+        const cur = curRes.rows[0];
+        let newBalance = Number(cur.current_balance || 0);
 
-        const custRes = await client.query(
-            'UPDATE customers SET current_balance = GREATEST(0, current_balance - $1) WHERE id = $2 AND COALESCE(tenant_id, 1) = $3 RETURNING current_balance',
-            [paid, id, tenantId]
-        );
-        const newBalance = custRes.rows[0].current_balance;
+        if (apply_to === 'opening') {
+            const openingDue = Math.max(0, Number(cur.opening_balance || 0) - Number(cur.opening_balance_paid || 0));
+            if (paid > openingDue + 0.01) {
+                await client.query('ROLLBACK');
+                return res.status(400).json({ message: `Payment exceeds opening balance due (GH₵ ${openingDue.toFixed(2)})` });
+            }
+            await client.query(
+                'UPDATE customers SET opening_balance_paid = COALESCE(opening_balance_paid, 0) + $1 WHERE id = $2 AND COALESCE(tenant_id, 1) = $3',
+                [paid, id, tenantId]
+            );
+        } else {
+            if (paid > newBalance + 0.01) {
+                await client.query('ROLLBACK');
+                return res.status(400).json({ message: `Payment exceeds customer balance (owed: GH₵ ${newBalance.toFixed(2)})` });
+            }
+            const custRes = await client.query(
+                'UPDATE customers SET current_balance = GREATEST(0, current_balance - $1) WHERE id = $2 AND COALESCE(tenant_id, 1) = $3 RETURNING current_balance',
+                [paid, id, tenantId]
+            );
+            newBalance = custRes.rows[0].current_balance;
+        }
 
         // Record Payment for Statement
         await client.query(
-            'INSERT INTO customer_payments (customer_id, amount, recorded_by) VALUES ($1, $2, $3)',
-            [id, paid, userId]
+            `INSERT INTO customer_payments (tenant_id, customer_id, amount, recorded_by, payment_method, paid_on, reference, notes, document_name, document_mime, document_data)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+            [tenantId, id, paid, userId, String(payment_method || 'cash'), resolvedPaidOn, String(reference || '').trim(), String(notes || '').trim(), cleanDocName, cleanDocMime, cleanDocData]
         );
 
         // Add to Ledger (Part 2)
         await client.query(
             `INSERT INTO customer_ledger (customer_id, date, description, type, credit, balance) 
-             VALUES ($1, NOW(), 'Payment Received', 'PAYMENT', $2, $3)`,
-            [id, paid, newBalance]
+             VALUES ($1, $4, $5, 'PAYMENT', $2, $3)`,
+            [id, paid, newBalance, resolvedPaidOn, notes ? `Payment Received — ${String(notes).slice(0, 120)}` : 'Payment Received']
         );
 
+        // Mirror attached payment document into customer_documents
+        if (cleanDocName && cleanDocData) {
+            await client.query(
+                `INSERT INTO customer_documents (tenant_id, customer_id, kind, title, note, file_name, file_mime, file_data, created_by, created_by_name)
+                 VALUES ($1, $2, 'document', $3, $4, $5, $6, $7, $8, $9)`,
+                [
+                    tenantId,
+                    id,
+                    `Payment Receipt (${paid.toFixed(2)})`,
+                    String(notes || `Attached to ${payment_method} payment on ${resolvedPaidOn.toISOString().slice(0, 10)}`).trim(),
+                    cleanDocName,
+                    cleanDocMime,
+                    cleanDocData,
+                    userId || null,
+                    String(req.user.name || req.user.username || 'Staff')
+                ]
+            );
+        }
+
         await client.query('COMMIT');
-        await logActivity(req, 'CUSTOMER_DEBT_PAYMENT', { customerId: id, amount: paid });
-        res.json({ success: true });
+        await logActivity(req, 'CUSTOMER_DEBT_PAYMENT', { customerId: id, amount: paid, payment_method, apply_to: apply_to || 'balance', has_document: Boolean(cleanDocName) });
+        res.json({ success: true, new_balance: newBalance });
     } catch (err) {
-        await client.query('ROLLBACK');
+        await client.query('ROLLBACK').catch(() => {});
+        console.error('POST /api/customers/:id/payment error:', err);
         res.status(500).json({ message: 'Error processing payment' });
     } finally {
         client.release();
+    }
+});
+
+// Customer Sales History
+app.get('/api/customers/:id/sales', authenticateToken, requireRole(PAGE_ROLES.STAFF_ALL), async (req, res) => {
+    const customerId = parseInt(req.params.id, 10);
+    if (!Number.isFinite(customerId) || customerId <= 0) return res.status(400).json({ message: 'Invalid customer ID' });
+    const tenantId = req.user.tenant_id || 1;
+    try {
+        const custRes = await pool.query('SELECT id, name FROM customers WHERE id = $1 AND COALESCE(tenant_id, 1) = $2 AND deleted_at IS NULL', [customerId, tenantId]);
+        if (!custRes.rows.length) return res.status(404).json({ message: 'Customer not found' });
+        const txRes = await pool.query(
+            `SELECT id, receipt_number, created_at, store_location, payment_method, status, is_return,
+                    total_amount,
+                    CASE WHEN COALESCE(paid_amount, 0) <= 0 AND COALESCE(balance_due, 0) <= 0 AND status = 'completed' AND COALESCE(is_return, false) = false
+                         THEN COALESCE(total_amount, 0)
+                         ELSE COALESCE(paid_amount, 0)
+                    END AS paid_amount,
+                    COALESCE(balance_due, 0) AS balance_due,
+                    items
+             FROM transactions
+             WHERE customer_id = $1
+               AND COALESCE(tenant_id, 1) = $2
+               AND LOWER(COALESCE(status, '')) NOT IN ('deleted', 'voided', 'cancelled')
+             ORDER BY created_at DESC, id DESC
+             LIMIT 300`,
+            [customerId, tenantId]
+        );
+        res.json({ customer: custRes.rows[0], sales: txRes.rows });
+    } catch (err) {
+        console.error('GET /api/customers/:id/sales error:', err);
+        res.status(500).json({ message: 'Failed to load customer sales' });
+    }
+});
+
+// Customer Documents & Notes
+app.get('/api/customers/:id/documents', authenticateToken, requireRole(PAGE_ROLES.STAFF_ALL), async (req, res) => {
+    await ensureCustomerExtendedSchema();
+    const customerId = parseInt(req.params.id, 10);
+    if (!Number.isFinite(customerId) || customerId <= 0) return res.status(400).json({ message: 'Invalid customer ID' });
+    const tenantId = req.user.tenant_id || 1;
+    try {
+        const docsRes = await pool.query(
+            `SELECT id, kind, title, note, file_name, file_mime, (LENGTH(COALESCE(file_data, '')) > 0) AS has_file, created_by_name, created_at
+             FROM customer_documents
+             WHERE customer_id = $1 AND COALESCE(tenant_id, 1) = $2
+             ORDER BY created_at DESC, id DESC`,
+            [customerId, tenantId]
+        );
+        res.json({ documents: docsRes.rows });
+    } catch (err) {
+        res.status(500).json({ message: 'Failed to load customer documents' });
+    }
+});
+
+app.get('/api/customers/:id/documents/:docId/download', authenticateToken, requireRole(PAGE_ROLES.STAFF_ALL), async (req, res) => {
+    await ensureCustomerExtendedSchema();
+    const customerId = parseInt(req.params.id, 10);
+    const docId = parseInt(req.params.docId, 10);
+    if (!Number.isFinite(customerId) || !Number.isFinite(docId)) return res.status(400).json({ message: 'Invalid ID' });
+    const tenantId = req.user.tenant_id || 1;
+    try {
+        const r = await pool.query(
+            'SELECT file_name, file_mime, file_data FROM customer_documents WHERE id = $1 AND customer_id = $2 AND COALESCE(tenant_id, 1) = $3',
+            [docId, customerId, tenantId]
+        );
+        if (!r.rows.length || !r.rows[0].file_data) return res.status(404).json({ message: 'Document not found' });
+        res.json(r.rows[0]);
+    } catch (err) {
+        res.status(500).json({ message: 'Failed to download document' });
+    }
+});
+
+app.post('/api/customers/:id/documents', authenticateToken, requireRole(PAGE_ROLES.STAFF_ALL), async (req, res) => {
+    await ensureCustomerExtendedSchema();
+    const customerId = parseInt(req.params.id, 10);
+    if (!Number.isFinite(customerId) || customerId <= 0) return res.status(400).json({ message: 'Invalid customer ID' });
+    const tenantId = req.user.tenant_id || 1;
+    const title = String(req.body?.title || '').trim().slice(0, 255);
+    const note = String(req.body?.note || '').trim();
+    const fileName = String(req.body?.file_name || '').trim().slice(0, 255);
+    const fileMime = String(req.body?.file_mime || '').trim().slice(0, 120);
+    const fileData = String(req.body?.file_data || '');
+    if (!note && !fileData) return res.status(400).json({ message: 'Provide a note or attach a document' });
+    if (fileName && !SUPPLIER_ALLOWED_DOC_EXT.test(fileName)) {
+        return res.status(400).json({ message: 'Unsupported file type. Allowed: .pdf, .csv, .zip, .doc, .docx, .jpeg, .jpg, .png' });
+    }
+    if (fileData.length > SUPPLIER_MAX_DOC_DATA_LEN) {
+        return res.status(400).json({ message: 'Document exceeds the 5MB limit' });
+    }
+    try {
+        const custOk = await pool.query('SELECT id FROM customers WHERE id = $1 AND COALESCE(tenant_id, 1) = $2 AND deleted_at IS NULL', [customerId, tenantId]);
+        if (!custOk.rows.length) return res.status(404).json({ message: 'Customer not found' });
+        const kind = fileData ? 'document' : 'note';
+        const ins = await pool.query(
+            `INSERT INTO customer_documents (tenant_id, customer_id, kind, title, note, file_name, file_mime, file_data, created_by, created_by_name)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+             RETURNING id, kind, title, note, file_name, file_mime, (LENGTH(COALESCE(file_data, '')) > 0) AS has_file, created_by_name, created_at`,
+            [tenantId, customerId, kind, title || (fileData ? fileName : 'Customer Note'), note, fileName, fileMime, fileData, req.user.id || null, String(req.user.name || req.user.username || 'Staff')]
+        );
+        await logActivity(req, 'ADD_CUSTOMER_DOCUMENT', { customer_id: customerId, kind, title: ins.rows[0].title, file_name: fileName });
+        res.status(201).json({ success: true, document: ins.rows[0] });
+    } catch (err) {
+        res.status(500).json({ message: 'Failed to save document/note' });
+    }
+});
+
+app.delete('/api/customers/:id/documents/:docId', authenticateToken, requireRole(MANAGER_ROLES), async (req, res) => {
+    await ensureCustomerExtendedSchema();
+    const customerId = parseInt(req.params.id, 10);
+    const docId = parseInt(req.params.docId, 10);
+    if (!Number.isFinite(customerId) || !Number.isFinite(docId)) return res.status(400).json({ message: 'Invalid ID' });
+    const tenantId = req.user.tenant_id || 1;
+    try {
+        const del = await pool.query(
+            'DELETE FROM customer_documents WHERE id = $1 AND customer_id = $2 AND COALESCE(tenant_id, 1) = $3 RETURNING id',
+            [docId, customerId, tenantId]
+        );
+        if (!del.rows.length) return res.status(404).json({ message: 'Document/note not found' });
+        await logActivity(req, 'DELETE_CUSTOMER_DOCUMENT', { customer_id: customerId, doc_id: docId });
+        res.json({ success: true });
+    } catch (err) {
+        res.status(500).json({ message: 'Failed to delete document/note' });
     }
 });
 
@@ -11270,38 +11536,56 @@ app.get('/api/customers/:id', authenticateToken, async (req, res) => {
 });
 
 app.put('/api/customers/:id', authenticateToken, requireRole(MANAGER_ROLES), async (req, res) => {
+    await ensureCustomerExtendedSchema();
     const { id } = req.params;
     const tenantId = req.user.tenant_id || 1;
-    const { name, phone, email, creditLimit } = req.body;
+    const { name, phone, email, creditLimit, company_name, site_location, customer_type, status, opening_balance } = req.body;
 
     try {
         const currentRes = await pool.query('SELECT * FROM customers WHERE id = $1 AND COALESCE(tenant_id, 1) = $2 AND deleted_at IS NULL', [id, tenantId]);
         if (currentRes.rows.length === 0) return res.status(404).json({ message: 'Customer not found' });
 
         const current = currentRes.rows[0];
-        const newName = name || current.name;
-        const newPhone = phone || current.phone;
-        const newEmail = email || current.email;
+        const newName = name !== undefined && String(name).trim() ? String(name).trim() : current.name;
+        const newPhone = phone !== undefined ? String(phone).trim() : current.phone;
+        const newEmail = email !== undefined ? String(email).trim() : current.email;
+        const newCompany = company_name !== undefined ? String(company_name).trim() : (current.company_name || '');
+        const newSite = site_location !== undefined ? String(site_location).trim() : (current.site_location || '');
+        const newType = customer_type !== undefined ? String(customer_type).trim() : (current.customer_type || 'Retail');
+        const newStatus = status !== undefined ? (String(status).toLowerCase() === 'inactive' ? 'Inactive' : 'Active') : (current.status || 'Active');
+        const newOpening = (opening_balance !== undefined && opening_balance !== null && opening_balance !== '') ? Math.max(0, Number(opening_balance) || 0) : Number(current.opening_balance || 0);
 
         let message = 'Customer updated successfully';
         let newLimit = current.credit_limit;
 
         // Handle Credit Limit Change
-        if (creditLimit !== undefined && parseFloat(creditLimit) !== parseFloat(current.credit_limit)) {
+        if (creditLimit !== undefined && creditLimit !== '' && parseFloat(creditLimit) !== parseFloat(current.credit_limit)) {
             if (req.user.role === 'super_admin' || req.user.role === 'ceo' || req.user.role === 'admin') {
-                newLimit = parseFloat(creditLimit);
-                await pool.query('UPDATE customers SET name = $1, phone = $2, email = $3, credit_limit = $4, pending_credit_limit = NULL WHERE id = $5 AND COALESCE(tenant_id, 1) = $6', [newName, newPhone, newEmail, newLimit, id, tenantId]);
+                newLimit = Math.max(0, parseFloat(creditLimit) || 0);
+                await pool.query(
+                    'UPDATE customers SET name = $1, phone = $2, email = $3, company_name = $4, site_location = $5, customer_type = $6, status = $7, opening_balance = $8, credit_limit = $9, pending_credit_limit = NULL WHERE id = $10 AND COALESCE(tenant_id, 1) = $11',
+                    [newName, newPhone, newEmail, newCompany, newSite, newType, newStatus, newOpening, newLimit, id, tenantId]
+                );
             } else {
-                await pool.query('UPDATE customers SET name = $1, phone = $2, email = $3, pending_credit_limit = $4 WHERE id = $5 AND COALESCE(tenant_id, 1) = $6', [newName, newPhone, newEmail, parseFloat(creditLimit), id, tenantId]);
+                await pool.query(
+                    'UPDATE customers SET name = $1, phone = $2, email = $3, company_name = $4, site_location = $5, customer_type = $6, status = $7, opening_balance = $8, pending_credit_limit = $9 WHERE id = $10 AND COALESCE(tenant_id, 1) = $11',
+                    [newName, newPhone, newEmail, newCompany, newSite, newType, newStatus, newOpening, Math.max(0, parseFloat(creditLimit) || 0), id, tenantId]
+                );
                 message = 'Credit limit increase requested. Sent to CEO for approval.';
             }
         } else {
-            await pool.query('UPDATE customers SET name = $1, phone = $2, email = $3 WHERE id = $4 AND COALESCE(tenant_id, 1) = $5', [newName, newPhone, newEmail, id, tenantId]);
+            await pool.query(
+                'UPDATE customers SET name = $1, phone = $2, email = $3, company_name = $4, site_location = $5, customer_type = $6, status = $7, opening_balance = $8 WHERE id = $9 AND COALESCE(tenant_id, 1) = $10',
+                [newName, newPhone, newEmail, newCompany, newSite, newType, newStatus, newOpening, id, tenantId]
+            );
         }
 
-        await logActivity(req, 'UPDATE_CUSTOMER', { id, creditLimit: newLimit });
+        await logActivity(req, 'UPDATE_CUSTOMER', { id, creditLimit: newLimit, opening_balance: newOpening });
         res.json({ success: true, message });
-    } catch (err) { res.status(500).json({ message: 'Error updating customer' }); }
+    } catch (err) {
+        console.error('PUT /api/customers/:id error:', err);
+        res.status(500).json({ message: 'Error updating customer' });
+    }
 });
 
 app.delete('/api/customers/:id', authenticateToken, requireRole(MANAGER_ROLES), async (req, res) => {
