@@ -1,10 +1,17 @@
-// Default Node.js process timezone to Ghana (Africa/Accra, GMT/UTC+0)
-if (!process.env.TZ) {
-    process.env.TZ = 'Africa/Accra';
-}
+// Force Node.js process timezone to Ghana (Africa/Accra, GMT/UTC+0) unless APP_TIMEZONE overrides it.
+// Using unconditional assignment ensures a hosting provider's TZ (e.g. CET / Europe/Berlin / UTC+1)
+// never shifts naive timestamps by an hour.
 const DEFAULT_TIMEZONE = process.env.APP_TIMEZONE || 'Africa/Accra';
+process.env.TZ = DEFAULT_TIMEZONE;
 
-const { Pool } = require('pg');
+const { Pool, types } = require('pg');
+// Parse PostgreSQL TIMESTAMP WITHOUT TIME ZONE (OID 1114) as UTC/Ghana time (GMT+0)
+// instead of the Node host's local timezone (which shifted e.g. 11:27 -> 10:27 on UTC+1 hosts).
+types.setTypeParser(1114, (val) => {
+    if (!val) return null;
+    const iso = String(val).replace(' ', 'T');
+    return new Date(/(Z|[+-]\d{2}(:?\d{2})?)$/i.test(iso) ? iso : `${iso}Z`);
+});
 const { AsyncLocalStorage } = require('async_hooks');
 
 // SaaS RLS Wrapper Context Tracking
