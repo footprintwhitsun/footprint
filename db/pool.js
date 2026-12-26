@@ -1,3 +1,9 @@
+// Default Node.js process timezone to Ghana (Africa/Accra, GMT/UTC+0)
+if (!process.env.TZ) {
+    process.env.TZ = 'Africa/Accra';
+}
+const DEFAULT_TIMEZONE = process.env.APP_TIMEZONE || 'Africa/Accra';
+
 const { Pool } = require('pg');
 const { AsyncLocalStorage } = require('async_hooks');
 
@@ -112,23 +118,30 @@ try {
                 if (client.__currentSessionKey !== tenantKey) {
                     try {
                         await client.query(
-                            `SELECT set_config('app.current_tenant', $1, false), set_config('app.is_super_admin', $2, false)`,
-                            [ctx.isSuperAdmin ? '' : (ctx.tenantId ? ctx.tenantId.toString() : '1'), ctx.isSuperAdmin ? 'true' : 'false']
+                            `SELECT set_config('app.current_tenant', $1, false), set_config('app.is_super_admin', $2, false), set_config('TimeZone', $3, false)`,
+                            [ctx.isSuperAdmin ? '' : (ctx.tenantId ? ctx.tenantId.toString() : '1'), ctx.isSuperAdmin ? 'true' : 'false', DEFAULT_TIMEZONE]
                         );
                         client.__currentSessionKey = tenantKey;
                     } catch (e) {
                         console.error('Failed to set tenant config on client:', e.message);
                     }
                 }
-            } else if (rlsBootstrapComplete && client.__currentSessionKey) {
-                try {
-                    await client.query(
-                        `SELECT set_config('app.current_tenant', $1, false), set_config('app.is_super_admin', $2, false)`,
-                        ['1', 'false']
-                    );
-                    client.__currentSessionKey = '1:false';
-                } catch (e) {
-                    console.error('Failed to reset tenant config on client:', e.message);
+            } else {
+                if (rlsBootstrapComplete && client.__currentSessionKey) {
+                    try {
+                        await client.query(
+                            `SELECT set_config('app.current_tenant', $1, false), set_config('app.is_super_admin', $2, false), set_config('TimeZone', $3, false)`,
+                            ['1', 'false', DEFAULT_TIMEZONE]
+                        );
+                        client.__currentSessionKey = '1:false';
+                    } catch (e) {
+                        console.error('Failed to reset tenant config on client:', e.message);
+                    }
+                } else if (!client.__tzSet) {
+                    try {
+                        await client.query(`SELECT set_config('TimeZone', $1, false)`, [DEFAULT_TIMEZONE]);
+                        client.__tzSet = true;
+                    } catch (_) { /* ignore */ }
                 }
             }
             return client;

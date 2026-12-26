@@ -6,6 +6,26 @@
 (function (global) {
     'use strict';
 
+    // Default all browser date/time formatting across the portal to Ghana Time (Africa/Accra, GMT/UTC+0)
+    const OKW_TIMEZONE = 'Africa/Accra';
+    global.OKW_TIMEZONE = OKW_TIMEZONE;
+    if (!global.__okwTzPatched && typeof Date !== 'undefined' && Date.prototype) {
+        global.__okwTzPatched = true;
+        ['toLocaleString', 'toLocaleDateString', 'toLocaleTimeString'].forEach((fn) => {
+            const orig = Date.prototype[fn];
+            if (typeof orig !== 'function') return;
+            Date.prototype[fn] = function (locales, options) {
+                try {
+                    const opts = (options && typeof options === 'object') ? { ...options } : {};
+                    if (!opts.timeZone) opts.timeZone = OKW_TIMEZONE;
+                    return orig.call(this, locales, opts);
+                } catch (_) {
+                    return orig.apply(this, arguments);
+                }
+            };
+        });
+    }
+
     const escapeHtml = (val) => {
         if (val === null || val === undefined) return '';
         return String(val)
