@@ -1391,7 +1391,7 @@
                 {
                     key: 'id',
                     label: 'Receipt',
-                    render: (id) => `<a href="/receipt?id=${encodeURIComponent(id)}" class="okw-btn okw-btn-outline" style="padding:4px 10px;min-height:28px;font-size:12px;">View</a>`
+                    render: (id) => `<a href="/receipt?id=${encodeURIComponent(id)}&as=receipt&print=1" target="_blank" rel="noopener" class="okw-btn okw-btn-outline" style="padding:4px 10px;min-height:28px;font-size:12px;">Print</a>`
                 }
             ],
             rows,

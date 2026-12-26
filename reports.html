@@ -2565,7 +2565,9 @@
                                                 ["Payment Method", item.payment_method || "—"],
                                                 ["Sell", item.sell || "—"],
                                                 ["User", item.user || "—"]
-                                            ]
+                                            ],
+                                            printLabel: "Print Invoice / Receipt",
+                                            printUrl: item.sell ? `/receipt?id=${encodeURIComponent(item.sell)}&as=invoice&print=1` : undefined
                                         });
                                     });
                                 });

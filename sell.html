@@ -235,12 +235,9 @@
         OkwUI.openPrintableRecord(buildSaleInvoiceOpts(row, true));
     }
 
-    async function printSaleInvoice(row) {
-        await OkwUI.openPrintableRecord(buildSaleInvoiceOpts(row, false));
-        setTimeout(() => {
-            const pBtn = document.getElementById('okw-pr-print');
-            if (pBtn) pBtn.click();
-        }, 120);
+    function printSaleInvoice(row) {
+        if (!row || !row.id) return;
+        window.open(`/receipt?id=${encodeURIComponent(row.id)}&as=invoice&print=1`, '_blank', 'noopener');
     }
 
     async function handleEditSaleAction(row) {
