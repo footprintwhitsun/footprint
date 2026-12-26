@@ -1180,7 +1180,7 @@ router.get('/api/purchase-returns', authenticateToken, requireRole(MANAGER_ROLES
 
 router.post('/api/purchase-returns', authenticateToken, requireRole(MANAGER_ROLES), requirePermission('stock', 'create'), async (req, res) => {
     const tenantId = req.user.tenant_id || 1;
-    const { product_barcode, supplier_name = '', quantity, unit_cost = 0, reason = '' } = req.body || {};
+    const { product_barcode, supplier_name = '', quantity, unit_cost = 0, reason = '', po_id = null } = req.body || {};
     const qty = Number(quantity || 0);
     if (!product_barcode || !Number.isFinite(qty) || qty <= 0) {
         return res.status(400).json({ message: 'Product and a positive return quantity are required' });
@@ -1223,6 +1223,39 @@ router.post('/api/purchase-returns', authenticateToken, requireRole(MANAGER_ROLE
              VALUES ($1, $2, 'Purchase Return', $3, $4, $5, $6, CURRENT_TIMESTAMP) RETURNING id`,
             [tenantId, prod.barcode, -qty, fullReason, req.user.id || null, effBranchId]
         );
+
+        // Update linked Purchase Order status to 'Returned' or 'Partial Return'
+        let updatedPoStatus = null;
+        const parsedPoId = po_id ? parseInt(po_id, 10) : null;
+        if (Number.isFinite(parsedPoId) && parsedPoId > 0) {
+            const poRes = await client.query(
+                `SELECT id, reference_no, status FROM purchase_orders WHERE id = $1 AND COALESCE(tenant_id, 1) = $2 FOR UPDATE`,
+                [parsedPoId, tenantId]
+            );
+            if (poRes.rows.length > 0) {
+                const poRow = poRes.rows[0];
+                const poRef = poRow.reference_no || (`PO-${poRow.id}`);
+                const boughtRes = await client.query(
+                    `SELECT COALESCE(SUM(quantity), 0) AS total_bought FROM purchase_order_items WHERE po_id = $1`,
+                    [parsedPoId]
+                );
+                const retRes = await client.query(
+                    `SELECT COALESCE(SUM(ABS(quantity_adjusted)), 0) AS total_returned
+                     FROM stock_adjustments
+                     WHERE COALESCE(tenant_id, 1) = $1
+                       AND adjustment_type = 'Purchase Return'
+                       AND reason ILIKE $2`,
+                    [tenantId, `%Return of ${poRef}%`]
+                );
+                const totalBought = Number(boughtRes.rows[0]?.total_bought || 0);
+                const totalReturned = Number(retRes.rows[0]?.total_returned || 0);
+                updatedPoStatus = (totalBought > 0 && totalReturned >= totalBought - 0.001) ? 'Returned' : 'Partial Return';
+                await client.query(
+                    `UPDATE purchase_orders SET status = $1 WHERE id = $2 AND COALESCE(tenant_id, 1) = $3`,
+                    [updatedPoStatus, parsedPoId, tenantId]
+                );
+            }
+        }
         await client.query('COMMIT');
 
         const cost = Number(unit_cost || prod.cost_price || 0);
@@ -1239,7 +1272,7 @@ router.post('/api/purchase-returns', authenticateToken, requireRole(MANAGER_ROLE
             reason: fullReason,
             items: [{ name: prod.name, barcode: prod.barcode, old_qty: prevBranchQty, new_qty: newBranchQty, variance: -qty, qty, price: cost, line_total: Number((qty * cost).toFixed(2)) }]
         });
-        res.status(201).json({ success: true, id: ins.rows[0].id });
+        res.status(201).json({ success: true, id: ins.rows[0].id, po_status: updatedPoStatus });
     } catch (e) {
         await client.query('ROLLBACK').catch(() => {});
         console.error('POST /api/purchase-returns error:', e);

@@ -5515,6 +5515,28 @@ document.getElementById('btnCloseSupStmt').addEventListener('click', function(){
                     const prData = await prRes.json().catch(() => ({}));
                     const prRows = Array.isArray(prData.returns) ? prData.returns : [];
                     totalPurchaseReturnAmt = prRows.reduce((s, r) => s + Number(r.return_total || 0), 0);
+                    // Also reflect prior returns on PO status if a PO was returned before po_id tracking existed
+                    const returnedByRef = new Map();
+                    prRows.forEach(r => {
+                        const m = String(r.reason || '').match(/Return of\s+([A-Za-z0-9_-]+)/i);
+                        if (m && m[1]) {
+                            const key = m[1].trim().toUpperCase();
+                            returnedByRef.set(key, (returnedByRef.get(key) || 0) + Number(r.return_total || 0));
+                        }
+                    });
+                    allPurchaseOrders.forEach(p => {
+                        const cur = String(p.Status || p.status || '').toLowerCase();
+                        if (cur === 'returned' || cur === 'partial return') return;
+                        const refKey = String(p.reference_no || (`PO-${p.PO_ID || p.id}`)).trim().toUpperCase();
+                        const retVal = returnedByRef.get(refKey) || 0;
+                        if (retVal > 0) {
+                            const poTot = Number(p.TotalValue ?? p.total_amount ?? 0);
+                            const nextSt = (poTot > 0 && retVal >= poTot - 0.05) ? 'Returned' : 'Partial Return';
+                            p.status = nextSt;
+                            p.Status = nextSt;
+                        }
+                    });
+                    filteredPOs = [...allPurchaseOrders];
                 }
             } catch (e) { console.error(e); }
 
@@ -5576,6 +5598,10 @@ document.getElementById('btnCloseSupStmt').addEventListener('click', function(){
                 const isPending = ['pending', 'ordered'].includes(String(status).toLowerCase());
                 const payCls = String(payStatus).toLowerCase() === 'paid' ? 'stock-ok' : 'stock-low';
 
+                const stLower = String(status).toLowerCase();
+                const poStatusStyle = stLower === 'returned'
+                    ? 'background:#ede9fe;color:#5b21b6;border:1px solid #ddd6fe;'
+                    : (stLower === 'partial return' ? 'background:#fef3c7;color:#b45309;border:1px solid #fde68a;' : '');
                 return `
                     <tr data-po-id="${id}" style="cursor:pointer;">
                         <td data-label="Action" style="white-space:nowrap;">
@@ -5585,7 +5611,7 @@ document.getElementById('btnCloseSupStmt').addEventListener('click', function(){
                         <td data-label="Reference No" style="font-family:ui-monospace,monospace; font-weight:600;">${OkwUI.escapeHtml(refNo)}</td>
                         <td data-label="Location">${OkwUI.escapeHtml(location)}</td>
                         <td data-label="Supplier"><strong>${OkwUI.escapeHtml(supplierName)}</strong></td>
-                        <td data-label="Purchase Status"><span class="stock-badge ${status === 'Received' ? 'stock-ok' : 'stock-low'}">${OkwUI.escapeHtml(status)}</span></td>
+                        <td data-label="Purchase Status"><span class="stock-badge ${status === 'Received' ? 'stock-ok' : 'stock-low'}" style="${poStatusStyle}">${OkwUI.escapeHtml(status)}</span></td>
                         <td data-label="Payment Status"><span class="stock-badge ${payCls}">${OkwUI.escapeHtml(payStatus)}</span></td>
                         <td data-label="Grand Total" style="text-align:right; font-weight:700; font-variant-numeric:tabular-nums;">${formatCurrency(total)}</td>
                         <td data-label="Payment due" style="text-align:right; font-variant-numeric:tabular-nums; color:${due > 0 ? '#b91c1c' : '#15803d'}; font-weight:600;">${formatCurrency(due)}</td>
@@ -5829,6 +5855,7 @@ document.getElementById('btnCloseSupStmt').addEventListener('click', function(){
                 let done = 0;
                 for (const l of lines) {
                     const res = await poApi('/api/purchase-returns', { method: 'POST', body: JSON.stringify({
+                        po_id: Number(po.id),
                         product_barcode: l.it.product_barcode, supplier_name: po.supplier_name || '',
                         quantity: l.qty, unit_cost: Number(l.it.unit_cost || 0), reason: reasonTxt
                     }) });
