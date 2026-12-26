@@ -744,7 +744,7 @@
                                 return `
                                     <tr style="border-bottom:1px solid var(--edge,#e2e8f0);" data-er-idx="${i}">
                                         <td style="padding:8px 4px;font-weight:600;">${OkwUI.escapeHtml(it.name || 'Item')}</td>
-                                        <td style="padding:8px 4px;text-align:right;">${OkwUI.money(p)}</td>
+                                        <td style="padding:8px 4px;text-align:right;">${fmt(p)}</td>
                                         <td style="padding:8px 4px;text-align:center;">${q}</td>
                                         <td style="padding:8px 4px;text-align:center;">
                                             <input type="number" class="okw-input er-qty" data-orig="${q}" min="0" step="any" value="${q}" style="width:76px;height:32px;text-align:center;">
