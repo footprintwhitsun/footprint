@@ -703,77 +703,224 @@
     }
 
     function openEditReceiptModal(row) {
-        const items = Array.isArray(row._items)
+        const origItems = Array.isArray(row._items)
             ? row._items
             : (Array.isArray(row.items)
                 ? row.items
                 : (() => { try { return JSON.parse(row.items || '[]'); } catch (_) { return []; } })());
-        if (!items.length) {
-            return OkwUI.toast('No line items found on this receipt', 'warning');
-        }
+        const editRows = origItems.map(it => ({
+            barcode: it.barcode || '',
+            name: it.name || it.product_name || 'Item',
+            unit_name: it.unit_name || it.selling_unit || it.unit || 'Pc(s)',
+            unit_factor: Number(it.unit_factor || 1) || 1,
+            price: Number(it.price ?? it.unit_price ?? 0) || 0,
+            discount: Number(it.discount || 0) || 0,
+            origQty: Number(it.qty ?? it.quantity ?? 0) || 0,
+            qty: Number(it.qty ?? it.quantity ?? 0) || 0,
+            isNew: false
+        }));
+        const oldTotal = Number(row.total || 0);
+
         const backdrop = document.createElement('div');
         backdrop.className = 'okw-modal-backdrop';
-        backdrop.style.cssText = 'position:fixed;inset:0;background:rgba(15,23,42,0.52);z-index:10000;display:flex;align-items:center;justify-content:center;padding:16px;';
+        backdrop.style.cssText = 'position:fixed;inset:0;background:rgba(15,23,42,0.52);z-index:10010;display:flex;align-items:center;justify-content:center;padding:16px;';
         backdrop.innerHTML = `
-            <div style="background:var(--sheet,#fff);color:var(--ink,#0f172a);border:1px solid var(--edge,#e2e8f0);border-radius:12px;width:min(680px,100%);max-height:90vh;display:flex;flex-direction:column;overflow:hidden;">
-                <div style="display:flex;justify-content:space-between;align-items:center;padding:14px 18px;border-bottom:1px solid var(--edge,#e2e8f0);">
+            <div style="background:var(--sheet,#fff);color:var(--ink,#0f172a);border:1px solid var(--edge,#e2e8f0);border-radius:14px;width:min(860px, calc(100vw - 32px));max-height:92vh;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 24px 60px rgba(0,0,0,0.28);">
+                <div style="display:flex;justify-content:space-between;align-items:center;padding:14px 20px;border-bottom:1px solid var(--edge,#e2e8f0);background:var(--frame,#f8fafc);">
                     <div>
-                        <h3 style="margin:0;font-size:15px;font-weight:700;">Edit Receipt ${OkwUI.escapeHtml(row.receipt_number || row.invoice_no || ('#' + row.id))}</h3>
-                        <p style="margin:2px 0 0;font-size:12px;color:var(--muted,#64748b);">Same-day only. Reduced quantities are credited back to stock automatically.</p>
+                        <h3 style="margin:0;font-size:16px;font-weight:700;">Edit Receipt ${OkwUI.escapeHtml(row.receipt_number || row.invoice_no || ('#' + row.id))}</h3>
+                        <p style="margin:2px 0 0;font-size:12px;color:var(--muted,#64748b);">Same-day only. Reduce quantities to return to stock, or search below to add more items.</p>
                     </div>
-                    <button type="button" id="erClose" style="border:0;background:transparent;font-size:20px;cursor:pointer;color:var(--muted,#64748b);">&times;</button>
+                    <button type="button" id="erClose" style="border:0;background:transparent;font-size:22px;cursor:pointer;color:var(--muted,#64748b);line-height:1;">&times;</button>
                 </div>
-                <div style="padding:14px 18px;overflow-y:auto;display:flex;flex-direction:column;gap:12px;">
-                    <table style="width:100%;border-collapse:collapse;font-size:12.5px;">
-                        <thead>
-                            <tr style="border-bottom:1px solid var(--edge,#e2e8f0);text-align:left;color:var(--muted,#64748b);">
-                                <th style="padding:6px 4px;">Item</th>
-                                <th style="padding:6px 4px;text-align:right;">Price</th>
-                                <th style="padding:6px 4px;text-align:center;">Sold</th>
-                                <th style="padding:6px 4px;text-align:center;">New Qty</th>
-                                <th style="padding:6px 4px;text-align:right;">Credited</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            ${items.map((it, i) => {
-                                const q = Number(it.qty ?? it.quantity ?? 0) || 0;
-                                const p = Number(it.price ?? it.unit_price ?? 0) || 0;
-                                return `
-                                    <tr style="border-bottom:1px solid var(--edge,#e2e8f0);" data-er-idx="${i}">
-                                        <td style="padding:8px 4px;font-weight:600;">${OkwUI.escapeHtml(it.name || 'Item')}</td>
-                                        <td style="padding:8px 4px;text-align:right;">${fmt(p)}</td>
-                                        <td style="padding:8px 4px;text-align:center;">${q}</td>
-                                        <td style="padding:8px 4px;text-align:center;">
-                                            <input type="number" class="okw-input er-qty" data-orig="${q}" min="0" step="any" value="${q}" style="width:76px;height:32px;text-align:center;">
-                                        </td>
-                                        <td style="padding:8px 4px;text-align:right;font-weight:700;color:#047857;" class="er-cred">0</td>
-                                    </tr>
-                                `;
-                            }).join('')}
-                        </tbody>
-                    </table>
+                <div style="padding:16px 20px;overflow-y:auto;display:flex;flex-direction:column;gap:14px;">
+                    <div style="position:relative;">
+                        <label for="erProdSearch" style="display:block;font-size:12px;font-weight:600;margin-bottom:4px;">Add Item to Receipt</label>
+                        <input type="search" id="erProdSearch" class="okw-input" placeholder="Search product name or scan/type barcode to add..." autocomplete="off" style="width:100%;height:38px;box-sizing:border-box;">
+                        <div id="erSearchResults" style="display:none;position:absolute;top:calc(100% + 4px);left:0;right:0;max-height:240px;overflow-y:auto;background:var(--sheet,#fff);border:1px solid var(--edge-strong,#cbd5e1);border-radius:10px;box-shadow:0 14px 30px rgba(15,23,42,0.16);z-index:20;"></div>
+                    </div>
+
+                    <div style="border:1px solid var(--edge,#e2e8f0);border-radius:10px;overflow-x:auto;">
+                        <table data-no-table-tools="1" style="width:100%;border-collapse:collapse;font-size:12.5px;">
+                            <thead>
+                                <tr style="background:var(--frame,#f8fafc);border-bottom:1px solid var(--edge,#e2e8f0);text-align:left;color:var(--muted,#64748b);">
+                                    <th style="padding:8px 8px;">Item</th>
+                                    <th style="padding:8px 8px;text-align:right;">Price</th>
+                                    <th style="padding:8px 8px;text-align:center;">Sold</th>
+                                    <th style="padding:8px 8px;text-align:center;">New Qty</th>
+                                    <th style="padding:8px 8px;text-align:right;">Line Total</th>
+                                    <th style="padding:8px 8px;text-align:right;">Stock Impact</th>
+                                    <th style="padding:8px 8px;width:36px;"></th>
+                                </tr>
+                            </thead>
+                            <tbody id="erBody"></tbody>
+                        </table>
+                    </div>
+
+                    <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;">
+                        <div style="background:#f8fafc;border:1px solid #cbd5e1;border-radius:10px;padding:9px 12px;">
+                            <div style="font-size:10.5px;font-weight:700;text-transform:uppercase;color:#64748b;">Previous Total</div>
+                            <div style="font-size:16px;font-weight:800;margin-top:2px;font-variant-numeric:tabular-nums;">${fmt(oldTotal)}</div>
+                        </div>
+                        <div style="background:#eff6ff;border:1px solid #bfdbfe;border-radius:10px;padding:9px 12px;">
+                            <div style="font-size:10.5px;font-weight:700;text-transform:uppercase;color:#1d4ed8;">New Total</div>
+                            <div id="erNewTotal" style="font-size:16px;font-weight:800;color:#1e3a8a;margin-top:2px;font-variant-numeric:tabular-nums;">${fmt(oldTotal)}</div>
+                        </div>
+                        <div style="background:#ecfdf5;border:1px solid #a7f3d0;border-radius:10px;padding:9px 12px;">
+                            <div style="font-size:10.5px;font-weight:700;text-transform:uppercase;color:#047857;">Difference</div>
+                            <div id="erDiffTotal" style="font-size:16px;font-weight:800;color:#065f46;margin-top:2px;font-variant-numeric:tabular-nums;">${fmt(0)}</div>
+                        </div>
+                    </div>
+
                     <div>
-                        <label style="display:block;font-size:12px;font-weight:600;margin-bottom:4px;">Reason (optional)</label>
-                        <input type="text" id="erReason" class="okw-input" placeholder="e.g. Customer returned 1 item before leaving">
+                        <label for="erReason" style="display:block;font-size:12px;font-weight:600;margin-bottom:4px;">Reason (optional)</label>
+                        <input type="text" id="erReason" class="okw-input" placeholder="e.g. Customer added another item / returned 1 item before leaving" style="width:100%;height:36px;box-sizing:border-box;">
                     </div>
                 </div>
-                <div style="display:flex;justify-content:flex-end;gap:8px;padding:12px 18px;border-top:1px solid var(--edge,#e2e8f0);background:var(--sheet-2,#f8fafc);">
-                    <button type="button" id="erCancel" class="okw-btn">Cancel</button>
+                <div style="display:flex;justify-content:flex-end;gap:8px;padding:12px 20px;border-top:1px solid var(--edge,#e2e8f0);background:var(--frame,#f8fafc);">
+                    <button type="button" id="erCancel" class="okw-btn okw-btn-outline">Cancel</button>
                     <button type="button" id="erSave" class="okw-btn okw-btn-primary">Save Receipt Changes</button>
                 </div>
             </div>
         `;
         document.body.appendChild(backdrop);
 
-        backdrop.querySelectorAll('.er-qty').forEach(inp => {
-            inp.addEventListener('input', () => {
-                const orig = Number(inp.dataset.orig) || 0;
-                const val = Math.max(0, Number(inp.value) || 0);
-                const diff = Number((orig - val).toFixed(3));
-                const cell = inp.closest('tr').querySelector('.er-cred');
-                cell.textContent = diff > 0 ? `+${diff} to stock` : (diff < 0 ? `${diff}` : '0');
-                cell.style.color = diff > 0 ? '#047857' : (diff < 0 ? '#b45309' : '#64748b');
-            });
+        const tbody = backdrop.querySelector('#erBody');
+        const newTotEl = backdrop.querySelector('#erNewTotal');
+        const diffTotEl = backdrop.querySelector('#erDiffTotal');
+
+        function calcLineTotal(it) {
+            const scaledDisc = it.origQty > 0 ? (it.discount * it.qty) / it.origQty : 0;
+            return Math.max(0, (it.price * it.qty) - scaledDisc);
+        }
+
+        function updateTotals() {
+            const newSum = editRows.reduce((s, it) => s + calcLineTotal(it), 0);
+            const diff = Number((newSum - oldTotal).toFixed(2));
+            newTotEl.textContent = fmt(newSum);
+            diffTotEl.textContent = (diff > 0 ? '+' : '') + fmt(diff);
+            diffTotEl.style.color = diff > 0 ? '#b45309' : (diff < 0 ? '#047857' : '#065f46');
+        }
+
+        function drawEditRows() {
+            if (!editRows.length) {
+                tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;padding:18px;color:#64748b;">No items. Search above to add products.</td></tr>';
+                updateTotals();
+                return;
+            }
+            tbody.innerHTML = editRows.map((it, i) => {
+                const diff = Number(((it.origQty - it.qty) * it.unit_factor).toFixed(3));
+                const impactText = diff > 0 ? `+${diff} to stock` : (diff < 0 ? `${diff} from stock` : '0');
+                const impactColor = diff > 0 ? '#047857' : (diff < 0 ? '#b45309' : '#64748b');
+                return `
+                    <tr style="border-bottom:1px solid var(--edge,#f1f5f9);" data-er-idx="${i}">
+                        <td style="padding:8px 8px;">
+                            <div style="font-weight:600;">${OkwUI.escapeHtml(it.name)} ${it.isNew ? '<span style="font-size:10px;background:#dbeafe;color:#1d4ed8;padding:1px 6px;border-radius:999px;font-weight:700;margin-left:4px;">NEW</span>' : ''}</div>
+                            <div style="font-size:11px;color:#64748b;font-family:monospace;">${OkwUI.escapeHtml(it.barcode || '')}</div>
+                        </td>
+                        <td style="padding:8px 8px;text-align:right;white-space:nowrap;">${fmt(it.price)}</td>
+                        <td style="padding:8px 8px;text-align:center;">${it.origQty}</td>
+                        <td style="padding:8px 8px;text-align:center;">
+                            <input type="number" class="okw-input er-qty" data-idx="${i}" min="0" step="any" value="${it.qty}" style="width:74px;height:32px;text-align:center;">
+                        </td>
+                        <td style="padding:8px 8px;text-align:right;font-weight:700;white-space:nowrap;" class="er-line">${fmt(calcLineTotal(it))}</td>
+                        <td style="padding:8px 8px;text-align:right;font-weight:700;white-space:nowrap;color:${impactColor};" class="er-cred">${impactText}</td>
+                        <td style="padding:8px 8px;text-align:center;">
+                            ${it.isNew ? `<button type="button" class="er-rm" data-idx="${i}" title="Remove item" style="border:0;background:transparent;color:#b91c1c;font-size:16px;cursor:pointer;">&times;</button>` : ''}
+                        </td>
+                    </tr>`;
+            }).join('');
+            updateTotals();
+        }
+        drawEditRows();
+
+        tbody.addEventListener('input', (e) => {
+            const inp = e.target.closest('.er-qty');
+            if (!inp) return;
+            const i = Number(inp.dataset.idx);
+            const it = editRows[i];
+            if (!it) return;
+            it.qty = Math.max(0, Number(inp.value) || 0);
+            const tr = inp.closest('tr');
+            const diff = Number(((it.origQty - it.qty) * it.unit_factor).toFixed(3));
+            const cell = tr.querySelector('.er-cred');
+            cell.textContent = diff > 0 ? `+${diff} to stock` : (diff < 0 ? `${diff} from stock` : '0');
+            cell.style.color = diff > 0 ? '#047857' : (diff < 0 ? '#b45309' : '#64748b');
+            tr.querySelector('.er-line').textContent = fmt(calcLineTotal(it));
+            updateTotals();
+        });
+        tbody.addEventListener('click', (e) => {
+            const rm = e.target.closest('.er-rm');
+            if (!rm) return;
+            editRows.splice(Number(rm.dataset.idx), 1);
+            drawEditRows();
+        });
+
+        // Product search to add new items (in-stock first, out-of-stock below)
+        const sIn = backdrop.querySelector('#erProdSearch');
+        const sBox = backdrop.querySelector('#erSearchResults');
+        let sTimer = null;
+        let lastSearchList = [];
+        sIn.addEventListener('input', () => {
+            clearTimeout(sTimer);
+            const term = sIn.value.trim();
+            if (!term) { sBox.style.display = 'none'; return; }
+            sTimer = setTimeout(async () => {
+                try {
+                    const res = await fetch(`/api/pos/search?limit=15&q=${encodeURIComponent(term)}`, { headers, credentials: 'include' });
+                    if (!res.ok) throw new Error('Search failed');
+                    const data = await res.json();
+                    const list = (data.products || []).sort((a, b) => (Number(a.stock || 0) > 0 ? 0 : 1) - (Number(b.stock || 0) > 0 ? 0 : 1));
+                    lastSearchList = list;
+                    if (!list.length) {
+                        sBox.innerHTML = `<div style="padding:12px;text-align:center;color:#64748b;font-size:12.5px;">No matching products found.</div>`;
+                    } else {
+                        sBox.innerHTML = list.map((p, idx) => {
+                            const out = Number(p.stock || 0) <= 0;
+                            return `
+                                <div ${out ? '' : `data-er-pick="${idx}"`} style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:9px 12px;border-bottom:1px solid var(--edge,#f1f5f9);${out ? 'opacity:0.45;background:#f8fafc;cursor:not-allowed;' : 'cursor:pointer;'}">
+                                    <div style="min-width:0;">
+                                        <div style="font-weight:600;font-size:13px;">${OkwUI.escapeHtml(p.name)}</div>
+                                        <div style="font-size:11px;color:#64748b;font-family:monospace;">${OkwUI.escapeHtml(p.barcode)} · Stock: ${Number(p.stock || 0)} ${OkwUI.escapeHtml(p.selling_unit || 'Pc(s)')}</div>
+                                    </div>
+                                    <div style="font-weight:700;font-size:12.5px;white-space:nowrap;color:${out ? '#dc2626' : 'var(--brand,#273990)'};">${out ? 'Out of Stock' : fmt(p.price || 0)}</div>
+                                </div>`;
+                        }).join('');
+                    }
+                    sBox.style.display = 'block';
+                } catch (_) {
+                    sBox.innerHTML = `<div style="padding:12px;text-align:center;color:#b91c1c;font-size:12.5px;">Search failed.</div>`;
+                    sBox.style.display = 'block';
+                }
+            }, 180);
+        });
+        sBox.addEventListener('click', (e) => {
+            const pick = e.target.closest('[data-er-pick]');
+            if (!pick) return;
+            const p = lastSearchList[Number(pick.dataset.erPick)];
+            if (!p) return;
+            const existing = editRows.find(r => r.barcode && r.barcode === p.barcode);
+            if (existing) {
+                existing.qty = Number((existing.qty + 1).toFixed(3));
+            } else {
+                editRows.push({
+                    barcode: p.barcode || '',
+                    name: p.name || p.barcode || 'Item',
+                    unit_name: p.selling_unit || 'Pc(s)',
+                    unit_factor: 1,
+                    price: Number(p.price || 0),
+                    discount: 0,
+                    origQty: 0,
+                    qty: 1,
+                    isNew: true
+                });
+            }
+            sIn.value = '';
+            sBox.style.display = 'none';
+            drawEditRows();
+        });
+        backdrop.addEventListener('click', (e) => {
+            if (!e.target.closest('#erProdSearch, #erSearchResults')) sBox.style.display = 'none';
         });
 
         const close = () => backdrop.remove();
@@ -783,17 +930,25 @@
 
         backdrop.querySelector('#erSave').addEventListener('click', async () => {
             const btn = backdrop.querySelector('#erSave');
+            const payloadItems = editRows.map(it => ({
+                barcode: it.barcode || '',
+                name: it.name || '',
+                price: it.price,
+                unit_name: it.unit_name,
+                unit_factor: it.unit_factor,
+                qty: Math.max(0, Number(it.qty) || 0),
+                is_new: Boolean(it.isNew)
+            }));
+            if (!payloadItems.some(x => x.qty > 0)) {
+                return OkwUI.toast('Keep at least one item with quantity > 0, or process a Sell Return.', 'warning');
+            }
             btn.disabled = true;
-            const updated = items.map((it, i) => {
-                const inp = backdrop.querySelector(`tr[data-er-idx="${i}"] .er-qty`);
-                return { barcode: it.barcode || '', name: it.name || '', qty: Math.max(0, Number(inp?.value ?? 0) || 0) };
-            });
             try {
                 const res = await fetch(`/api/transactions/${encodeURIComponent(row.id)}/edit-receipt`, {
                     method: 'PUT',
                     headers,
                     credentials: 'include',
-                    body: JSON.stringify({ items: updated, reason: backdrop.querySelector('#erReason').value.trim() })
+                    body: JSON.stringify({ items: payloadItems, reason: backdrop.querySelector('#erReason').value.trim() })
                 });
                 const data = await res.json().catch(() => ({}));
                 if (!res.ok) throw new Error(data.message || 'Failed to update receipt');

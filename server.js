@@ -7989,16 +7989,26 @@ app.put('/api/transactions/:id/edit-receipt', authenticateToken, requireRole(MAN
 
         const updatedItems = [];
         const creditedSummary = [];
+        const addedSummary = [];
+        const matchedIncomingIndices = new Set();
         let newTotal = 0;
 
         for (let idx = 0; idx < origItems.length; idx++) {
             const orig = origItems[idx];
-            const match = incomingItems[idx] && (
+            let matchIdx = -1;
+            if (incomingItems[idx] && !matchedIncomingIndices.has(idx) && (
                 (!orig.barcode && !incomingItems[idx].barcode) ||
                 String(incomingItems[idx].barcode || '') === String(orig.barcode || '')
-            )
-                ? incomingItems[idx]
-                : incomingItems.find(x => (orig.barcode && String(x.barcode || '') === String(orig.barcode)) || String(x.name || '') === String(orig.name || ''));
+            )) {
+                matchIdx = idx;
+            } else {
+                matchIdx = incomingItems.findIndex((x, xi) =>
+                    !matchedIncomingIndices.has(xi) &&
+                    ((orig.barcode && String(x.barcode || '') === String(orig.barcode)) || String(x.name || '') === String(orig.name || ''))
+                );
+            }
+            const match = matchIdx >= 0 ? incomingItems[matchIdx] : null;
+            if (matchIdx >= 0) matchedIncomingIndices.add(matchIdx);
 
             const origQty = toQty(orig.qty ?? orig.quantity ?? 0);
             const nextQty = match ? toQty(match.qty ?? match.quantity ?? origQty) : origQty;
@@ -8074,6 +8084,82 @@ app.put('/api/transactions/:id/edit-receipt', authenticateToken, requireRole(MAN
             }
         }
 
+        // Handle newly added items that were not on the original receipt
+        for (let xi = 0; xi < incomingItems.length; xi++) {
+            if (matchedIncomingIndices.has(xi)) continue;
+            const inc = incomingItems[xi];
+            const addQty = toQty(inc?.qty ?? inc?.quantity ?? 0);
+            const barcode = String(inc?.barcode || '').trim();
+            if (addQty <= 0) continue;
+            if (!barcode) {
+                await client.query('ROLLBACK');
+                return res.status(400).json({ message: 'Newly added items must include a valid product barcode.' });
+            }
+            const prodRes = await client.query(
+                `SELECT id, barcode, name, price, stock, stock_levels, COALESCE(selling_unit, 'Pc(s)') AS selling_unit
+                 FROM products
+                 WHERE barcode = $1 AND COALESCE(tenant_id, 1) = $2 AND deleted_at IS NULL
+                 FOR UPDATE`,
+                [barcode, tenantId]
+            );
+            if (!prodRes.rows.length) {
+                await client.query('ROLLBACK');
+                return res.status(404).json({ message: `Product not found for barcode ${barcode}` });
+            }
+            const prod = prodRes.rows[0];
+            const unitFactor = Number(inc.unit_factor || 1) || 1;
+            const deductBase = Number((addQty * unitFactor).toFixed(3));
+            const levels = (prod.stock_levels && typeof prod.stock_levels === 'object') ? prod.stock_levels : {};
+            const branchKey = await resolveStockKey(client, {
+                tenantId,
+                branchId,
+                barcode,
+                fallbackName: branchFallback
+            });
+            const hasKey = Object.prototype.hasOwnProperty.call(levels, branchKey);
+            const curBranch = hasKey ? toQty(levels[branchKey]) : toQty(prod.stock);
+            const nextBranch = Number((curBranch - deductBase).toFixed(3));
+            if (nextBranch < 0) {
+                await client.query('ROLLBACK');
+                return res.status(400).json({ message: `Insufficient stock to add ${addQty} of ${prod.name} (available: ${curBranch})` });
+            }
+            const updatedLevels = { ...levels, [branchKey]: nextBranch };
+            const newTotalStock = Object.values(updatedLevels).reduce((s, v) => s + Math.max(0, toQty(v)), 0);
+
+            await client.query(
+                `UPDATE products
+                 SET stock = $1::numeric,
+                     stock_levels = jsonb_set(COALESCE(stock_levels, '{}'::jsonb), ARRAY[$2::text], to_jsonb($3::numeric))
+                 WHERE barcode = $4 AND COALESCE(tenant_id, 1) = $5`,
+                [newTotalStock, branchKey, nextBranch, barcode, tenantId]
+            );
+            await client.query('SAVEPOINT sp_edit_add_audit');
+            try {
+                await client.query(
+                    `INSERT INTO inventory_audit_log (action_type, product_barcode, quantity_before, quantity_after, reference_id, reference_type, user_id, branch_id, notes)
+                     VALUES ('Edit Receipt Add', $1, $2, $3, $4, 'Transaction', $5, $6, $7)`,
+                    [barcode, Math.round(curBranch), Math.round(nextBranch), id, req.user.id, branchId, reason || `Same-day receipt edit add (${txn.receipt_number || id})`]
+                );
+                await client.query('RELEASE SAVEPOINT sp_edit_add_audit');
+            } catch (_) {
+                await client.query('ROLLBACK TO SAVEPOINT sp_edit_add_audit');
+            }
+
+            const unitPrice = Number(prod.price || 0);
+            const lineTotal = Math.max(0, Number((unitPrice * addQty).toFixed(2)));
+            newTotal = Number((newTotal + lineTotal).toFixed(2));
+            updatedItems.push({
+                barcode: prod.barcode,
+                name: prod.name,
+                qty: addQty,
+                price: unitPrice,
+                unit_name: prod.selling_unit || 'Pc(s)',
+                unit_factor: unitFactor,
+                discount: 0
+            });
+            addedSummary.push({ barcode: prod.barcode, name: prod.name, added: addQty, price: unitPrice });
+        }
+
         if (!updatedItems.length) {
             await client.query('ROLLBACK');
             return res.status(400).json({ message: 'Cannot reduce all items to 0. Process a Sale Return instead.' });
@@ -8127,13 +8213,15 @@ app.put('/api/transactions/:id/edit-receipt', authenticateToken, requireRole(MAN
             oldTotal,
             newTotal,
             stockCredited: creditedSummary,
+            itemsAdded: addedSummary,
             reason
         });
 
         res.json({
             success: true,
             total_amount: newTotal,
-            creditedSummary
+            creditedSummary,
+            addedSummary
         });
     } catch (err) {
         await client.query('ROLLBACK').catch(() => {});
