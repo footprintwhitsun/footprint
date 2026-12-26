@@ -779,10 +779,10 @@
                             <th>Barcode</th>
                             <th>Product Name</th>
                             <th>Category</th>
-                            <th>Price</th>
+                            <th>Cost Price</th>
                             <th id="stockColumnHeader">Current Stock</th>
-                            <th>Batch Number</th>
-                            <th>Expiry Date</th>
+                            <th>Selling Price</th>
+                            <th>Total Unit Sold</th>
                             <th>Actions</th>
                         </tr>
                     </thead>
@@ -2718,9 +2718,10 @@
                 if (branchStock <= 0) stockClass = 'stock-negative';        // Out of stock (0 or negative)
                 else if (branchStock <= reorderLevel) stockClass = 'stock-low'; // Low but not zero
 
-                // Format batch number and expiry date
-                const batchNumber = p.batch_number || '-';
-                const expiryDate = p.expiry_date ? new Date(p.expiry_date).toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' }) : '-';
+                // Format selling price and total unit sold
+                const rawSold = Number(p.total_unit_sold || 0);
+                const soldStr = Number.isFinite(rawSold) ? (Number.isInteger(rawSold) ? String(rawSold) : rawSold.toFixed(2).replace(/\.?0+$/, '')) : '0';
+                const soldUnit = p.selling_unit ? ` ${OkwUI.escapeHtml(p.selling_unit)}` : '';
                 
                 rowsHtml += `
                     <tr class="prod-view-row" data-prod-id="${p.id}" style="cursor:pointer;">
@@ -2728,12 +2729,12 @@
                         <td data-label="Barcode">${OkwUI.escapeHtml(p.barcode)}</td>
                         <td data-label="Product Name" style="font-weight:600;">${OkwUI.escapeHtml(p.name)}</td>
                         <td data-label="Category">${OkwUI.escapeHtml(p.category || 'General')}</td>
-                        <td data-label="Price">${formatCurrency(p.price)}</td>
+                        <td data-label="Cost Price">${formatCurrency(p.cost_price || 0)}</td>
                         <td data-label="Quantity" data-stock="${branchStock}">
                             <span class="stock-badge ${stockClass}">${branchStock}</span>
                         </td>
-                        <td data-label="Batch Number">${batchNumber}</td>
-                        <td data-label="Expiry Date">${expiryDate}</td>
+                        <td data-label="Selling Price">${formatCurrency(p.price || 0)}</td>
+                        <td data-label="Total Unit Sold" style="font-variant-numeric:tabular-nums;">${soldStr}${soldUnit}</td>
                         <td data-label="Actions" style="white-space:nowrap;">
                             <button type="button" class="prod-action-trigger" data-prod-menu-id="${p.id}" data-prod-barcode="${OkwUI.escapeHtml(p.barcode)}" style="display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 11px;border-radius:7px;border:1px solid #cbd5e1;background:#ffffff;color:#0f172a;font-size:12px;font-weight:600;cursor:pointer;user-select:none;">Actions ▾</button>
                         </td>
@@ -5898,7 +5899,7 @@ document.getElementById('btnCloseSupStmt').addEventListener('click', function(){
             const poDue = Math.max(0, poTotal - poPaid);
             const poReceived = poStatusLc === 'received';
             const sep = '<div style="height:1px;background:#e2e8f0;margin:4px 2px;"></div>';
-            const mi = (act, label, color) => `<button type="button" role="menuitem" data-po-act="${act}" style="${itemStyle} color:${color || '#0f172a'};">${label}</button>`;
+            const mi = (act, label, color) => `<button type="button" role="menuitem" data-po-act="${act}" style="${itemStyle} color:${color || '#0f172a'};">${OkwUI.escapeHtml(label)}</button>`;
             menu.innerHTML = `
                 ${mi('view', 'View')}
                 ${mi('print', 'Print', '#334155')}

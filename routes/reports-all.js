@@ -60,7 +60,7 @@ router.get('/api/reports/all', authenticateToken, async (req, res) => {
                        WHERE COALESCE(t.tenant_id, 1) = $3 AND t.created_at >= $1 AND t.created_at <= $2${branch ? ` AND LOWER(COALESCE(t.store_location, '')) = LOWER($4)` : ''} ORDER BY t.created_at DESC`, branchParams),
             () => safeQuery(`SELECT * FROM pos_quotations WHERE COALESCE(tenant_id, 1) = $3 AND created_at >= $1 AND created_at <= $2${branchClause}`, branchParams),
             () => safeQuery(`SELECT * FROM delivery_notes WHERE COALESCE(tenant_id, 1) = $3 AND created_at >= $1 AND created_at <= $2${branchClause}`, branchParams),
-            () => safeQuery(`SELECT id, name, COALESCE(phone,'') AS phone, COALESCE(email,'') AS email, COALESCE(account_number,'') AS account_number, COALESCE(customer_type,'Walk-in') AS customer_type, COALESCE(current_balance,0) AS current_balance, created_at FROM customers WHERE COALESCE(tenant_id, 1) = $1`, [tenantId]),
+            () => safeQuery(`SELECT id, name, COALESCE(phone,'') AS phone, COALESCE(email,'') AS email, COALESCE(account_number,'') AS account_number, COALESCE(customer_type,'Walk-in') AS customer_type, COALESCE(current_balance,0) AS current_balance, created_at FROM customers WHERE COALESCE(tenant_id, 1) = $1 AND deleted_at IS NULL`, [tenantId]),
             () => safeQuery(`SELECT id, name, 0::numeric AS balance_owed FROM suppliers WHERE COALESCE(tenant_id, 1) = $1 AND deleted_at IS NULL`, [tenantId]),
             () => safeQuery(`SELECT * FROM expenses WHERE COALESCE(tenant_id, 1) = $3 AND created_at >= $1 AND created_at <= $2${branchClause} ORDER BY created_at DESC`, branchParams),
             () => safeQuery(`SELECT sa.*, COALESCE(b.name, '') AS branch_name, COALESCE(u.name, u.username, 'Staff') AS added_by_name
@@ -1415,7 +1415,7 @@ router.get('/api/notifications/feed', authenticateToken, async (req, res) => {
             safeQuery(`SELECT COALESCE(SUM(amount), 0) AS total FROM expenses
                        WHERE COALESCE(tenant_id, 1) = $1 AND created_at >= $2 AND created_at <= $3`, [tenantId, fromTs, toTs]),
             safeQuery(`SELECT name, current_balance FROM customers
-                       WHERE COALESCE(tenant_id, 1) = $1 AND COALESCE(current_balance, 0) > 0 ORDER BY current_balance DESC LIMIT 5`, [tenantId]),
+                       WHERE COALESCE(tenant_id, 1) = $1 AND deleted_at IS NULL AND COALESCE(current_balance, 0) > 0 ORDER BY current_balance DESC LIMIT 5`, [tenantId]),
             safeQuery(`SELECT name, stock, reorder_level FROM products
                        WHERE COALESCE(tenant_id, 1) = $1 AND deleted_at IS NULL AND COALESCE(stock, 0) <= COALESCE(reorder_level, 10) ORDER BY stock ASC LIMIT 5`, [tenantId]),
             safeQuery(`SELECT a.action, a.details, a.created_at, COALESCE(u.name, u.username, 'Staff') AS user_name

@@ -324,7 +324,8 @@ router.get('/api/accounts', authenticateToken, async (req, res) => {
                 COUNT(*)::int AS txn_count,
                 COALESCE(SUM(total_amount), 0) AS total_amount
          FROM transactions
-         WHERE COALESCE(tenant_id, 1) = $1 AND COALESCE(is_return, false) = false${dateSql}
+         WHERE COALESCE(tenant_id, 1) = $1 AND COALESCE(is_return, false) = false
+           AND LOWER(COALESCE(status, '')) NOT IN ('deleted', 'voided', 'cancelled')${dateSql}
          GROUP BY 1 ORDER BY total_amount DESC`,
         params
     );
@@ -468,7 +469,8 @@ router.post('/api/ceo-live/ask', authenticateToken, async (req, res) => {
         if (q.includes('cash') || q.includes('account') || q.includes('momo') || q.includes('balance')) {
             const rows = await safeQuery(
                 `SELECT LOWER(COALESCE(NULLIF(payment_method,''),'cash')) AS payment_type, COUNT(*)::int AS txns, COALESCE(SUM(total_amount),0) AS balance
-                 FROM transactions WHERE COALESCE(tenant_id, 1) = $1 AND COALESCE(is_return,false)=false GROUP BY 1 ORDER BY balance DESC`,
+                 FROM transactions WHERE COALESCE(tenant_id, 1) = $1 AND COALESCE(is_return,false)=false
+                   AND LOWER(COALESCE(status, '')) NOT IN ('deleted', 'voided', 'cancelled') GROUP BY 1 ORDER BY balance DESC`,
                 [tenantId]
             );
             return res.json({
@@ -480,7 +482,7 @@ router.post('/api/ceo-live/ask', authenticateToken, async (req, res) => {
 
         // Default: top selling products in the last 30 days
         const txns = await safeQuery(
-            `SELECT items FROM transactions WHERE COALESCE(tenant_id, 1) = $1 AND created_at > NOW() - INTERVAL '30 days' AND COALESCE(is_return,false)=false`,
+            `SELECT items FROM transactions WHERE COALESCE(tenant_id, 1) = $1 AND created_at > NOW() - INTERVAL '30 days' AND COALESCE(is_return,false)=false AND LOWER(COALESCE(status, '')) NOT IN ('deleted', 'voided', 'cancelled')`,
             [tenantId]
         );
         const agg = new Map();

@@ -3742,6 +3742,39 @@ app.get('/api/products/full', authenticateToken, async (req, res) => {
             finalTotal = totalItems;
         }
 
+        // Attach total_unit_sold per product barcode in a single bulk query (matches /stock-summary)
+        if (finalRows.length > 0) {
+            const barcodes = finalRows.map(p => String(p.barcode || '')).filter(Boolean);
+            const soldMap = new Map();
+            if (barcodes.length > 0) {
+                try {
+                    const soldRes = await pool.query(
+                        `SELECT elem->>'barcode' AS barcode,
+                                COALESCE(SUM(
+                                    CASE WHEN COALESCE(t.is_return, false) THEN -1 ELSE 1 END *
+                                    COALESCE(NULLIF(elem->>'qty', '')::numeric, NULLIF(elem->>'quantity', '')::numeric, 0) *
+                                    COALESCE(NULLIF(elem->>'unit_factor', '')::numeric, 1)
+                                ), 0) AS total_sold
+                         FROM transactions t,
+                              jsonb_array_elements(CASE WHEN jsonb_typeof(t.items) = 'array' THEN t.items ELSE '[]'::jsonb END) AS elem
+                         WHERE COALESCE(t.tenant_id, 1) = $1
+                           AND LOWER(COALESCE(t.status, '')) NOT IN ('deleted', 'voided', 'cancelled')
+                           AND elem->>'barcode' = ANY($2::text[])
+                         GROUP BY elem->>'barcode'`,
+                        [_initTenant, barcodes]
+                    );
+                    for (const row of soldRes.rows) {
+                        soldMap.set(row.barcode, Number(Number(row.total_sold || 0).toFixed(2)));
+                    }
+                } catch (soldErr) {
+                    console.warn('GET /api/products total_unit_sold lookup skipped:', soldErr.message);
+                }
+            }
+            for (const p of finalRows) {
+                p.total_unit_sold = soldMap.get(String(p.barcode || '')) || 0;
+            }
+        }
+
         // Set header with branch key for frontend reference
         res.setHeader('X-Branch-Stock-Key', branchStockKey);
 
@@ -8624,10 +8657,10 @@ app.get('/api/sales-summary', authenticateToken, async (req, res) => {
         const productsQuery = `
             SELECT 
                 p.name,
-                SUM(CASE WHEN t.is_return = FALSE THEN (item->>'qty')::int ELSE 0 END) as total_sold,
-                SUM(CASE WHEN t.is_return = TRUE THEN (item->>'qty')::int ELSE 0 END) as total_returned,
-                SUM(CASE WHEN t.is_return = FALSE THEN (item->>'qty')::int ELSE 0 END) - 
-                SUM(CASE WHEN t.is_return = TRUE THEN (item->>'qty')::int ELSE 0 END) as net_sold
+                SUM(CASE WHEN t.is_return = FALSE THEN (item->>'qty')::numeric ELSE 0 END) as total_sold,
+                SUM(CASE WHEN t.is_return = TRUE THEN (item->>'qty')::numeric ELSE 0 END) as total_returned,
+                SUM(CASE WHEN t.is_return = FALSE THEN (item->>'qty')::numeric ELSE 0 END) - 
+                SUM(CASE WHEN t.is_return = TRUE THEN (item->>'qty')::numeric ELSE 0 END) as net_sold
             FROM transactions t, jsonb_array_elements(t.items) as item
             JOIN products p ON p.barcode = item->>'barcode'
             ${whereClause}
@@ -8890,8 +8923,8 @@ app.get('/api/ceo/financials', authenticateToken, async (req, res) => {
         const topProductsRes = await pool.query(`
             SELECT 
                 item->>'name' as name,
-                SUM(CASE WHEN is_return = TRUE THEN -1 ELSE 1 END * (item->>'qty')::int) as units_sold,
-                SUM(CASE WHEN is_return = TRUE THEN -1 ELSE 1 END * ((item->>'qty')::int * (item->>'price')::numeric)) as revenue
+                SUM(CASE WHEN is_return = TRUE THEN -1 ELSE 1 END * (item->>'qty')::numeric) as units_sold,
+                SUM(CASE WHEN is_return = TRUE THEN -1 ELSE 1 END * ((item->>'qty')::numeric * (item->>'price')::numeric)) as revenue
             FROM transactions, jsonb_array_elements(items) as item
             WHERE ${txnWhere}
             GROUP BY item->>'name'
@@ -8903,8 +8936,8 @@ app.get('/api/ceo/financials', authenticateToken, async (req, res) => {
         const slowMovingRes = await pool.query(`
             SELECT 
                 item->>'name' as name,
-                SUM(CASE WHEN is_return = TRUE THEN -1 ELSE 1 END * (item->>'qty')::int) as units_sold,
-                SUM(CASE WHEN is_return = TRUE THEN -1 ELSE 1 END * ((item->>'qty')::int * (item->>'price')::numeric)) as revenue
+                SUM(CASE WHEN is_return = TRUE THEN -1 ELSE 1 END * (item->>'qty')::numeric) as units_sold,
+                SUM(CASE WHEN is_return = TRUE THEN -1 ELSE 1 END * ((item->>'qty')::numeric * (item->>'price')::numeric)) as revenue
             FROM transactions, jsonb_array_elements(items) as item
             WHERE ${txnWhere}
             GROUP BY item->>'name'
@@ -9674,7 +9707,7 @@ app.get('/api/ceo/top-products', authenticateToken, async (req, res) => {
             branchFilter = `AND store_location = $${params.length}`;
         }
         const q = `
-            SELECT item->>'name' as name, SUM(CASE WHEN is_return = TRUE THEN -1 ELSE 1 END * (item->>'qty')::int) as qty, SUM(CASE WHEN is_return = TRUE THEN -1 ELSE 1 END * ((item->>'qty')::int * (item->>'price')::numeric)) as revenue
+            SELECT item->>'name' as name, SUM(CASE WHEN is_return = TRUE THEN -1 ELSE 1 END * (item->>'qty')::numeric) as qty, SUM(CASE WHEN is_return = TRUE THEN -1 ELSE 1 END * ((item->>'qty')::numeric * (item->>'price')::numeric)) as revenue
             FROM transactions, jsonb_array_elements(items) as item
             WHERE status = 'completed' AND created_at BETWEEN $1 AND $2 ${branchFilter}
             GROUP BY item->>'name'
@@ -9869,7 +9902,7 @@ app.post('/api/transactions', authenticateToken, async (req, res) => {
             // Handle Stock Management (Deduction for sales, Restoration for returns)
             if (isReturn) {
                 const origTxn = await client.query(
-                    'SELECT id, total_amount, receipt_number, items, is_return FROM transactions WHERE id = $1 AND COALESCE(tenant_id, 1) = $2 FOR UPDATE',
+                    'SELECT id, total_amount, original_total, current_total, receipt_number, items, is_return FROM transactions WHERE id = $1 AND COALESCE(tenant_id, 1) = $2 FOR UPDATE',
                     [originalTransactionId, tenantId]
                 );
                 if (origTxn.rows.length === 0 || origTxn.rows[0].is_return) {
@@ -9878,8 +9911,14 @@ app.post('/api/transactions', authenticateToken, async (req, res) => {
                 }
 
                 const refAmt = (typeof refundAmount === 'number' && Number.isFinite(refundAmount)) ? Math.abs(refundAmount) : Math.abs(serverSubtotal - safeDiscount);
-                const originalTotal = parseFloat(origTxn.rows[0].total_amount);
-                const newTotal = originalTotal - refAmt;
+                const baseTotal = parseFloat(origTxn.rows[0].total_amount) || 0;
+                const originalTotal = origTxn.rows[0].original_total !== null && origTxn.rows[0].original_total !== undefined
+                    ? parseFloat(origTxn.rows[0].original_total)
+                    : baseTotal;
+                const priorCurrentTotal = origTxn.rows[0].current_total !== null && origTxn.rows[0].current_total !== undefined
+                    ? parseFloat(origTxn.rows[0].current_total)
+                    : originalTotal;
+                const newTotal = Math.max(0, priorCurrentTotal - refAmt);
 
                 await client.query(
                     'UPDATE transactions SET has_returns = TRUE, original_total = $1, current_total = $2 WHERE id = $3 AND COALESCE(tenant_id, 1) = $4',

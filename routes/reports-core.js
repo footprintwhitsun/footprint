@@ -50,7 +50,7 @@ router.get('/api/reports/core', authenticateToken, async (req, res) => {
                               COALESCE(site_location,'') AS site_location,
                               COALESCE(credit_limit,0) AS credit_limit,
                               COALESCE(current_balance,0) AS current_balance
-                       FROM customers WHERE COALESCE(tenant_id, 1) = $1 ORDER BY current_balance DESC`, [tenantId])
+                       FROM customers WHERE COALESCE(tenant_id, 1) = $1 AND deleted_at IS NULL ORDER BY current_balance DESC`, [tenantId])
         ]);
 
         const prodMap = new Map(products.map(p => [p.barcode, p]));
