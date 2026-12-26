@@ -15,12 +15,12 @@
         .app-shell { display: flex; min-height: 100vh; }
         .main-content { flex: 1; margin-left: var(--sidebar-width); min-width: 0; display: flex; flex-direction: column; }
         body.sidebar-collapsed .main-content { margin-left: var(--sidebar-collapsed-width); }
-        .page-wrap { flex: 1; padding: 24px; max-width: 1360px; width: 100%; margin: 0 auto; box-sizing: border-box; }
+        .page-wrap { flex: 1; padding: 24px; max-width: 100%; width: 100%; margin: 0 auto; box-sizing: border-box; }
         @media (max-width: 900px) { .main-content { margin-left: 0; } }
 
         /* Clean Add Sale Form */
         .as-form, .as-form *, .as-form *::before, .as-form *::after { box-sizing: border-box; }
-        .as-form { display: flex; flex-direction: column; gap: 18px; max-width: 1200px; }
+        .as-form { display: flex; flex-direction: column; gap: 18px; max-width: 100%; }
         .as-card { background: var(--sheet, #ffffff); border: 1px solid var(--edge, #e2e8f0); border-radius: 14px; padding: 20px 22px; }
         .as-title { font-size: 14px; font-weight: 700; color: var(--ink, #0f172a); margin: 0 0 14px 0; padding-bottom: 10px; border-bottom: 1px solid var(--edge, #e2e8f0); display: flex; align-items: center; justify-content: space-between; gap: 12px; }
         .as-grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }

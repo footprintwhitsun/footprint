@@ -581,9 +581,9 @@
         backdrop.id = 'okw-today-profit-modal';
         backdrop.style.cssText = 'position:fixed;inset:0;background:rgba(11,16,23,0.62);z-index:10050;display:flex;align-items:center;justify-content:center;padding:16px;';
         backdrop.innerHTML = `
-            <div style="width:100%;max-width:860px;max-height:90vh;overflow-y:auto;background:var(--color-surface,#fff);color:var(--color-text,#0f172a);border:1px solid var(--color-border,#e2e8f0);border-radius:12px;box-shadow:0 20px 50px rgba(0,0,0,0.3);padding:20px 24px;">
-                <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:2px solid #273990;padding-bottom:10px;margin-bottom:16px;">
-                    <h2 style="margin:0;font-size:18px;color:#273990;">Today's profit</h2>
+            <div style="width:min(1200px, calc(100vw - 32px));max-width:1200px;max-height:92vh;overflow-y:auto;background:var(--color-surface,#fff);color:var(--color-text,#0f172a);border:1px solid var(--color-border,#e2e8f0);border-radius:12px;box-shadow:0 20px 50px rgba(0,0,0,0.3);padding:20px 24px;">
+                <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:2px solid var(--brand,#273990);padding-bottom:10px;margin-bottom:16px;">
+                    <h2 style="margin:0;font-size:18px;color:var(--brand,#273990);">Today's profit</h2>
                     <button type="button" id="okw-tp-close" style="background:transparent;border:1px solid var(--color-border,#cbd5e1);border-radius:6px;padding:4px 10px;cursor:pointer;font-size:13px;color:inherit;">Close</button>
                 </div>
                 <div id="okw-tp-body" style="font-size:13px;color:var(--color-text-muted,#64748b);">Loading today's profit...</div>
@@ -1015,7 +1015,7 @@
         backdrop.id = 'okw-cal-modal';
         backdrop.style.cssText = 'position:fixed;inset:0;background:rgba(11,16,23,0.62);z-index:10060;display:flex;align-items:center;justify-content:center;padding:16px;';
         backdrop.innerHTML = `
-            <div class="okw-card" style="width:100%;max-width:680px;max-height:90vh;overflow-y:auto;padding:22px 24px;">
+            <div class="okw-card" style="width:min(960px, calc(100vw - 32px));max-width:960px;max-height:90vh;overflow-y:auto;padding:22px 24px;">
                 <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid var(--edge,#e2e8f0);padding-bottom:10px;margin-bottom:14px;">
                     <div style="display:flex;align-items:center;gap:10px;">
                         <button type="button" id="cal-prev" class="okw-btn okw-btn-outline" style="height:30px;padding:0 10px;">‹</button>

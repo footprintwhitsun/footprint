@@ -747,7 +747,7 @@
         const modal = document.createElement('div');
         modal.style.cssText = 'position:fixed;inset:0;background:rgba(11,16,23,0.65);z-index:10050;display:flex;align-items:center;justify-content:center;padding:16px;';
         modal.innerHTML = `
-            <div class="okw-card" style="max-width:620px;width:100%;">
+            <div class="okw-card" style="max-width:min(780px, calc(100vw - 32px));width:100%;">
                 <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
                     <div>
                         <h3 style="margin:0;">Split / Multiple Payments</h3>

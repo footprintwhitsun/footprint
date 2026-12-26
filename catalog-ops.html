@@ -162,7 +162,7 @@
         const backdrop = document.createElement('div');
         backdrop.style.cssText = 'position:fixed;inset:0;background:rgba(15,23,42,0.58);z-index:10060;display:flex;align-items:center;justify-content:center;padding:16px;';
         backdrop.innerHTML = `
-            <div class="okw-card" style="width:100%;max-width:960px;max-height:88vh;display:flex;flex-direction:column;padding:0;overflow:hidden;box-shadow:0 24px 60px rgba(0,0,0,0.32);">
+            <div class="okw-card" style="width:min(1240px, calc(100vw - 32px));max-width:1240px;max-height:90vh;display:flex;flex-direction:column;padding:0;overflow:hidden;box-shadow:0 24px 60px rgba(0,0,0,0.32);">
                 <div style="padding:16px 20px;border-bottom:1px solid var(--edge,#e2e8f0);display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
                     <div>
                         <h3 style="margin:0;font-size:18px;">${esc(brandName)} — Supplier Purchases &amp; Evaluation</h3>
