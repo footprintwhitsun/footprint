@@ -5,7 +5,7 @@ const crypto = require('crypto');
 const { pool, adminPool } = require('../db/pool');
 const { authenticateToken, requirePermission, requireRole, PAGE_ROLES, MANAGER_ROLES } = require('../middleware/auth');
 const { logActivity } = require('../services/audit');
-const { DEFAULT_BRANCH_NAME } = require('../services/branches');
+const { DEFAULT_BRANCH_NAME, resolveStockKey, toQty } = require('../services/branches');
 
 async function runOptional(client, spName, fn) {
     await client.query(`SAVEPOINT ${spName}`);
@@ -1243,18 +1243,40 @@ router.post('/api/pos/returns', authenticateToken, async (req, res) => {
         }
 
         const storeLoc = orig.store_location || req.user.store_location || DEFAULT_BRANCH_NAME;
+        let origBranchId = req.user.store_id || null;
+        if (orig.store_location) {
+            const brLookup = await client.query(
+                'SELECT id FROM branches WHERE (LOWER(name) = LOWER($1) OR LOWER(location) = LOWER($1)) AND COALESCE(tenant_id, 1) = $2 LIMIT 1',
+                [orig.store_location, tenantId]
+            );
+            if (brLookup.rows.length > 0) origBranchId = brLookup.rows[0].id;
+        }
         for (const it of verifiedReturnItems) {
             const baseQty = Number((it.qty * it.unit_factor).toFixed(3));
+            const pRes = await client.query(
+                'SELECT id, stock, stock_levels FROM products WHERE barcode = $1 AND COALESCE(tenant_id, 1) = $2 FOR UPDATE',
+                [it.barcode, tenantId]
+            );
+            if (!pRes.rows.length) continue;
+            const prod = pRes.rows[0];
+            const levels = (prod.stock_levels && typeof prod.stock_levels === 'object') ? prod.stock_levels : {};
+            const branchKey = await resolveStockKey(client, {
+                tenantId,
+                branchId: origBranchId,
+                barcode: it.barcode,
+                fallbackName: storeLoc
+            });
+            const hasKey = Object.prototype.hasOwnProperty.call(levels, branchKey);
+            const curBranch = hasKey ? toQty(levels[branchKey]) : toQty(prod.stock);
+            const nextBranch = Number((curBranch + baseQty).toFixed(3));
+            const updatedLevels = { ...levels, [branchKey]: nextBranch };
+            const newTotalStock = Number(Object.values(updatedLevels).reduce((s, v) => s + Math.max(0, toQty(v)), 0).toFixed(3));
             await client.query(
                 `UPDATE products
-                 SET stock = COALESCE(stock, 0) + $1,
-                     stock_levels = jsonb_set(
-                         COALESCE(stock_levels, '{}'::jsonb),
-                         ARRAY[$3::text],
-                         to_jsonb(COALESCE((stock_levels->>$3::text)::numeric, 0) + $1)
-                     )
-                 WHERE barcode = $2 AND COALESCE(tenant_id, 1) = $4`,
-                [baseQty, it.barcode, storeLoc, tenantId]
+                 SET stock = $1::numeric,
+                     stock_levels = jsonb_set(COALESCE(stock_levels, '{}'::jsonb), ARRAY[$2::text], to_jsonb($3::numeric))
+                 WHERE id = $4 AND COALESCE(tenant_id, 1) = $5`,
+                [newTotalStock, branchKey, nextBranch, prod.id, tenantId]
             );
         }
 

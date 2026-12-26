@@ -9902,7 +9902,7 @@ app.post('/api/transactions', authenticateToken, async (req, res) => {
             // Handle Stock Management (Deduction for sales, Restoration for returns)
             if (isReturn) {
                 const origTxn = await client.query(
-                    'SELECT id, total_amount, original_total, current_total, receipt_number, items, is_return FROM transactions WHERE id = $1 AND COALESCE(tenant_id, 1) = $2 FOR UPDATE',
+                    'SELECT id, total_amount, original_total, current_total, store_location, receipt_number, items, is_return FROM transactions WHERE id = $1 AND COALESCE(tenant_id, 1) = $2 FOR UPDATE',
                     [originalTransactionId, tenantId]
                 );
                 if (origTxn.rows.length === 0 || origTxn.rows[0].is_return) {
@@ -9932,40 +9932,57 @@ app.post('/api/transactions', authenticateToken, async (req, res) => {
                     [tenantId, originalTransactionId, origTxn.rows[0].receipt_number, receiptNumber, refAmt, paymentMethod, req.user.id]
                 );
 
-                // Resolve canonical branch name once for this tenant
-                let storeLoc = req.user.store_location || DEFAULT_BRANCH_NAME;
+                // Resolve canonical branch name once for this tenant (prefer the original sale's branch)
+                let storeLoc = origTxn.rows[0].store_location || req.user.store_location || DEFAULT_BRANCH_NAME;
+                let returnBranchId = req.user.store_id || null;
                 const branchRes = await client.query(
-                    'SELECT name FROM branches WHERE (name = $1 OR location = $1) AND COALESCE(tenant_id, 1) = $2 LIMIT 1',
+                    'SELECT id, name FROM branches WHERE (LOWER(name) = LOWER($1) OR LOWER(location) = LOWER($1)) AND COALESCE(tenant_id, 1) = $2 LIMIT 1',
                     [storeLoc, tenantId]
                 );
                 if (branchRes.rows.length > 0) {
+                    returnBranchId = branchRes.rows[0].id;
                     storeLoc = branchRes.rows[0].name;
                 }
 
                 // For returns, ADD back stock using tenant-verified barcodes/products only
                 for (const item of verifiedItems) {
                     const prodRes = await client.query(
-                        'SELECT id, barcode FROM products WHERE barcode = $1 AND COALESCE(tenant_id, 1) = $2 LIMIT 1 FOR UPDATE',
+                        'SELECT id, barcode, stock, stock_levels FROM products WHERE barcode = $1 AND COALESCE(tenant_id, 1) = $2 LIMIT 1 FOR UPDATE',
                         [item.barcode, tenantId]
                     );
                     if (prodRes.rows.length === 0) {
                         console.error(`[RETURN] Cannot restore stock: Product ${item.barcode} not found in tenant ${tenantId}`);
                         continue;
                     }
-                    const productId = prodRes.rows[0].id;
-                    const productBarcode = prodRes.rows[0].barcode;
+                    const prod = prodRes.rows[0];
+                    const productId = prod.id;
+                    const productBarcode = prod.barcode;
+                    const unitFactor = Number(item.unit_factor || 1) || 1;
+                    const baseQty = Number((Number(item.qty || 0) * unitFactor).toFixed(3));
+                    const levels = (prod.stock_levels && typeof prod.stock_levels === 'object') ? prod.stock_levels : {};
+                    const branchKey = await resolveStockKey(client, {
+                        tenantId,
+                        branchId: returnBranchId,
+                        barcode: productBarcode,
+                        fallbackName: storeLoc
+                    });
+                    const hasKey = Object.prototype.hasOwnProperty.call(levels, branchKey);
+                    const curBranch = hasKey ? toQty(levels[branchKey]) : toQty(prod.stock);
+                    const nextBranch = Number((curBranch + baseQty).toFixed(3));
+                    const updatedLevels = { ...levels, [branchKey]: nextBranch };
+                    const newTotalStock = Number(Object.values(updatedLevels).reduce((s, v) => s + Math.max(0, toQty(v)), 0).toFixed(3));
 
                     const updateRes = await client.query(`
                         UPDATE products 
-                        SET stock = COALESCE(stock, 0) + $1,
+                        SET stock = $1::numeric,
                             stock_levels = jsonb_set(
                                 COALESCE(stock_levels, '{}'::jsonb), 
-                                ARRAY[$3::text], 
-                                to_jsonb(COALESCE((stock_levels->>$3::text)::numeric, 0) + $1)
+                                ARRAY[$2::text], 
+                                to_jsonb($3::numeric)
                             )
-                        WHERE id = $2 AND COALESCE(tenant_id, 1) = $4
+                        WHERE id = $4 AND COALESCE(tenant_id, 1) = $5
                         RETURNING id, name, stock
-                    `, [item.qty, productId, storeLoc, tenantId]);
+                    `, [newTotalStock, branchKey, nextBranch, productId, tenantId]);
 
                     if (updateRes.rows.length === 0) {
                         console.error(`[RETURN] Failed to update stock for product ID ${productId}`);
@@ -9976,7 +9993,7 @@ app.post('/api/transactions', authenticateToken, async (req, res) => {
                         [productBarcode, tenantId]
                     );
 
-                    let remainingQty = item.qty;
+                    let remainingQty = baseQty;
                     for (const batch of batches.rows) {
                         if (remainingQty <= 0) break;
 
