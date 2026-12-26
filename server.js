@@ -4902,6 +4902,71 @@ app.get('/api/products/:barcode/stock-history', authenticateToken, async (req, r
     }
 });
 
+// Product Stock Summary (Total Unit Sold, Total Unit Transferred, Total Unit Adjusted)
+app.get('/api/products/:barcode/stock-summary', authenticateToken, async (req, res) => {
+    const tenantId = req.user.tenant_id || 1;
+    const barcode = String(req.params.barcode || '').trim();
+    if (!barcode) return res.status(400).json({ message: 'Barcode is required' });
+    try {
+        const [soldRes, adjRes, trRes] = await Promise.all([
+            pool.query(
+                `SELECT COALESCE(SUM(
+                    CASE WHEN COALESCE(t.is_return, false) THEN -1 ELSE 1 END *
+                    COALESCE(NULLIF(elem->>'qty', '')::numeric, NULLIF(elem->>'quantity', '')::numeric, 0) *
+                    COALESCE(NULLIF(elem->>'unit_factor', '')::numeric, 1)
+                 ), 0) AS total_sold
+                 FROM transactions t,
+                      jsonb_array_elements(CASE WHEN jsonb_typeof(t.items) = 'array' THEN t.items ELSE '[]'::jsonb END) AS elem
+                 WHERE COALESCE(t.tenant_id, 1) = $1
+                   AND LOWER(COALESCE(t.status, '')) NOT IN ('deleted', 'voided', 'cancelled')
+                   AND elem->>'barcode' = $2`,
+                [tenantId, barcode]
+            ).catch(() => ({ rows: [{ total_sold: 0 }] })),
+            pool.query(
+                `SELECT COALESCE(SUM(ABS(COALESCE(quantity_adjusted, 0))), 0) AS total_adjusted
+                 FROM stock_adjustments
+                 WHERE COALESCE(tenant_id, 1) = $1 AND product_barcode = $2`,
+                [tenantId, barcode]
+            ).catch(() => ({ rows: [{ total_adjusted: 0 }] })),
+            pool.query(
+                `SELECT COALESCE(SUM(
+                    COALESCE(NULLIF(elem->>'qty', '')::numeric, NULLIF(elem->>'quantity', '')::numeric, 0)
+                 ), 0) AS total_transferred
+                 FROM stock_transfers st,
+                      jsonb_array_elements(CASE WHEN jsonb_typeof(st.items) = 'array' THEN st.items ELSE '[]'::jsonb END) AS elem
+                 WHERE COALESCE(st.tenant_id, 1) = $1
+                   AND LOWER(COALESCE(st.status, '')) NOT IN ('cancelled', 'void')
+                   AND (elem->>'barcode' = $2 OR elem->>'product_barcode' = $2)`,
+                [tenantId, barcode]
+            ).catch(() => ({ rows: [{ total_transferred: 0 }] }))
+        ]);
+
+        let totalTransferred = Number(trRes.rows[0]?.total_transferred || 0);
+        if (totalTransferred === 0) {
+            const trItemsRes = await pool.query(
+                `SELECT COALESCE(SUM(COALESCE(sti.quantity, 0)), 0) AS total_transferred
+                 FROM stock_transfer_items sti
+                 JOIN stock_transfers st ON st.id = sti.transfer_id
+                 WHERE COALESCE(st.tenant_id, 1) = $1
+                   AND LOWER(COALESCE(st.status, '')) NOT IN ('cancelled', 'void')
+                   AND sti.product_barcode = $2`,
+                [tenantId, barcode]
+            ).catch(() => ({ rows: [{ total_transferred: 0 }] }));
+            totalTransferred = Number(trItemsRes.rows[0]?.total_transferred || 0);
+        }
+
+        res.json({
+            barcode,
+            total_unit_sold: Number(Number(soldRes.rows[0]?.total_sold || 0).toFixed(2)),
+            total_unit_transferred: Number(totalTransferred.toFixed(2)),
+            total_unit_adjusted: Number(Number(adjRes.rows[0]?.total_adjusted || 0).toFixed(2))
+        });
+    } catch (err) {
+        console.error('GET /api/products/:barcode/stock-summary error:', err);
+        res.status(500).json({ message: 'Failed to load stock summary' });
+    }
+});
+
 // Varying Quantity Prices for a Product
 app.put('/api/products/:id/varying-prices', authenticateToken, requireRole(MANAGER_ROLES), async (req, res) => {
     const tenantId = req.user.tenant_id || 1;

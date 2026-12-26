@@ -2965,40 +2965,240 @@
             } catch (_) { }
         }
 
-        function viewProductPrintable(id) {
+        async function viewProductPrintable(id) {
             const p = products.find(x => x.id === parseInt(id));
-            if (!p || !window.OkwUI || typeof OkwUI.openPrintableRecord !== 'function') return;
-            const branchStock = inventoryDisplayStock(p);
-            const cleanDesc = String(p.description || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
-            OkwUI.openPrintableRecord({
-                title: 'Product Details',
-                refNumber: p.barcode,
-                date: p.created_at ? new Date(p.created_at).toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' }) : '',
-                partyLabel: 'Product Name',
-                partyName: p.name,
-                branch: p.business_locations || window.currentUserBranch || 'All Locations',
-                status: branchStock <= 0 ? 'Out of Stock' : 'In Stock',
-                metaRows: [
-                    ['Barcode Type', p.barcode_type || window._defaultBarcodeType || 'C128'],
-                    ['Brand', p.brand || '—'],
-                    ['Category', p.category || 'General'],
-                    ...(p.sub_category ? [['Sub Category', p.sub_category]] : []),
-                    ['Unit', p.selling_unit || 'Unit'],
-                    ['Current Stock', String(branchStock)],
-                    ['Alert Quantity', String(Math.round(Number(p.reorder_level ?? 10)))],
-                    ...(p.device_model ? [['Device Model', p.device_model]] : []),
-                    ...(p.weight ? [['Weight', p.weight]] : []),
-                    ...(Number(p.preparation_time_minutes || 0) > 0 ? [['Preparation Time', `${Number(p.preparation_time_minutes)} min`]] : []),
-                    ['Cost (Exc. Tax)', formatCurrency(p.cost_price || 0)],
-                    ['Selling Price', formatCurrency(p.price || 0)],
-                    ['Applicable Tax', `${p.applicable_tax_name && p.applicable_tax_name !== 'None' ? p.applicable_tax_name + ' ' : ''}${Number(p.applicable_tax || 0)}% (${p.tax_type || 'Exclusive'})`],
-                    ['Product Type', p.product_type || 'Single'],
-                    ...(p.not_for_selling ? [['Not for Selling', 'Yes']] : []),
-                    ...(p.enable_sr_no ? [['IMEI / Serial No.', 'Enabled']] : []),
-                    ...(p.disable_woocommerce_sync ? [['WooCommerce Sync', 'Disabled']] : []),
-                    ...(p.brochure_name ? [['Brochure', p.brochure_name]] : [])
-                ],
-                notes: cleanDesc
+            if (!p) return;
+            const prev = document.getElementById('okw-product-view-modal');
+            if (prev) prev.remove();
+
+            const esc = (v) => OkwUI.escapeHtml(v == null || v === '' ? '--' : String(v));
+            const cedi = (n) => '¢ ' + Number(n || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+            const unit = p.selling_unit || 'Pc(s)';
+            const taxRate = Math.max(0, Number(p.applicable_tax || 0));
+            const taxType = String(p.tax_type || 'Exclusive');
+            const isInclusive = taxType.toLowerCase() === 'inclusive';
+            const rawCost = Number(p.cost_price || 0);
+            const rawPrice = Number(p.price || 0);
+            const costExc = isInclusive && taxRate > 0 ? rawCost / (1 + taxRate / 100) : rawCost;
+            const costInc = isInclusive ? rawCost : rawCost * (1 + taxRate / 100);
+            const sellExc = isInclusive && taxRate > 0 ? rawPrice / (1 + taxRate / 100) : rawPrice;
+            const sellInc = isInclusive ? rawPrice : rawPrice * (1 + taxRate / 100);
+            const marginPct = costExc > 0 ? (((sellExc - costExc) / costExc) * 100) : 0;
+
+            let levelsObj = p.stock_levels || {};
+            if (typeof levelsObj === 'string') {
+                try { levelsObj = JSON.parse(levelsObj); } catch (_) { levelsObj = {}; }
+            }
+            const locEntries = Object.entries(levelsObj).filter(([k]) => k && String(k).trim());
+            const availLocs = locEntries.length
+                ? locEntries.map(([k]) => k).join(', ')
+                : (p.business_locations || window.currentUserBranch || 'Main Shop');
+            const stockRows = locEntries.length
+                ? locEntries.map(([loc, qty]) => ({ loc, qty: Number(qty || 0) }))
+                : [{ loc: p.business_locations || window.currentUserBranch || '', qty: Number(inventoryDisplayStock(p) || 0) }];
+
+            const imgSrc = p.image_url || p.image || '';
+            const safeImg = (imgSrc && /^(https?:\/\/|\/|data:image\/)/i.test(String(imgSrc))) ? String(imgSrc) : '';
+            const expiresText = p.track_expiry ? (p.expiry_date || 'Tracked') : 'Not Applicable';
+            const taxLabel = (p.applicable_tax_name && p.applicable_tax_name !== 'None')
+                ? `${p.applicable_tax_name} (${taxRate}%)`
+                : (taxRate > 0 ? `${taxRate}%` : 'None');
+            const alertQty = (p.reorder_level === null || p.reorder_level === undefined || p.reorder_level === '')
+                ? '--'
+                : String(Math.round(Number(p.reorder_level)));
+
+            const backdrop = document.createElement('div');
+            backdrop.id = 'okw-product-view-modal';
+            backdrop.style.cssText = 'position:fixed;inset:0;background:rgba(15,23,42,0.58);backdrop-filter:blur(2px);z-index:10075;display:flex;align-items:center;justify-content:center;padding:16px;';
+            backdrop.innerHTML = `
+                <div role="dialog" aria-modal="true" style="background:var(--sheet,#fff);color:var(--ink,#0f172a);border:1px solid var(--edge,#e2e8f0);border-radius:14px;width:min(1180px, calc(100vw - 32px));max-height:92vh;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 24px 60px rgba(0,0,0,0.28);">
+                    <div style="display:flex;justify-content:space-between;align-items:center;padding:14px 22px;border-bottom:1px solid var(--edge,#e2e8f0);background:var(--frame,#f8fafc);">
+                        <h2 style="margin:0;font-size:18px;font-weight:700;">${esc(p.name)}</h2>
+                        <button type="button" id="pvCloseX" aria-label="Close" style="border:0;background:transparent;font-size:22px;line-height:1;color:var(--muted,#64748b);cursor:pointer;padding:2px 6px;">&times;</button>
+                    </div>
+                    <div style="padding:20px 22px;overflow-y:auto;display:flex;flex-direction:column;gap:20px;">
+                        <!-- Top 3 Metadata Columns + Product Image -->
+                        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:18px;align-items:start;">
+                            <div style="display:flex;flex-direction:column;gap:6px;font-size:13.5px;line-height:1.45;">
+                                <div><strong>SKU:</strong> ${esc(p.barcode)}</div>
+                                <div><strong>Brand:</strong> ${esc(p.brand || '--')}</div>
+                                <div><strong>Unit:</strong> ${esc(unit)}</div>
+                                <div><strong>Barcode Type:</strong> ${esc(p.barcode_type || window._defaultBarcodeType || 'C128')}</div>
+                                <div><strong>Available in locations:</strong> ${esc(availLocs)}</div>
+                            </div>
+                            <div style="display:flex;flex-direction:column;gap:6px;font-size:13.5px;line-height:1.45;">
+                                <div><strong>Category:</strong> ${esc(p.category || '--')}</div>
+                                <div><strong>Sub category:</strong> ${esc(p.sub_category || '--')}</div>
+                                <div><strong>Manage Stock?:</strong> ${p.manage_stock === false ? 'No' : 'Yes'}</div>
+                                <div><strong>Alert quantity:</strong> ${esc(alertQty)}</div>
+                            </div>
+                            <div style="display:flex;flex-direction:column;gap:6px;font-size:13.5px;line-height:1.45;">
+                                <div><strong>Expires in:</strong> ${esc(expiresText)}</div>
+                                <div><strong>Applicable Tax:</strong> ${esc(taxLabel)}</div>
+                                <div><strong>Selling Price Tax Type:</strong> ${esc(taxType)}</div>
+                                <div><strong>Product Type:</strong> ${esc(p.product_type || 'Single')}</div>
+                            </div>
+                            <div style="display:flex;justify-content:center;align-items:center;border:1px solid var(--edge,#e2e8f0);border-radius:10px;background:#f1f5f9;min-height:175px;overflow:hidden;padding:10px;">
+                                ${safeImg
+                                    ? `<img src="${esc(safeImg)}" alt="${esc(p.name)}" style="max-width:100%;max-height:185px;object-fit:contain;border-radius:6px;">`
+                                    : `<div style="display:flex;flex-direction:column;align-items:center;gap:6px;color:#94a3b8;">
+                                            <i class="fas fa-image" style="font-size:48px;"></i>
+                                            <span style="font-size:11.5px;font-weight:600;">No product image</span>
+                                       </div>`}
+                            </div>
+                        </div>
+
+                        <!-- Pricing & Margin Table -->
+                        <div style="border:1px solid var(--edge,#e2e8f0);border-radius:10px;overflow-x:auto;">
+                            <table data-no-table-tools="1" style="width:100%;border-collapse:collapse;font-size:13px;">
+                                <thead>
+                                    <tr style="background:var(--brand,#273990);color:#ffffff;text-align:left;">
+                                        <th style="padding:10px 12px;font-weight:600;">Default Purchase Price (Exc. tax)</th>
+                                        <th style="padding:10px 12px;font-weight:600;">Default Purchase Price (Inc. tax)</th>
+                                        <th style="padding:10px 12px;font-weight:600;">x Margin(%)</th>
+                                        <th style="padding:10px 12px;font-weight:600;">Default Selling Price (Exc. tax)</th>
+                                        <th style="padding:10px 12px;font-weight:600;">Default Selling Price (Inc. tax)</th>
+                                        <th style="padding:10px 12px;font-weight:600;">Variation Images</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <tr style="background:var(--frame,#f8fafc);font-variant-numeric:tabular-nums;">
+                                        <td style="padding:10px 12px;font-weight:600;">${cedi(costExc)}</td>
+                                        <td style="padding:10px 12px;font-weight:600;">${cedi(costInc)}</td>
+                                        <td style="padding:10px 12px;font-weight:600;">${marginPct.toFixed(2)}</td>
+                                        <td style="padding:10px 12px;font-weight:600;">${cedi(sellExc)}</td>
+                                        <td style="padding:10px 12px;font-weight:700;color:var(--brand,#273990);">${cedi(sellInc)}</td>
+                                        <td style="padding:10px 12px;">${safeImg ? `<img src="${esc(safeImg)}" alt="" style="width:32px;height:32px;object-fit:cover;border-radius:4px;border:1px solid #cbd5e1;">` : '--'}</td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+
+                        <!-- Product Stock Details: Split into 5-column Top Table + 4-column Bottom Table (no horizontal scroll) -->
+                        <div style="display:flex;flex-direction:column;gap:10px;">
+                            <h3 style="margin:0;font-size:15px;font-weight:700;color:var(--ink,#0f172a);">Product Stock Details</h3>
+                            <!-- Top Table (5 columns) -->
+                            <div style="border:1px solid var(--edge,#e2e8f0);border-radius:10px;overflow:hidden;">
+                                <table data-no-table-tools="1" style="width:100%;border-collapse:collapse;font-size:13px;">
+                                    <thead>
+                                        <tr style="background:var(--brand,#273990);color:#ffffff;text-align:left;">
+                                            <th style="padding:10px 12px;font-weight:600;">SKU</th>
+                                            <th style="padding:10px 12px;font-weight:600;">Product</th>
+                                            <th style="padding:10px 12px;font-weight:600;">Location</th>
+                                            <th style="padding:10px 12px;font-weight:600;">Unit Price</th>
+                                            <th style="padding:10px 12px;font-weight:600;">Current Stock</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        ${stockRows.map(sr => `
+                                            <tr style="border-bottom:1px solid var(--edge,#f1f5f9);font-variant-numeric:tabular-nums;">
+                                                <td style="padding:10px 12px;font-family:ui-monospace,monospace;">${esc(p.barcode)}</td>
+                                                <td style="padding:10px 12px;font-weight:600;">${esc(p.name)}</td>
+                                                <td style="padding:10px 12px;">${esc(sr.loc || '--')}</td>
+                                                <td style="padding:10px 12px;">${cedi(sellInc)}</td>
+                                                <td style="padding:10px 12px;font-weight:700;">${sr.qty.toFixed(2)} ${esc(unit)}</td>
+                                            </tr>`).join('')}
+                                    </tbody>
+                                </table>
+                            </div>
+
+                            <!-- Bottom Table (remaining 4 stock metrics) -->
+                            <div style="border:1px solid var(--edge,#e2e8f0);border-radius:10px;overflow:hidden;">
+                                <table data-no-table-tools="1" style="width:100%;border-collapse:collapse;font-size:13px;">
+                                    <thead>
+                                        <tr style="background:var(--frame,#f1f5f9);color:var(--ink,#0f172a);border-bottom:1px solid var(--edge-strong,#cbd5e1);text-align:left;">
+                                            <th style="padding:10px 12px;font-weight:700;">Current Stock Value</th>
+                                            <th style="padding:10px 12px;font-weight:700;">Total Unit Sold</th>
+                                            <th style="padding:10px 12px;font-weight:700;">Total Unit Transferred</th>
+                                            <th style="padding:10px 12px;font-weight:700;">Total Unit Adjusted</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        <tr style="font-variant-numeric:tabular-nums;">
+                                            <td style="padding:10px 12px;font-weight:700;">${cedi(Math.max(0, stockRows.reduce((s, r) => s + r.qty, 0)) * sellInc)}</td>
+                                            <td style="padding:10px 12px;font-weight:600;" id="pvTotSold">0.00 ${esc(unit)}</td>
+                                            <td style="padding:10px 12px;font-weight:600;" id="pvTotTransferred">0.00 ${esc(unit)}</td>
+                                            <td style="padding:10px 12px;font-weight:600;" id="pvTotAdjusted">0.00 ${esc(unit)}</td>
+                                        </tr>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+                    <div style="display:flex;justify-content:flex-end;gap:10px;padding:12px 22px;border-top:1px solid var(--edge,#e2e8f0);background:var(--frame,#f8fafc);">
+                        <button type="button" id="pvPrintBtn" class="okw-btn okw-btn-primary" style="display:inline-flex;align-items:center;gap:6px;"><i class="fas fa-print"></i> Print</button>
+                        <button type="button" id="pvCloseBtn" class="okw-btn" style="background:#0f172a;color:#ffffff;border-color:#0f172a;">Close</button>
+                    </div>
+                </div>`;
+            document.body.appendChild(backdrop);
+
+            const close = () => backdrop.remove();
+            backdrop.querySelector('#pvCloseX').addEventListener('click', close);
+            backdrop.querySelector('#pvCloseBtn').addEventListener('click', close);
+            backdrop.addEventListener('click', (e) => { if (e.target === backdrop) close(); });
+
+            let stats = { total_unit_sold: 0, total_unit_transferred: 0, total_unit_adjusted: 0 };
+            try {
+                const token = localStorage.getItem('authToken') || '';
+                const res = await fetch(`/api/products/${encodeURIComponent(p.barcode)}/stock-summary`, {
+                    headers: token ? { Authorization: `Bearer ${token}` } : {},
+                    credentials: 'include'
+                });
+                if (res.ok) {
+                    stats = await res.json();
+                    const soldEl = backdrop.querySelector('#pvTotSold');
+                    const trEl = backdrop.querySelector('#pvTotTransferred');
+                    const adjEl = backdrop.querySelector('#pvTotAdjusted');
+                    if (soldEl) soldEl.textContent = `${Number(stats.total_unit_sold || 0).toFixed(2)} ${unit}`;
+                    if (trEl) trEl.textContent = `${Number(stats.total_unit_transferred || 0).toFixed(2)} ${unit}`;
+                    if (adjEl) adjEl.textContent = `${Number(stats.total_unit_adjusted || 0).toFixed(2)} ${unit}`;
+                }
+            } catch (_) { /* keep 0.00 defaults */ }
+
+            backdrop.querySelector('#pvPrintBtn').addEventListener('click', () => {
+                const totStock = Math.max(0, stockRows.reduce((s, r) => s + r.qty, 0));
+                const printHtml = `<!doctype html><html><head><meta charset="utf-8"><title>${esc(p.name)} — Product Details</title>
+                    <style>
+                        @page{size:A4 portrait;margin:12mm;}
+                        body{font-family:"IBM Plex Sans",system-ui,sans-serif;color:#0f172a;font-size:12px;margin:0;}
+                        h1{margin:0 0 12px;font-size:20px;border-bottom:2px solid #273990;padding-bottom:6px;}
+                        .meta{display:grid;grid-template-columns:1fr 1fr 1fr;gap:14px;margin-bottom:16px;font-size:12px;line-height:1.5;}
+                        table{width:100%;border-collapse:collapse;margin-bottom:12px;font-size:11.5px;}
+                        th{background:#273990;color:#fff;padding:7px 8px;text-align:left;border:1px solid #273990;}
+                        th.sub{background:#f1f5f9;color:#0f172a;border:1px solid #cbd5e1;}
+                        td{padding:7px 8px;border:1px solid #cbd5e1;}
+                        h3{margin:14px 0 6px;font-size:13.5px;}
+                    </style></head><body>
+                    <h1>${esc(p.name)}</h1>
+                    <div class="meta">
+                        <div><strong>SKU:</strong> ${esc(p.barcode)}<br><strong>Brand:</strong> ${esc(p.brand || '--')}<br><strong>Unit:</strong> ${esc(unit)}<br><strong>Barcode Type:</strong> ${esc(p.barcode_type || 'C128')}<br><strong>Available in locations:</strong> ${esc(availLocs)}</div>
+                        <div><strong>Category:</strong> ${esc(p.category || '--')}<br><strong>Sub category:</strong> ${esc(p.sub_category || '--')}<br><strong>Manage Stock?:</strong> ${p.manage_stock === false ? 'No' : 'Yes'}<br><strong>Alert quantity:</strong> ${esc(alertQty)}</div>
+                        <div><strong>Expires in:</strong> ${esc(expiresText)}<br><strong>Applicable Tax:</strong> ${esc(taxLabel)}<br><strong>Selling Price Tax Type:</strong> ${esc(taxType)}<br><strong>Product Type:</strong> ${esc(p.product_type || 'Single')}</div>
+                    </div>
+                    <table>
+                        <thead><tr><th>Default Purchase Price (Exc. tax)</th><th>Default Purchase Price (Inc. tax)</th><th>x Margin(%)</th><th>Default Selling Price (Exc. tax)</th><th>Default Selling Price (Inc. tax)</th></tr></thead>
+                        <tbody><tr><td>${cedi(costExc)}</td><td>${cedi(costInc)}</td><td>${marginPct.toFixed(2)}</td><td>${cedi(sellExc)}</td><td><strong>${cedi(sellInc)}</strong></td></tr></tbody>
+                    </table>
+                    <h3>Product Stock Details</h3>
+                    <table>
+                        <thead><tr><th>SKU</th><th>Product</th><th>Location</th><th>Unit Price</th><th>Current Stock</th></tr></thead>
+                        <tbody>${stockRows.map(sr => `<tr><td>${esc(p.barcode)}</td><td>${esc(p.name)}</td><td>${esc(sr.loc || '--')}</td><td>${cedi(sellInc)}</td><td>${sr.qty.toFixed(2)} ${esc(unit)}</td></tr>`).join('')}</tbody>
+                    </table>
+                    <table>
+                        <thead><tr><th class="sub">Current Stock Value</th><th class="sub">Total Unit Sold</th><th class="sub">Total Unit Transferred</th><th class="sub">Total Unit Adjusted</th></tr></thead>
+                        <tbody><tr><td><strong>${cedi(totStock * sellInc)}</strong></td><td>${Number(stats.total_unit_sold || 0).toFixed(2)} ${esc(unit)}</td><td>${Number(stats.total_unit_transferred || 0).toFixed(2)} ${esc(unit)}</td><td>${Number(stats.total_unit_adjusted || 0).toFixed(2)} ${esc(unit)}</td></tr></tbody>
+                    </table>
+                    </body></html>`;
+                let fr = document.getElementById('okw-pv-print-frame');
+                if (fr) fr.remove();
+                fr = document.createElement('iframe');
+                fr.id = 'okw-pv-print-frame';
+                fr.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden;';
+                document.body.appendChild(fr);
+                const doc = fr.contentWindow.document;
+                doc.open(); doc.write(printHtml); doc.close();
+                fr.contentWindow.focus();
+                setTimeout(() => fr.contentWindow.print(), 140);
             });
         }
 
