@@ -849,7 +849,7 @@
                 customer_id: t.customer_id || null,
                 _items: items,
                 _discount: Number(t.discount_amount || 0),
-                _tax: Number(t.tax || 0),
+                _tax: Number(t.tax_amount ?? t.tax ?? 0),
                 _shipping: Number(dInfo.shipping_charges || dInfo.fee || 0),
                 _change: Number(t.change_amount || 0),
                 _payment_splits: (() => {

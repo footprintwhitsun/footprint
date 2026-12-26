@@ -7949,7 +7949,7 @@ app.put('/api/transactions/:id/edit-receipt', authenticateToken, requireRole(MAN
     try {
         await client.query('BEGIN');
         const txnRes = await client.query(
-            `SELECT *, (created_at::date = CURRENT_DATE) AS is_same_day
+            `SELECT *, ((created_at AT TIME ZONE 'Africa/Accra')::date = (NOW() AT TIME ZONE 'Africa/Accra')::date) AS is_same_day
              FROM transactions
              WHERE id = $1 AND COALESCE(tenant_id, 1) = $2
              FOR UPDATE`,
@@ -7983,9 +7983,9 @@ app.put('/api/transactions/:id/edit-receipt', authenticateToken, requireRole(MAN
             return res.status(400).json({ message: 'Receipt has no editable line items' });
         }
 
-        const branchInfo = await loadBranch(client, tenantId, txn.store_id, txn.store_location);
+        const branchInfo = await loadBranch(client, tenantId, txn.store_id || null);
         const branchId = branchInfo ? branchInfo.id : (txn.store_id || null);
-        const branchFallback = (branchInfo && branchInfo.name) || txn.store_location || '';
+        const branchFallback = txn.store_location || (branchInfo && branchInfo.name) || '';
 
         const updatedItems = [];
         const creditedSummary = [];
@@ -8007,10 +8007,11 @@ app.put('/api/transactions/:id/edit-receipt', authenticateToken, requireRole(MAN
                 return res.status(400).json({ message: `Quantity cannot be negative for ${orig.name || 'item'}` });
             }
 
-            const delta = Number((origQty - nextQty).toFixed(3)); // > 0 means reduced -> credit stock back
+            const unitFactor = Number(orig.unit_factor || 1) || 1;
+            const delta = Number(((origQty - nextQty) * unitFactor).toFixed(3)); // > 0 means reduced -> credit stock back
             if (delta !== 0 && orig.barcode) {
                 const prodRes = await client.query(
-                    'SELECT id, stock, stock_levels FROM products WHERE barcode = $1 AND tenant_id = $2 FOR UPDATE',
+                    'SELECT id, stock, stock_levels FROM products WHERE barcode = $1 AND COALESCE(tenant_id, 1) = $2 FOR UPDATE',
                     [orig.barcode, tenantId]
                 );
                 if (prodRes.rows.length > 0) {
@@ -8036,23 +8037,29 @@ app.put('/api/transactions/:id/edit-receipt', authenticateToken, requireRole(MAN
                         `UPDATE products
                          SET stock = $1::numeric,
                              stock_levels = jsonb_set(COALESCE(stock_levels, '{}'::jsonb), ARRAY[$2::text], to_jsonb($3::numeric))
-                         WHERE barcode = $4 AND tenant_id = $5`,
+                         WHERE barcode = $4 AND COALESCE(tenant_id, 1) = $5`,
                         [newTotalStock, branchKey, nextBranch, orig.barcode, tenantId]
                     );
-                    await client.query(
-                        `INSERT INTO inventory_audit_log (action_type, product_barcode, quantity_before, quantity_after, reference_id, reference_type, user_id, branch_id, notes)
-                         VALUES ($1, $2, $3, $4, $5, 'Transaction', $6, $7, $8)`,
-                        [
-                            delta > 0 ? 'Edit Receipt Return' : 'Edit Receipt Adjustment',
-                            orig.barcode,
-                            curBranch,
-                            nextBranch,
-                            id,
-                            req.user.id,
-                            branchId,
-                            reason || `Same-day receipt edit (${txn.receipt_number || id})`
-                        ]
-                    );
+                    await client.query('SAVEPOINT sp_edit_audit');
+                    try {
+                        await client.query(
+                            `INSERT INTO inventory_audit_log (action_type, product_barcode, quantity_before, quantity_after, reference_id, reference_type, user_id, branch_id, notes)
+                             VALUES ($1, $2, $3, $4, $5, 'Transaction', $6, $7, $8)`,
+                            [
+                                delta > 0 ? 'Edit Receipt Return' : 'Edit Receipt Adjustment',
+                                orig.barcode,
+                                Math.round(curBranch),
+                                Math.round(nextBranch),
+                                id,
+                                req.user.id,
+                                branchId,
+                                reason || `Same-day receipt edit (${txn.receipt_number || id})`
+                            ]
+                        );
+                        await client.query('RELEASE SAVEPOINT sp_edit_audit');
+                    } catch (_) {
+                        await client.query('ROLLBACK TO SAVEPOINT sp_edit_audit');
+                    }
                     if (delta > 0) creditedSummary.push({ barcode: orig.barcode, name: orig.name, credited: delta });
                 }
             }
@@ -8074,7 +8081,7 @@ app.put('/api/transactions/:id/edit-receipt', authenticateToken, requireRole(MAN
 
         const oldTotal = Number(txn.total_amount || 0);
         const ratio = oldTotal > 0 ? (newTotal / oldTotal) : 1;
-        const newTax = Number((Number(txn.tax || 0) * ratio).toFixed(2));
+        const newTax = Number((Number(txn.tax_amount ?? txn.tax ?? 0) * ratio).toFixed(2));
         let newTaxBreakdown = txn.tax_breakdown;
         if (Array.isArray(txn.tax_breakdown)) {
             newTaxBreakdown = txn.tax_breakdown.map(t => ({ ...t, amount: Number((Number(t.amount || 0) * ratio).toFixed(2)) }));
@@ -8088,7 +8095,7 @@ app.put('/api/transactions/:id/edit-receipt', authenticateToken, requireRole(MAN
             `UPDATE transactions
              SET items = $1::jsonb,
                  total_amount = $2,
-                 tax = $3,
+                 tax_amount = $3,
                  tax_breakdown = $4::jsonb,
                  paid_amount = $5,
                  balance_due = $6
@@ -8166,9 +8173,9 @@ app.delete('/api/transactions/:id', authenticateToken, requireRole(MANAGER_ROLES
             ? txn.items
             : (() => { try { return JSON.parse(txn.items || '[]'); } catch (_) { return []; } })();
 
-        const branchInfo = await loadBranch(client, tenantId, txn.store_id, txn.store_location);
+        const branchInfo = await loadBranch(client, tenantId, txn.store_id || null);
         const branchId = branchInfo ? branchInfo.id : (txn.store_id || null);
-        const branchFallback = (branchInfo && branchInfo.name) || txn.store_location || '';
+        const branchFallback = txn.store_location || (branchInfo && branchInfo.name) || '';
         const restoredItems = [];
 
         // Restore stock for non-return completed/part-paid sales
@@ -8203,11 +8210,17 @@ app.delete('/api/transactions/:id', authenticateToken, requireRole(MANAGER_ROLES
                      WHERE barcode = $4 AND COALESCE(tenant_id, 1) = $5`,
                     [newTotalStock, branchKey, nextBranch, barcode, tenantId]
                 );
-                await client.query(
-                    `INSERT INTO inventory_audit_log (action_type, product_barcode, quantity_before, quantity_after, reference_id, reference_type, user_id, branch_id, notes)
-                     VALUES ('Delete Sale Restore', $1, $2, $3, $4, 'Transaction', $5, $6, $7)`,
-                    [barcode, curBranch, nextBranch, id, req.user.id, branchId, reason || `Deleted sale (${txn.receipt_number || id})`]
-                );
+                await client.query('SAVEPOINT sp_del_audit');
+                try {
+                    await client.query(
+                        `INSERT INTO inventory_audit_log (action_type, product_barcode, quantity_before, quantity_after, reference_id, reference_type, user_id, branch_id, notes)
+                         VALUES ('Delete Sale Restore', $1, $2, $3, $4, 'Transaction', $5, $6, $7)`,
+                        [barcode, Math.round(curBranch), Math.round(nextBranch), id, req.user.id, branchId, reason || `Deleted sale (${txn.receipt_number || id})`]
+                    );
+                    await client.query('RELEASE SAVEPOINT sp_del_audit');
+                } catch (_) {
+                    await client.query('ROLLBACK TO SAVEPOINT sp_del_audit');
+                }
                 restoredItems.push({ barcode, name: it.name || barcode, restored: baseQty });
             }
 
