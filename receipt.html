@@ -695,7 +695,7 @@
                     return SHORT_UNITS[s.toLowerCase()] || s.toUpperCase();
                 };
 
-                tbody.innerHTML = items.map(item => {
+                tbody.innerHTML = items.map((item, idx) => {
                     const unitPrice = Number(item.price ?? item.unit_price ?? 0) || 0;
                     const qty = Number(item.qty ?? item.quantity ?? 0) || 0;
                     const unitLabel = toShortUnit(item.unit || item.unit_name || item.selling_unit || item.unit_short || item.uom || '');
@@ -722,7 +722,7 @@
                     return `
                         <tr>
                             <td class="item-name">
-                                <div>${escHtml(item.name)}</div>
+                                <div>${idx + 1}. ${escHtml(item.name)}</div>
                                 ${itemDiscount > 0 ? `<div style="font-size:11px; color:#182888;">Discount: ${formatCurrency(itemDiscount)}</div>` : ''}
                                 ${warrantyLine}
                             </td>

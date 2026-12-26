@@ -809,13 +809,14 @@
                 return;
             }
             tbody.innerHTML = editRows.map((it, i) => {
+                const isRemoved = !it.isNew && it.qty <= 0;
                 const diff = Number(((it.origQty - it.qty) * it.unit_factor).toFixed(3));
                 const impactText = diff > 0 ? `+${diff} to stock` : (diff < 0 ? `${diff} from stock` : '0');
                 const impactColor = diff > 0 ? '#047857' : (diff < 0 ? '#b45309' : '#64748b');
                 return `
-                    <tr style="border-bottom:1px solid var(--edge,#f1f5f9);" data-er-idx="${i}">
+                    <tr style="border-bottom:1px solid var(--edge,#f1f5f9);${isRemoved ? 'background:#fef2f2;opacity:0.78;' : ''}" data-er-idx="${i}">
                         <td style="padding:8px 8px;">
-                            <div style="font-weight:600;">${OkwUI.escapeHtml(it.name)} ${it.isNew ? '<span style="font-size:10px;background:#dbeafe;color:#1d4ed8;padding:1px 6px;border-radius:999px;font-weight:700;margin-left:4px;">NEW</span>' : ''}</div>
+                            <div style="font-weight:600;${isRemoved ? 'text-decoration:line-through;color:#991b1b;' : ''}">${i + 1}. ${OkwUI.escapeHtml(it.name)} ${it.isNew ? '<span style="font-size:10px;background:#dbeafe;color:#1d4ed8;padding:1px 6px;border-radius:999px;font-weight:700;margin-left:4px;">NEW</span>' : ''}${isRemoved ? '<span style="font-size:10px;background:#fee2e2;color:#b91c1c;padding:1px 6px;border-radius:999px;font-weight:700;margin-left:4px;text-decoration:none;display:inline-block;">REMOVED</span>' : ''}</div>
                             <div style="font-size:11px;color:#64748b;font-family:monospace;">${OkwUI.escapeHtml(it.barcode || '')}</div>
                         </td>
                         <td style="padding:8px 8px;text-align:right;white-space:nowrap;">${fmt(it.price)}</td>
@@ -825,8 +826,10 @@
                         </td>
                         <td style="padding:8px 8px;text-align:right;font-weight:700;white-space:nowrap;" class="er-line">${fmt(calcLineTotal(it))}</td>
                         <td style="padding:8px 8px;text-align:right;font-weight:700;white-space:nowrap;color:${impactColor};" class="er-cred">${impactText}</td>
-                        <td style="padding:8px 8px;text-align:center;">
-                            ${it.isNew ? `<button type="button" class="er-rm" data-idx="${i}" title="Remove item" style="border:0;background:transparent;color:#b91c1c;font-size:16px;cursor:pointer;">&times;</button>` : ''}
+                        <td style="padding:8px 8px;text-align:center;white-space:nowrap;">
+                            ${isRemoved
+                                ? `<button type="button" class="er-undo" data-idx="${i}" title="Restore item" style="border:1px solid #cbd5e1;background:#fff;color:#0f172a;font-size:11px;font-weight:600;padding:3px 7px;border-radius:5px;cursor:pointer;">Undo</button>`
+                                : `<button type="button" class="er-rm" data-idx="${i}" title="Remove item" style="border:0;background:transparent;color:#b91c1c;font-size:18px;font-weight:700;line-height:1;cursor:pointer;">&times;</button>`}
                         </td>
                     </tr>`;
             }).join('');
@@ -840,7 +843,13 @@
             const i = Number(inp.dataset.idx);
             const it = editRows[i];
             if (!it) return;
+            const wasRemoved = !it.isNew && it.qty <= 0;
             it.qty = Math.max(0, Number(inp.value) || 0);
+            const nowRemoved = !it.isNew && it.qty <= 0;
+            if (wasRemoved !== nowRemoved) {
+                drawEditRows();
+                return;
+            }
             const tr = inp.closest('tr');
             const diff = Number(((it.origQty - it.qty) * it.unit_factor).toFixed(3));
             const cell = tr.querySelector('.er-cred');
@@ -850,9 +859,23 @@
             updateTotals();
         });
         tbody.addEventListener('click', (e) => {
+            const undo = e.target.closest('.er-undo');
+            if (undo) {
+                const it = editRows[Number(undo.dataset.idx)];
+                if (it) it.qty = it.origQty;
+                drawEditRows();
+                return;
+            }
             const rm = e.target.closest('.er-rm');
             if (!rm) return;
-            editRows.splice(Number(rm.dataset.idx), 1);
+            const idx = Number(rm.dataset.idx);
+            const it = editRows[idx];
+            if (!it) return;
+            if (it.isNew) {
+                editRows.splice(idx, 1);
+            } else {
+                it.qty = 0;
+            }
             drawEditRows();
         });
 
