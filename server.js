@@ -3377,6 +3377,9 @@ app.get('/products', authenticateToken, async (req, res) => {
         }
 
         // Get products and ensure total stock matches sum of location stocks
+        const productsOrder = search
+            ? 'ORDER BY CASE WHEN COALESCE(stock, 0) > 0 THEN 0 ELSE 1 END, name'
+            : 'ORDER BY name';
         const result = await pool.query(`
             SELECT 
                 *,
@@ -3388,7 +3391,7 @@ app.get('/products', authenticateToken, async (req, res) => {
                 ) as calculated_total
             FROM products 
             ${whereClause}
-            ORDER BY name
+            ${productsOrder}
             ${limitClause}
         `, queryParams);
 
@@ -3485,6 +3488,9 @@ app.get('/api/products', authenticateToken, async (req, res) => {
             limitClause += ` OFFSET $${queryParams.length}`;
         }
 
+        const productsOrder = search
+            ? 'ORDER BY CASE WHEN COALESCE(stock, 0) > 0 THEN 0 ELSE 1 END, name'
+            : 'ORDER BY name';
         const columns = isAll
             ? `id, barcode, name, category, sub_category, brand, price, cost_price, stock, stock_levels, reorder_level,
                selling_unit, packaging_unit, conversion_rate, units, price_groups, applicable_tax, applicable_tax_name, tax_type,
@@ -3502,7 +3508,7 @@ app.get('/api/products', authenticateToken, async (req, res) => {
                 ) as calculated_total
             FROM products 
             ${whereClause}
-            ORDER BY name
+            ${productsOrder}
             ${limitClause}
         `, queryParams);
 
@@ -3638,7 +3644,7 @@ app.get('/api/products/full', authenticateToken, async (req, res) => {
                 FROM product_batches WHERE status = 'Active' AND COALESCE(tenant_id, 1) = $1 GROUP BY product_barcode
             ) pb ON pb.product_barcode = p.barcode
             ${where}
-            ORDER BY p.name
+            ${search ? 'ORDER BY CASE WHEN COALESCE(p.stock, 0) > 0 THEN 0 ELSE 1 END, p.name' : 'ORDER BY p.name'}
             ${tail || ''}
         `, params);
 
@@ -7480,9 +7486,9 @@ app.put('/api/transactions/:id/edit-receipt', authenticateToken, requireRole(MAN
             await client.query('ROLLBACK');
             return res.status(400).json({ message: 'Return receipts cannot be edited' });
         }
-        if (String(txn.status || '').toLowerCase() !== 'completed') {
+        if (!['completed', 'part-paid'].includes(String(txn.status || '').toLowerCase())) {
             await client.query('ROLLBACK');
-            return res.status(400).json({ message: 'Only completed receipts can be edited' });
+            return res.status(400).json({ message: 'Only completed or part-paid receipts can be edited' });
         }
         if (!txn.is_same_day) {
             await client.query('ROLLBACK');
@@ -7653,202 +7659,115 @@ app.put('/api/transactions/:id/edit-receipt', authenticateToken, requireRole(MAN
     }
 });
 
-// Edit Receipt (same-day only; reduced items are credited back to stock like a sale return)
-app.put('/api/transactions/:id/edit-receipt', authenticateToken, requireRole(MANAGER_ROLES), async (req, res) => {
+// Delete / Void a Sale Transaction (soft-deletes with status='deleted', restores stock, reverses unpaid credit balance, writes audit log)
+app.delete('/api/transactions/:id', authenticateToken, requireRole(MANAGER_ROLES), async (req, res) => {
     const id = parseInt(req.params.id, 10);
     if (!Number.isFinite(id)) return res.status(400).json({ message: 'Invalid transaction id' });
     const tenantId = req.user.tenant_id || 1;
-    const incomingItems = Array.isArray(req.body?.items) ? req.body.items : [];
-    const reason = String(req.body?.reason || '').trim();
-    if (!incomingItems.length) return res.status(400).json({ message: 'Updated items are required' });
+    const reason = String(req.body?.reason || req.query?.reason || '').trim();
 
     const client = await pool.connect();
     try {
         await client.query('BEGIN');
         const txnRes = await client.query(
-            `SELECT *, (created_at::date = CURRENT_DATE) AS is_same_day
-             FROM transactions
-             WHERE id = $1 AND COALESCE(tenant_id, 1) = $2
-             FOR UPDATE`,
+            `SELECT * FROM transactions WHERE id = $1 AND COALESCE(tenant_id, 1) = $2 FOR UPDATE`,
             [id, tenantId]
         );
         if (!txnRes.rows.length) {
             await client.query('ROLLBACK');
-            return res.status(404).json({ message: 'Receipt not found' });
+            return res.status(404).json({ message: 'Sale not found' });
         }
         const txn = txnRes.rows[0];
-        if (txn.is_return) {
+        const statusLower = String(txn.status || '').toLowerCase();
+        if (['deleted', 'voided', 'cancelled'].includes(statusLower)) {
             await client.query('ROLLBACK');
-            return res.status(400).json({ message: 'Return receipts cannot be edited' });
-        }
-        if (String(txn.status || '').toLowerCase() !== 'completed') {
-            await client.query('ROLLBACK');
-            return res.status(400).json({ message: 'Only completed receipts can be edited' });
-        }
-        if (!txn.is_same_day) {
-            await client.query('ROLLBACK');
-            return res.status(403).json({
-                message: 'Same-day receipt editing has expired. After 1 day, please process a Sale Return so prior-day finances are not mixed up.'
-            });
+            return res.status(400).json({ message: 'Sale has already been deleted or voided' });
         }
 
         const origItems = Array.isArray(txn.items)
             ? txn.items
             : (() => { try { return JSON.parse(txn.items || '[]'); } catch (_) { return []; } })();
-        if (!origItems.length) {
-            await client.query('ROLLBACK');
-            return res.status(400).json({ message: 'Receipt has no editable line items' });
-        }
 
         const branchInfo = await loadBranch(client, tenantId, txn.store_id, txn.store_location);
         const branchId = branchInfo ? branchInfo.id : (txn.store_id || null);
         const branchFallback = (branchInfo && branchInfo.name) || txn.store_location || '';
+        const restoredItems = [];
 
-        const updatedItems = [];
-        const creditedSummary = [];
-        let newTotal = 0;
-
-        for (let idx = 0; idx < origItems.length; idx++) {
-            const orig = origItems[idx];
-            const match = incomingItems[idx] && (
-                (!orig.barcode && !incomingItems[idx].barcode) ||
-                String(incomingItems[idx].barcode || '') === String(orig.barcode || '')
-            )
-                ? incomingItems[idx]
-                : incomingItems.find(x => (orig.barcode && String(x.barcode || '') === String(orig.barcode)) || String(x.name || '') === String(orig.name || ''));
-
-            const origQty = toQty(orig.qty ?? orig.quantity ?? 0);
-            const nextQty = match ? toQty(match.qty ?? match.quantity ?? origQty) : origQty;
-            if (nextQty < 0) {
-                await client.query('ROLLBACK');
-                return res.status(400).json({ message: `Quantity cannot be negative for ${orig.name || 'item'}` });
-            }
-
-            const delta = Number((origQty - nextQty).toFixed(3)); // > 0 means reduced -> credit stock back
-            if (delta !== 0 && orig.barcode) {
+        // Restore stock for non-return completed/part-paid sales
+        if (!txn.is_return && ['completed', 'part-paid'].includes(statusLower)) {
+            for (const it of origItems) {
+                const barcode = it.barcode;
+                const baseQty = Number((toQty(it.qty ?? it.quantity ?? 0) * (Number(it.unit_factor || 1) || 1)).toFixed(3));
+                if (!barcode || baseQty <= 0) continue;
                 const prodRes = await client.query(
-                    'SELECT id, stock, stock_levels FROM products WHERE barcode = $1 AND tenant_id = $2 FOR UPDATE',
-                    [orig.barcode, tenantId]
+                    'SELECT id, stock, stock_levels FROM products WHERE barcode = $1 AND COALESCE(tenant_id, 1) = $2 FOR UPDATE',
+                    [barcode, tenantId]
                 );
-                if (prodRes.rows.length > 0) {
-                    const prod = prodRes.rows[0];
-                    const levels = (prod.stock_levels && typeof prod.stock_levels === 'object') ? prod.stock_levels : {};
-                    const branchKey = await resolveStockKey(client, {
-                        tenantId,
-                        branchId,
-                        barcode: orig.barcode,
-                        fallbackName: branchFallback
-                    });
-                    const hasKey = Object.prototype.hasOwnProperty.call(levels, branchKey);
-                    const curBranch = hasKey ? toQty(levels[branchKey]) : toQty(prod.stock);
-                    const nextBranch = Number((curBranch + delta).toFixed(3));
-                    if (nextBranch < 0) {
-                        await client.query('ROLLBACK');
-                        return res.status(400).json({ message: `Insufficient stock to increase quantity for ${orig.name || orig.barcode}` });
-                    }
-                    const updatedLevels = { ...levels, [branchKey]: nextBranch };
-                    const newTotalStock = Object.values(updatedLevels).reduce((s, v) => s + Math.max(0, toQty(v)), 0);
+                if (!prodRes.rows.length) continue;
+                const prod = prodRes.rows[0];
+                const levels = (prod.stock_levels && typeof prod.stock_levels === 'object') ? prod.stock_levels : {};
+                const branchKey = await resolveStockKey(client, {
+                    tenantId,
+                    branchId,
+                    barcode,
+                    fallbackName: branchFallback
+                });
+                const hasKey = Object.prototype.hasOwnProperty.call(levels, branchKey);
+                const curBranch = hasKey ? toQty(levels[branchKey]) : toQty(prod.stock);
+                const nextBranch = Number((curBranch + baseQty).toFixed(3));
+                const updatedLevels = { ...levels, [branchKey]: nextBranch };
+                const newTotalStock = Object.values(updatedLevels).reduce((s, v) => s + Math.max(0, toQty(v)), 0);
 
-                    await client.query(
-                        `UPDATE products
-                         SET stock = $1::numeric,
-                             stock_levels = jsonb_set(COALESCE(stock_levels, '{}'::jsonb), ARRAY[$2::text], to_jsonb($3::numeric))
-                         WHERE barcode = $4 AND tenant_id = $5`,
-                        [newTotalStock, branchKey, nextBranch, orig.barcode, tenantId]
-                    );
-                    await client.query(
-                        `INSERT INTO inventory_audit_log (action_type, product_barcode, quantity_before, quantity_after, reference_id, reference_type, user_id, branch_id, notes)
-                         VALUES ($1, $2, $3, $4, $5, 'Transaction', $6, $7, $8)`,
-                        [
-                            delta > 0 ? 'Edit Receipt Return' : 'Edit Receipt Adjustment',
-                            orig.barcode,
-                            curBranch,
-                            nextBranch,
-                            id,
-                            req.user.id,
-                            branchId,
-                            reason || `Same-day receipt edit (${txn.receipt_number || id})`
-                        ]
-                    );
-                    if (delta > 0) creditedSummary.push({ barcode: orig.barcode, name: orig.name, credited: delta });
-                }
+                await client.query(
+                    `UPDATE products
+                     SET stock = $1::numeric,
+                         stock_levels = jsonb_set(COALESCE(stock_levels, '{}'::jsonb), ARRAY[$2::text], to_jsonb($3::numeric))
+                     WHERE barcode = $4 AND COALESCE(tenant_id, 1) = $5`,
+                    [newTotalStock, branchKey, nextBranch, barcode, tenantId]
+                );
+                await client.query(
+                    `INSERT INTO inventory_audit_log (action_type, product_barcode, quantity_before, quantity_after, reference_id, reference_type, user_id, branch_id, notes)
+                     VALUES ('Delete Sale Restore', $1, $2, $3, $4, 'Transaction', $5, $6, $7)`,
+                    [barcode, curBranch, nextBranch, id, req.user.id, branchId, reason || `Deleted sale (${txn.receipt_number || id})`]
+                );
+                restoredItems.push({ barcode, name: it.name || barcode, restored: baseQty });
             }
 
-            if (nextQty > 0) {
-                const unitPrice = Number(orig.price ?? orig.unit_price ?? 0) || 0;
-                const origDisc = Number(orig.discount || 0) || 0;
-                const scaledDisc = origQty > 0 ? Number(((origDisc * nextQty) / origQty).toFixed(2)) : 0;
-                const lineTotal = Math.max(0, Number(((unitPrice * nextQty) - scaledDisc).toFixed(2)));
-                newTotal = Number((newTotal + lineTotal).toFixed(2));
-                updatedItems.push({ ...orig, qty: nextQty, discount: scaledDisc });
+            // Reverse any unpaid customer credit balance attached to this sale
+            const unpaidDue = Number(txn.balance_due || 0);
+            if (txn.customer_id && unpaidDue > 0) {
+                await client.query(
+                    'UPDATE customers SET current_balance = GREATEST(0, COALESCE(current_balance, 0) - $1) WHERE id = $2 AND COALESCE(tenant_id, 1) = $3',
+                    [unpaidDue, txn.customer_id, tenantId]
+                );
             }
         }
-
-        if (!updatedItems.length) {
-            await client.query('ROLLBACK');
-            return res.status(400).json({ message: 'Cannot reduce all items to 0. Process a Sale Return instead.' });
-        }
-
-        const oldTotal = Number(txn.total_amount || 0);
-        const ratio = oldTotal > 0 ? (newTotal / oldTotal) : 1;
-        const newTax = Number((Number(txn.tax || 0) * ratio).toFixed(2));
-        let newTaxBreakdown = txn.tax_breakdown;
-        if (Array.isArray(txn.tax_breakdown)) {
-            newTaxBreakdown = txn.tax_breakdown.map(t => ({ ...t, amount: Number((Number(t.amount || 0) * ratio).toFixed(2)) }));
-        }
-        const oldPaid = Number(txn.paid_amount ?? oldTotal);
-        const newPaid = Math.min(newTotal, Math.max(0, oldPaid));
-        const oldBalanceDue = Number(txn.balance_due || 0);
-        const newBalanceDue = Math.max(0, Number((newTotal - newPaid).toFixed(2)));
 
         await client.query(
-            `UPDATE transactions
-             SET items = $1::jsonb,
-                 total_amount = $2,
-                 tax = $3,
-                 tax_breakdown = $4::jsonb,
-                 paid_amount = $5,
-                 balance_due = $6
-             WHERE id = $7 AND COALESCE(tenant_id, 1) = $8`,
-            [
-                JSON.stringify(updatedItems),
-                newTotal,
-                newTax,
-                JSON.stringify(newTaxBreakdown || []),
-                newPaid,
-                newBalanceDue,
-                id,
-                tenantId
-            ]
+            `UPDATE transactions SET status = 'deleted' WHERE id = $1 AND COALESCE(tenant_id, 1) = $2`,
+            [id, tenantId]
         );
 
-        if (txn.customer_id && newBalanceDue !== oldBalanceDue) {
-            const balDiff = Number((newBalanceDue - oldBalanceDue).toFixed(2));
-            await client.query(
-                'UPDATE customers SET current_balance = GREATEST(0, COALESCE(current_balance, 0) + $1) WHERE id = $2 AND COALESCE(tenant_id, 1) = $3',
-                [balDiff, txn.customer_id, tenantId]
-            );
-        }
-
         await client.query('COMMIT');
-        await logActivity(req, 'EDIT_RECEIPT', {
+        await logActivity(req, 'DELETE_TRANSACTION', {
             transactionId: id,
             receiptNumber: txn.receipt_number,
-            oldTotal,
-            newTotal,
-            stockCredited: creditedSummary,
+            customerName: txn.customer_name || 'Walk-in',
+            totalAmount: Number(txn.total_amount || 0),
+            restoredItems,
             reason
         });
 
         res.json({
             success: true,
-            total_amount: newTotal,
-            creditedSummary
+            id,
+            receipt_number: txn.receipt_number,
+            restoredItems
         });
     } catch (err) {
         await client.query('ROLLBACK').catch(() => {});
-        console.error('PUT /api/transactions/:id/edit-receipt error:', err);
-        res.status(500).json({ message: 'Failed to edit receipt' });
+        console.error('DELETE /api/transactions/:id error:', err);
+        res.status(500).json({ message: 'Failed to delete sale' });
     } finally {
         client.release();
     }

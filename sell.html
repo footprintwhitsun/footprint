@@ -167,7 +167,27 @@
         if (m) m.remove();
     }
 
-    function openSaleViewModal(row) {
+    function isSaleSameDay(row) {
+        if (!row || !row.created_at) return false;
+        const d = new Date(row.created_at);
+        const now = new Date();
+        return d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth() && d.getDate() === now.getDate();
+    }
+
+    function printHtmlDoc(html) {
+        let iframe = document.getElementById('okw-sell-print-frame');
+        if (iframe) iframe.remove();
+        iframe = document.createElement('iframe');
+        iframe.id = 'okw-sell-print-frame';
+        iframe.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden;';
+        document.body.appendChild(iframe);
+        const doc = iframe.contentWindow.document;
+        doc.open(); doc.write(html); doc.close();
+        iframe.contentWindow.focus();
+        setTimeout(() => { iframe.contentWindow.print(); }, 150);
+    }
+
+    function buildSaleInvoiceOpts(row, useReceiptPrintUrl) {
         const items = Array.isArray(row._items) ? row._items : [];
         const subtotal = items.reduce((s, it) => s + Number(it.qty || it.quantity || 1) * Number(it.price || it.unit_price || 0), 0) || row.total;
         const metaRows = [];
@@ -179,8 +199,8 @@
         if (row.staff_note && row.staff_note !== '—') metaRows.push(['Staff Note', row.staff_note]);
         if (row.shipping_details && row.shipping_details !== '—') metaRows.push(['Shipping Details', row.shipping_details]);
 
-        OkwUI.openPrintableRecord({
-            title: 'Sale Invoice',
+        const opts = {
+            title: row.is_return ? 'Sale Return Note' : 'Sale Invoice',
             refNumber: row.invoice_no,
             date: row.date,
             partyLabel: 'Customer',
@@ -197,12 +217,437 @@
             })),
             subtotal,
             discount: Number(row._discount || 0),
+            tax: Number(row._tax || 0) || null,
+            shipping: Number(row._shipping || 0) || null,
             netTotal: row.total,
             paidAmount: row.paid,
             balanceDue: row.sell_due,
-            notes: row.sell_note !== '—' ? row.sell_note : '',
-            printLabel: 'Print Receipt',
-            printUrl: `/receipt?id=${encodeURIComponent(row.id)}&as=receipt&print=1`
+            notes: row.sell_note !== '—' ? row.sell_note : ''
+        };
+        if (useReceiptPrintUrl) {
+            opts.printLabel = 'Print Receipt';
+            opts.printUrl = `/receipt?id=${encodeURIComponent(row.id)}&as=receipt&print=1`;
+        }
+        return opts;
+    }
+
+    function openSaleViewModal(row) {
+        OkwUI.openPrintableRecord(buildSaleInvoiceOpts(row, true));
+    }
+
+    async function printSaleInvoice(row) {
+        await OkwUI.openPrintableRecord(buildSaleInvoiceOpts(row, false));
+        setTimeout(() => {
+            const pBtn = document.getElementById('okw-pr-print');
+            if (pBtn) pBtn.click();
+        }, 120);
+    }
+
+    async function handleEditSaleAction(row) {
+        if (row.is_return) {
+            OkwUI.toast('Return receipts cannot be edited.', 'warning');
+            return;
+        }
+        const statusOk = ['completed', 'part-paid'].includes(String(row.status || '').toLowerCase());
+        if (!statusOk) {
+            OkwUI.toast('Only completed or part-paid sales can be edited.', 'warning');
+            return;
+        }
+        if (isSaleSameDay(row)) {
+            openEditReceiptModal(row);
+            return;
+        }
+        const proceed = await OkwUI.confirm(
+            'Same-Day Edit Expired',
+            `Sale ${row.invoice_no} was recorded on a previous day. After 1 day, adjustments must be processed as a Sell Return so prior-day finances are not mixed up. Open Sell Return now?`,
+            { confirmText: 'Process Sell Return' }
+        );
+        if (proceed) openSellReturnModal(row);
+    }
+
+    async function deleteSaleAction(row) {
+        const ok = await OkwUI.confirm(
+            `Delete Sale ${row.invoice_no}`,
+            `Are you sure you want to delete this sale (${fmt(row.total)})? Sold quantities will be restored to stock, any unpaid customer credit balance will be reversed, and the action will be logged in the audit log.`,
+            { confirmText: 'Delete Sale', danger: true }
+        );
+        if (!ok) return;
+        try {
+            const res = await fetch(`/api/transactions/${encodeURIComponent(row.id)}`, {
+                method: 'DELETE',
+                headers,
+                credentials: 'include'
+            });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) throw new Error(data.message || 'Failed to delete sale');
+            OkwUI.toast(`Sale ${row.invoice_no} deleted and stock restored`, 'success');
+            render();
+        } catch (err) {
+            OkwUI.toast(err.message || 'Could not delete sale', 'danger');
+        }
+    }
+
+    function openDeliveryNoticeModal(row) {
+        const dInfo = row._delivery_info || {};
+        const items = Array.isArray(row._items) ? row._items : [];
+        const deliverTo = dInfo.delivered_to || row.customer || 'Walk-In Customer';
+        const addr = [dInfo.shipping_address, dInfo.site_address].filter(Boolean).join(', ') || '—';
+        const truck = dInfo.truck || '—';
+        const driver = dInfo.driver || dInfo.delivery_person || '—';
+        const shipStatus = dInfo.shipping_status || 'Pending Dispatch';
+        const dnRef = `DN-${row.invoice_no}`;
+        const esc = (v) => OkwUI.escapeHtml(v == null || v === '' ? '—' : String(v));
+
+        const backdrop = document.createElement('div');
+        backdrop.className = 'okw-modal-backdrop';
+        backdrop.style.cssText = 'position:fixed;inset:0;background:rgba(15,23,42,0.55);z-index:10010;display:flex;align-items:center;justify-content:center;padding:16px;';
+        backdrop.innerHTML = `
+            <div style="background:var(--sheet,#fff);color:var(--ink,#0f172a);border:1px solid var(--edge,#e2e8f0);border-radius:14px;width:min(820px,100%);max-height:92vh;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 24px 60px rgba(15,23,42,0.28);">
+                <div style="display:flex;justify-content:space-between;align-items:center;padding:14px 20px;border-bottom:1px solid var(--edge,#e2e8f0);">
+                    <div>
+                        <h3 style="margin:0;font-size:16px;font-weight:700;">Delivery Notice · ${esc(dnRef)}</h3>
+                        <p style="margin:2px 0 0;font-size:12px;color:var(--muted,#64748b);">Invoice Ref: ${esc(row.invoice_no)} · Date: ${esc(row.date)}</p>
+                    </div>
+                    <div style="display:flex;gap:8px;align-items:center;">
+                        <button type="button" id="dnPrint" class="okw-btn okw-btn-primary" style="height:34px;padding:0 14px;">Print Delivery Notice</button>
+                        <button type="button" id="dnClose" style="border:0;background:transparent;font-size:22px;cursor:pointer;color:var(--muted,#64748b);line-height:1;">&times;</button>
+                    </div>
+                </div>
+                <div style="padding:18px 20px;overflow-y:auto;display:flex;flex-direction:column;gap:16px;">
+                    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;background:var(--frame,#f8fafc);border:1px solid var(--edge,#e2e8f0);border-radius:10px;padding:12px 14px;font-size:12.5px;">
+                        <div><div style="font-size:10.5px;text-transform:uppercase;color:#64748b;font-weight:700;">Deliver To</div><div style="font-weight:700;margin-top:2px;">${esc(deliverTo)}</div></div>
+                        <div><div style="font-size:10.5px;text-transform:uppercase;color:#64748b;font-weight:700;">Contact Phone</div><div style="font-weight:600;margin-top:2px;">${esc(row.contact)}</div></div>
+                        <div><div style="font-size:10.5px;text-transform:uppercase;color:#64748b;font-weight:700;">Delivery Address</div><div style="font-weight:600;margin-top:2px;">${esc(addr)}</div></div>
+                        <div><div style="font-size:10.5px;text-transform:uppercase;color:#64748b;font-weight:700;">Status</div><div style="font-weight:700;color:var(--brand,#273990);margin-top:2px;">${esc(shipStatus)}</div></div>
+                        <div><div style="font-size:10.5px;text-transform:uppercase;color:#64748b;font-weight:700;">Truck / Vehicle</div><div style="font-weight:600;margin-top:2px;">${esc(truck)}</div></div>
+                        <div><div style="font-size:10.5px;text-transform:uppercase;color:#64748b;font-weight:700;">Driver / Dispatch</div><div style="font-weight:600;margin-top:2px;">${esc(driver)}</div></div>
+                    </div>
+                    <table style="width:100%;border-collapse:collapse;font-size:13px;">
+                        <thead>
+                            <tr style="background:var(--frame,#f8fafc);border-bottom:2px solid var(--edge-strong,#cbd5e1);text-align:left;">
+                                <th style="padding:9px 8px;width:36px;">#</th>
+                                <th style="padding:9px 8px;">Item Description</th>
+                                <th style="padding:9px 8px;">Code / SKU</th>
+                                <th style="padding:9px 8px;text-align:center;">Qty</th>
+                                <th style="padding:9px 8px;text-align:center;">Unit</th>
+                                <th style="padding:9px 8px;text-align:center;width:70px;">Checked</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            ${items.length ? items.map((it, i) => `
+                                <tr style="border-bottom:1px solid var(--edge,#e2e8f0);">
+                                    <td style="padding:9px 8px;">${i + 1}</td>
+                                    <td style="padding:9px 8px;font-weight:600;">${esc(it.name || it.product_name || 'Item')}</td>
+                                    <td style="padding:9px 8px;font-family:ui-monospace,monospace;font-size:12px;color:#475569;">${esc(it.barcode || '—')}</td>
+                                    <td style="padding:9px 8px;text-align:center;font-weight:700;">${Number(it.qty ?? it.quantity ?? 1)}</td>
+                                    <td style="padding:9px 8px;text-align:center;">${esc(it.unit_name || it.unit || it.selling_unit || 'Pc(s)')}</td>
+                                    <td style="padding:9px 8px;text-align:center;"><span style="display:inline-block;width:16px;height:16px;border:1.5px solid #64748b;border-radius:3px;"></span></td>
+                                </tr>
+                            `).join('') : '<tr><td colspan="6" style="padding:18px;text-align:center;color:#64748b;">No items recorded</td></tr>'}
+                        </tbody>
+                    </table>
+                    ${row.shipping_details && row.shipping_details !== '—' ? `<div style="font-size:12.5px;color:#334155;"><strong>Notes / Shipping Details:</strong> ${esc(row.shipping_details)}</div>` : ''}
+                    <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:24px;margin-top:14px;padding-top:12px;font-size:12px;color:#475569;">
+                        <div style="border-top:1.5px solid #334155;padding-top:6px;"><strong>Dispatched By</strong><div style="margin-top:2px;">${esc(row.added_by)}</div></div>
+                        <div style="border-top:1.5px solid #334155;padding-top:6px;"><strong>Driver / Carrier</strong><div style="margin-top:2px;">${esc(driver !== '—' ? driver : 'Signature / Date')}</div></div>
+                        <div style="border-top:1.5px solid #334155;padding-top:6px;"><strong>Received In Good Order</strong><div style="margin-top:2px;">Name / Signature / Date</div></div>
+                    </div>
+                </div>
+            </div>
+        `;
+        document.body.appendChild(backdrop);
+        const close = () => backdrop.remove();
+        backdrop.querySelector('#dnClose').addEventListener('click', close);
+        backdrop.addEventListener('click', (e) => { if (e.target === backdrop) close(); });
+        backdrop.querySelector('#dnPrint').addEventListener('click', () => {
+            const rowsHtml = items.map((it, i) => `
+                <tr>
+                    <td>${i + 1}</td>
+                    <td><strong>${esc(it.name || it.product_name || 'Item')}</strong></td>
+                    <td style="font-family:monospace;">${esc(it.barcode || '—')}</td>
+                    <td style="text-align:center;font-weight:700;">${Number(it.qty ?? it.quantity ?? 1)}</td>
+                    <td style="text-align:center;">${esc(it.unit_name || it.unit || it.selling_unit || 'Pc(s)')}</td>
+                    <td style="text-align:center;">&#9744;</td>
+                </tr>`).join('');
+            printHtmlDoc(`<!doctype html><html><head><meta charset="utf-8"><title>Delivery Notice ${esc(dnRef)}</title>
+                <style>
+                    @page{size:A4 portrait;margin:14mm;}
+                    body{font-family:"IBM Plex Sans",system-ui,sans-serif;color:#0f172a;font-size:12px;margin:0;}
+                    .head{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:2.5px solid #1F3A60;padding-bottom:10px;margin-bottom:14px;}
+                    h1{margin:0;font-size:20px;color:#1F3A60;}
+                    .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;background:#f8fafc;border:1px solid #cbd5e1;border-radius:8px;padding:10px 12px;margin-bottom:14px;}
+                    .lbl{font-size:10px;text-transform:uppercase;color:#64748b;font-weight:700;}
+                    table{width:100%;border-collapse:collapse;margin-top:8px;}
+                    th{background:#f1f5f9;border:1px solid #cbd5e1;padding:8px;text-align:left;font-size:11px;text-transform:uppercase;}
+                    td{border:1px solid #cbd5e1;padding:8px;}
+                    .sigs{display:grid;grid-template-columns:1fr 1fr 1fr;gap:28px;margin-top:46px;}
+                    .sig{border-top:1.5px solid #0f172a;padding-top:6px;font-size:11px;}
+                </style></head><body>
+                <div class="head">
+                    <div><h1>DELIVERY NOTICE</h1><div style="margin-top:3px;color:#475569;">${esc(row.location)}</div></div>
+                    <div style="text-align:right;"><div><strong>Notice #:</strong> ${esc(dnRef)}</div><div><strong>Invoice #:</strong> ${esc(row.invoice_no)}</div><div><strong>Date:</strong> ${esc(row.date)}</div></div>
+                </div>
+                <div class="grid">
+                    <div><div class="lbl">Deliver To</div><strong>${esc(deliverTo)}</strong></div>
+                    <div><div class="lbl">Contact Phone</div>${esc(row.contact)}</div>
+                    <div><div class="lbl">Delivery Status</div><strong>${esc(shipStatus)}</strong></div>
+                    <div><div class="lbl">Delivery Address</div>${esc(addr)}</div>
+                    <div><div class="lbl">Truck / Vehicle</div>${esc(truck)}</div>
+                    <div><div class="lbl">Driver / Carrier</div>${esc(driver)}</div>
+                </div>
+                <table>
+                    <thead><tr><th style="width:32px;">#</th><th>Item Description</th><th>Code / SKU</th><th style="text-align:center;">Qty</th><th style="text-align:center;">Unit</th><th style="text-align:center;width:58px;">Chk</th></tr></thead>
+                    <tbody>${rowsHtml || '<tr><td colspan="6" style="text-align:center;">No items</td></tr>'}</tbody>
+                </table>
+                ${row.shipping_details && row.shipping_details !== '—' ? `<p style="margin-top:12px;"><strong>Shipping Notes:</strong> ${esc(row.shipping_details)}</p>` : ''}
+                <div class="sigs">
+                    <div class="sig"><strong>Dispatched By</strong><br>${esc(row.added_by)}</div>
+                    <div class="sig"><strong>Driver / Carrier</strong><br>${esc(driver)}</div>
+                    <div class="sig"><strong>Received By (Customer)</strong><br>Name, Signature &amp; Date</div>
+                </div>
+                <p style="margin-top:20px;font-size:10px;color:#64748b;text-align:center;">Please verify all items and quantities upon delivery.</p>
+                </body></html>`);
+        });
+    }
+
+    function openSalePaymentsModal(row) {
+        const esc = (v) => OkwUI.escapeHtml(v == null || v === '' ? '—' : String(v));
+        const humanMethod = (m) => {
+            const map = {
+                cash: 'Cash', momo: 'Mobile Money', momo_mtn: 'Mobile Money (MTN)',
+                momo_telecel: 'Mobile Money (Telecel)', momo_at: 'Mobile Money (AirtelTigo)',
+                card: 'Card', bank_transfer: 'Bank Transfer', advance: 'Advance Payment',
+                cheque: 'Cheque', customer_credit: 'Customer Credit', store_credit: 'Store Credit',
+                credit: 'Credit', split: 'Multiple Payments'
+            };
+            const k = String(m || 'cash').toLowerCase();
+            return map[k] || String(m || 'Cash').replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
+        };
+        const splits = Array.isArray(row._payment_splits) ? row._payment_splits : [];
+        const legs = splits.length
+            ? splits.map(s => ({
+                method: humanMethod(s.method || s.type),
+                amount: Number(s.amount || 0),
+                reference: s.reference || s.ref || '—',
+                date: s.date || row.date
+            }))
+            : [{
+                method: humanMethod(row.method),
+                amount: Number(row.paid || 0),
+                reference: row.staff_note && row.staff_note !== '—' ? row.staff_note : row.invoice_no,
+                date: row.date
+            }];
+
+        const backdrop = document.createElement('div');
+        backdrop.className = 'okw-modal-backdrop';
+        backdrop.style.cssText = 'position:fixed;inset:0;background:rgba(15,23,42,0.55);z-index:10010;display:flex;align-items:center;justify-content:center;padding:16px;';
+        backdrop.innerHTML = `
+            <div style="background:var(--sheet,#fff);color:var(--ink,#0f172a);border:1px solid var(--edge,#e2e8f0);border-radius:14px;width:min(720px,100%);max-height:90vh;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 24px 60px rgba(15,23,42,0.28);">
+                <div style="display:flex;justify-content:space-between;align-items:center;padding:14px 20px;border-bottom:1px solid var(--edge,#e2e8f0);">
+                    <div>
+                        <h3 style="margin:0;font-size:16px;font-weight:700;">Payments · ${esc(row.invoice_no)}</h3>
+                        <p style="margin:2px 0 0;font-size:12px;color:var(--muted,#64748b);">${esc(row.customer)} · ${esc(row.date)}</p>
+                    </div>
+                    <button type="button" id="spClose" style="border:0;background:transparent;font-size:22px;cursor:pointer;color:var(--muted,#64748b);line-height:1;">&times;</button>
+                </div>
+                <div style="padding:16px 20px;overflow-y:auto;display:flex;flex-direction:column;gap:14px;">
+                    <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;">
+                        <div style="background:#eff6ff;border:1px solid #bfdbfe;border-radius:10px;padding:10px 12px;">
+                            <div style="font-size:10.5px;font-weight:700;text-transform:uppercase;color:#1d4ed8;">Total Amount</div>
+                            <div style="font-size:17px;font-weight:800;color:#1e3a8a;margin-top:2px;font-variant-numeric:tabular-nums;">${fmt(row.total)}</div>
+                        </div>
+                        <div style="background:#ecfdf5;border:1px solid #a7f3d0;border-radius:10px;padding:10px 12px;">
+                            <div style="font-size:10.5px;font-weight:700;text-transform:uppercase;color:#047857;">Total Paid</div>
+                            <div style="font-size:17px;font-weight:800;color:#065f46;margin-top:2px;font-variant-numeric:tabular-nums;">${fmt(row.paid)}</div>
+                        </div>
+                        <div style="background:${row.sell_due > 0.005 ? '#fffbeb' : '#f8fafc'};border:1px solid ${row.sell_due > 0.005 ? '#fde68a' : '#e2e8f0'};border-radius:10px;padding:10px 12px;">
+                            <div style="font-size:10.5px;font-weight:700;text-transform:uppercase;color:${row.sell_due > 0.005 ? '#b45309' : '#475569'};">Balance Due</div>
+                            <div style="font-size:17px;font-weight:800;color:${row.sell_due > 0.005 ? '#92400e' : '#334155'};margin-top:2px;font-variant-numeric:tabular-nums;">${fmt(row.sell_due)}</div>
+                        </div>
+                    </div>
+                    <table style="width:100%;border-collapse:collapse;font-size:13px;">
+                        <thead>
+                            <tr style="background:var(--frame,#f8fafc);border-bottom:1px solid var(--edge,#e2e8f0);text-align:left;color:#64748b;font-size:11px;text-transform:uppercase;">
+                                <th style="padding:8px;">Date</th>
+                                <th style="padding:8px;">Method</th>
+                                <th style="padding:8px;">Reference / Note</th>
+                                <th style="padding:8px;text-align:right;">Amount</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            ${legs.map(l => `
+                                <tr style="border-bottom:1px solid var(--edge,#f1f5f9);">
+                                    <td style="padding:9px 8px;">${esc(l.date)}</td>
+                                    <td style="padding:9px 8px;font-weight:600;">${esc(l.method)}</td>
+                                    <td style="padding:9px 8px;color:#475569;">${esc(l.reference)}</td>
+                                    <td style="padding:9px 8px;text-align:right;font-weight:700;font-variant-numeric:tabular-nums;">${fmt(l.amount)}</td>
+                                </tr>
+                            `).join('')}
+                        </tbody>
+                    </table>
+                    ${Number(row._change || 0) > 0 ? `<div style="font-size:12.5px;color:#475569;text-align:right;">Change Returned: <strong>${fmt(row._change)}</strong></div>` : ''}
+                </div>
+                <div style="display:flex;justify-content:space-between;align-items:center;padding:12px 20px;border-top:1px solid var(--edge,#e2e8f0);background:var(--frame,#f8fafc);">
+                    <span style="font-size:12px;color:#64748b;">Status: <strong>${esc(row.payment_status)}</strong> · Cashier: <strong>${esc(row.added_by)}</strong></span>
+                    <div style="display:flex;gap:8px;">
+                        <a href="/receipt?id=${encodeURIComponent(row.id)}&as=receipt&print=1" target="_blank" class="okw-btn okw-btn-outline" style="text-decoration:none;height:34px;display:inline-flex;align-items:center;">Print Receipt</a>
+                        <button type="button" id="spOk" class="okw-btn okw-btn-primary" style="height:34px;">Close</button>
+                    </div>
+                </div>
+            </div>
+        `;
+        document.body.appendChild(backdrop);
+        const close = () => backdrop.remove();
+        backdrop.querySelector('#spClose').addEventListener('click', close);
+        backdrop.querySelector('#spOk').addEventListener('click', close);
+        backdrop.addEventListener('click', (e) => { if (e.target === backdrop) close(); });
+    }
+
+    function openSellReturnModal(row) {
+        if (row.is_return) {
+            return OkwUI.toast('This record is already a return receipt.', 'warning');
+        }
+        const items = Array.isArray(row._items) ? row._items : [];
+        if (!items.length) {
+            return OkwUI.toast('No items found on this sale to return.', 'warning');
+        }
+        const esc = (v) => OkwUI.escapeHtml(v == null ? '' : String(v));
+        const userRole = (() => {
+            try { return String((JSON.parse(localStorage.getItem('currentUser') || localStorage.getItem('user') || '{}').role) || '').toLowerCase(); }
+            catch (_) { return ''; }
+        })();
+        const isManager = ['super_admin', 'admin', 'ceo', 'manager', 'store_manager'].includes(userRole);
+
+        const backdrop = document.createElement('div');
+        backdrop.className = 'okw-modal-backdrop';
+        backdrop.style.cssText = 'position:fixed;inset:0;background:rgba(15,23,42,0.55);z-index:10010;display:flex;align-items:center;justify-content:center;padding:16px;';
+        backdrop.innerHTML = `
+            <div style="background:var(--sheet,#fff);color:var(--ink,#0f172a);border:1px solid var(--edge,#e2e8f0);border-radius:14px;width:min(740px,100%);max-height:90vh;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 24px 60px rgba(15,23,42,0.28);">
+                <div style="display:flex;justify-content:space-between;align-items:center;padding:14px 20px;border-bottom:1px solid var(--edge,#e2e8f0);">
+                    <div>
+                        <h3 style="margin:0;font-size:16px;font-weight:700;">Process Sell Return · ${esc(row.receipt_number || row.invoice_no)}</h3>
+                        <p style="margin:2px 0 0;font-size:12px;color:var(--muted,#64748b);">Returned items are credited back to stock and recorded as a separate Return receipt so finances stay accurate.</p>
+                    </div>
+                    <button type="button" id="srClose" style="border:0;background:transparent;font-size:22px;cursor:pointer;color:var(--muted,#64748b);line-height:1;">&times;</button>
+                </div>
+                <div style="padding:16px 20px;overflow-y:auto;display:flex;flex-direction:column;gap:14px;">
+                    <table style="width:100%;border-collapse:collapse;font-size:13px;">
+                        <thead>
+                            <tr style="background:var(--frame,#f8fafc);border-bottom:1px solid var(--edge,#e2e8f0);text-align:left;color:#64748b;font-size:11px;text-transform:uppercase;">
+                                <th style="padding:8px;">Item</th>
+                                <th style="padding:8px;text-align:right;">Unit Price</th>
+                                <th style="padding:8px;text-align:center;">Sold Qty</th>
+                                <th style="padding:8px;text-align:center;">Return Qty</th>
+                                <th style="padding:8px;text-align:right;">Refund</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            ${items.map((it, i) => {
+                                const q = Number(it.qty ?? it.quantity ?? 0) || 0;
+                                const p = Number(it.price ?? it.unit_price ?? 0) || 0;
+                                return `
+                                    <tr style="border-bottom:1px solid var(--edge,#f1f5f9);" data-sr-idx="${i}">
+                                        <td style="padding:9px 8px;"><strong>${esc(it.name || it.product_name || 'Item')}</strong><div style="font-size:11px;color:#64748b;font-family:monospace;">${esc(it.barcode || '')}</div></td>
+                                        <td style="padding:9px 8px;text-align:right;">${fmt(p)}</td>
+                                        <td style="padding:9px 8px;text-align:center;">${q}</td>
+                                        <td style="padding:9px 8px;text-align:center;">
+                                            <input type="number" class="okw-input sr-qty" data-price="${p}" data-max="${q}" data-bc="${esc(it.barcode || '')}" min="0" max="${q}" step="any" value="0" style="width:76px;height:32px;text-align:center;">
+                                        </td>
+                                        <td style="padding:9px 8px;text-align:right;font-weight:700;" class="sr-line">${fmt(0)}</td>
+                                    </tr>
+                                `;
+                            }).join('')}
+                        </tbody>
+                    </table>
+                    <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
+                        <div>
+                            <label style="display:block;font-size:12px;font-weight:600;margin-bottom:4px;">Refund Method</label>
+                            <select id="srMethod" class="okw-select" style="width:100%;height:36px;">
+                                <option value="cash">Cash</option>
+                                <option value="momo_mtn">Mobile Money (MTN)</option>
+                                <option value="momo_telecel">Mobile Money (Telecel)</option>
+                                <option value="momo_at">Mobile Money (AirtelTigo)</option>
+                                <option value="card">Card</option>
+                                <option value="bank_transfer">Bank Transfer</option>
+                                ${row.customer_id ? '<option value="store_credit">Store Credit</option>' : ''}
+                            </select>
+                        </div>
+                        <div>
+                            <label style="display:block;font-size:12px;font-weight:600;margin-bottom:4px;">Reason for Return</label>
+                            <input type="text" id="srReason" class="okw-input" placeholder="e.g. Damaged / wrong size / customer changed mind">
+                        </div>
+                    </div>
+                    ${!isManager ? `
+                        <div>
+                            <label style="display:block;font-size:12px;font-weight:600;margin-bottom:4px;">Manager Approval Token / PIN</label>
+                            <input type="text" id="srToken" class="okw-input" placeholder="Required for non-manager staff">
+                        </div>` : ''}
+                    <div style="display:flex;justify-content:space-between;align-items:center;padding:10px 14px;background:#fffbeb;border:1px solid #fde68a;border-radius:10px;">
+                        <span style="font-size:13px;font-weight:600;color:#92400e;">Total Refund Amount</span>
+                        <strong id="srTotal" style="font-size:18px;color:#92400e;">${fmt(0)}</strong>
+                    </div>
+                </div>
+                <div style="display:flex;justify-content:flex-end;gap:8px;padding:12px 20px;border-top:1px solid var(--edge,#e2e8f0);background:var(--frame,#f8fafc);">
+                    <button type="button" id="srCancel" class="okw-btn okw-btn-outline">Cancel</button>
+                    <button type="button" id="srSubmit" class="okw-btn okw-btn-primary">Process Return</button>
+                </div>
+            </div>
+        `;
+        document.body.appendChild(backdrop);
+
+        const recalcSr = () => {
+            let total = 0;
+            backdrop.querySelectorAll('.sr-qty').forEach(inp => {
+                const max = Number(inp.dataset.max) || 0;
+                let v = Math.max(0, Number(inp.value) || 0);
+                if (v > max) { v = max; inp.value = max; }
+                const line = v * (Number(inp.dataset.price) || 0);
+                total += line;
+                inp.closest('tr').querySelector('.sr-line').textContent = fmt(line);
+            });
+            backdrop.querySelector('#srTotal').textContent = fmt(total);
+        };
+        backdrop.querySelectorAll('.sr-qty').forEach(inp => inp.addEventListener('input', recalcSr));
+
+        const close = () => backdrop.remove();
+        backdrop.querySelector('#srClose').addEventListener('click', close);
+        backdrop.querySelector('#srCancel').addEventListener('click', close);
+        backdrop.addEventListener('click', (e) => { if (e.target === backdrop) close(); });
+
+        backdrop.querySelector('#srSubmit').addEventListener('click', async () => {
+            const retItems = [];
+            backdrop.querySelectorAll('.sr-qty').forEach(inp => {
+                const q = Math.max(0, Number(inp.value) || 0);
+                if (q > 0) retItems.push({ barcode: inp.dataset.bc, qty: q });
+            });
+            if (!retItems.length) {
+                return OkwUI.toast('Enter a return quantity for at least one item.', 'warning');
+            }
+            const btn = backdrop.querySelector('#srSubmit');
+            btn.disabled = true;
+            try {
+                const res = await fetch('/api/pos/returns', {
+                    method: 'POST',
+                    headers,
+                    credentials: 'include',
+                    body: JSON.stringify({
+                        receipt_number: row.receipt_number,
+                        items: retItems,
+                        refund_method: backdrop.querySelector('#srMethod').value,
+                        reason: backdrop.querySelector('#srReason').value.trim(),
+                        approval_token: backdrop.querySelector('#srToken') ? backdrop.querySelector('#srToken').value.trim() : null
+                    })
+                });
+                const data = await res.json().catch(() => ({}));
+                if (!res.ok) throw new Error(data.message || 'Return failed');
+                const refNo = data.return_transaction?.receipt_number || '';
+                OkwUI.toast(`Return processed${refNo ? ' (' + refNo + ')' : ''} — ${fmt(data.refund_total || 0)}`, 'success');
+                close();
+                render();
+            } catch (err) {
+                OkwUI.toast(err.message || 'Could not process return', 'danger');
+                btn.disabled = false;
+            }
         });
     }
 
@@ -216,20 +661,20 @@
         menu.id = 'sellFloatingActionMenu';
         menu.dataset.forId = String(row.id);
         menu.setAttribute('role', 'menu');
-        menu.style.cssText = 'position:fixed;min-width:165px;background:#ffffff;border:1px solid #cbd5e1;border-radius:10px;box-shadow:0 14px 32px rgba(15,23,42,0.18);z-index:9999;padding:5px;display:flex;flex-direction:column;gap:2px;';
+        menu.style.cssText = 'position:fixed;min-width:190px;background:#ffffff;border:1px solid #cbd5e1;border-radius:10px;box-shadow:0 14px 32px rgba(15,23,42,0.18);z-index:9999;padding:5px;display:flex;flex-direction:column;gap:2px;';
         const itemStyle = 'width:100%;text-align:left;background:transparent;border:none;padding:8px 11px;border-radius:6px;font-size:12.5px;font-weight:500;cursor:pointer;display:block;text-decoration:none;color:#0f172a;box-sizing:border-box;';
-        const isToday = (() => {
-            if (!row.created_at) return false;
-            const d = new Date(row.created_at);
-            const now = new Date();
-            return d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth() && d.getDate() === now.getDate();
-        })();
-        const canEditSameDay = isToday && !row.is_return && String(row.status || '').toLowerCase() === 'completed';
+        const isToday = isSaleSameDay(row);
+        const editHint = isToday ? '' : ' <span style="font-size:10.5px;color:#94a3b8;">(Return)</span>';
         menu.innerHTML = `
             <button type="button" role="menuitem" data-sa="view" style="${itemStyle}">View</button>
-            <a href="/receipt?id=${encodeURIComponent(row.id)}&as=receipt&print=1" target="_blank" role="menuitem" style="${itemStyle}color:#273990;">Print Receipt</a>
-            ${canEditSameDay ? `<button type="button" role="menuitem" data-sa="edit-receipt" style="${itemStyle}color:#047857;font-weight:600;">Edit Receipt (Same Day)</button>` : ''}
-            <a href="/transactions" role="menuitem" style="${itemStyle}color:#b45309;">Sell Return</a>
+            <button type="button" role="menuitem" data-sa="edit" style="${itemStyle}color:#047857;font-weight:600;">Edit${editHint}</button>
+            <button type="button" role="menuitem" data-sa="delete" style="${itemStyle}color:#b91c1c;">Delete</button>
+            <button type="button" role="menuitem" data-sa="print-invoice" style="${itemStyle}color:#273990;">Print Invoice</button>
+            <button type="button" role="menuitem" data-sa="delivery-notice" style="${itemStyle}color:#334155;">Delivery Notice</button>
+            <button type="button" role="menuitem" data-sa="view-payments" style="${itemStyle}color:#0f766e;">View Payments</button>
+            <button type="button" role="menuitem" data-sa="sell-return" style="${itemStyle}color:#b45309;font-weight:600;">Sell Return</button>
+            <div style="height:1px;background:#e2e8f0;margin:3px 4px;"></div>
+            <a href="/receipt?id=${encodeURIComponent(row.id)}&as=receipt&print=1" target="_blank" role="menuitem" style="${itemStyle}color:#475569;font-size:12px;">Print Thermal Receipt</a>
         `;
         document.body.appendChild(menu);
 
@@ -250,18 +695,22 @@
             ev.stopPropagation();
             const action = actBtn.getAttribute('data-sa');
             closeSaleActionMenu();
-            if (action === 'edit-receipt') {
-                openEditReceiptModal(row);
-            } else {
-                openSaleViewModal(row);
-            }
+            if (action === 'view') openSaleViewModal(row);
+            else if (action === 'edit') handleEditSaleAction(row);
+            else if (action === 'delete') deleteSaleAction(row);
+            else if (action === 'print-invoice') printSaleInvoice(row);
+            else if (action === 'delivery-notice') openDeliveryNoticeModal(row);
+            else if (action === 'view-payments') openSalePaymentsModal(row);
+            else if (action === 'sell-return') openSellReturnModal(row);
         });
     }
 
     function openEditReceiptModal(row) {
-        const items = Array.isArray(row.items)
-            ? row.items
-            : (() => { try { return JSON.parse(row.items || '[]'); } catch (_) { return []; } })();
+        const items = Array.isArray(row._items)
+            ? row._items
+            : (Array.isArray(row.items)
+                ? row.items
+                : (() => { try { return JSON.parse(row.items || '[]'); } catch (_) { return []; } })());
         if (!items.length) {
             return OkwUI.toast('No line items found on this receipt', 'warning');
         }
@@ -269,10 +718,10 @@
         backdrop.className = 'okw-modal-backdrop';
         backdrop.style.cssText = 'position:fixed;inset:0;background:rgba(15,23,42,0.52);z-index:10000;display:flex;align-items:center;justify-content:center;padding:16px;';
         backdrop.innerHTML = `
-            <div style="background:var(--sheet,#fff);color:var(--ink,#0f172a);border:1px solid var(--edge,#e2e8f0);border-radius:12px;width:min(620px,100%);max-height:90vh;display:flex;flex-direction:column;overflow:hidden;">
+            <div style="background:var(--sheet,#fff);color:var(--ink,#0f172a);border:1px solid var(--edge,#e2e8f0);border-radius:12px;width:min(680px,100%);max-height:90vh;display:flex;flex-direction:column;overflow:hidden;">
                 <div style="display:flex;justify-content:space-between;align-items:center;padding:14px 18px;border-bottom:1px solid var(--edge,#e2e8f0);">
                     <div>
-                        <h3 style="margin:0;font-size:15px;font-weight:700;">Edit Receipt ${esc(row.receipt_number || ('#' + row.id))}</h3>
+                        <h3 style="margin:0;font-size:15px;font-weight:700;">Edit Receipt ${OkwUI.escapeHtml(row.receipt_number || row.invoice_no || ('#' + row.id))}</h3>
                         <p style="margin:2px 0 0;font-size:12px;color:var(--muted,#64748b);">Same-day only. Reduced quantities are credited back to stock automatically.</p>
                     </div>
                     <button type="button" id="erClose" style="border:0;background:transparent;font-size:20px;cursor:pointer;color:var(--muted,#64748b);">&times;</button>
@@ -294,7 +743,7 @@
                                 const p = Number(it.price ?? it.unit_price ?? 0) || 0;
                                 return `
                                     <tr style="border-bottom:1px solid var(--edge,#e2e8f0);" data-er-idx="${i}">
-                                        <td style="padding:8px 4px;font-weight:600;">${esc(it.name || 'Item')}</td>
+                                        <td style="padding:8px 4px;font-weight:600;">${OkwUI.escapeHtml(it.name || 'Item')}</td>
                                         <td style="padding:8px 4px;text-align:right;">${OkwUI.money(p)}</td>
                                         <td style="padding:8px 4px;text-align:center;">${q}</td>
                                         <td style="padding:8px 4px;text-align:center;">
@@ -345,7 +794,7 @@
             try {
                 const res = await fetch(`/api/transactions/${encodeURIComponent(row.id)}/edit-receipt`, {
                     method: 'PUT',
-                    headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${localStorage.getItem('authToken') || ''}` },
+                    headers,
                     credentials: 'include',
                     body: JSON.stringify({ items: updated, reason: backdrop.querySelector('#erReason').value.trim() })
                 });
@@ -353,8 +802,7 @@
                 if (!res.ok) throw new Error(data.message || 'Failed to update receipt');
                 OkwUI.toast('Receipt updated and stock adjusted', 'success');
                 close();
-                if (typeof refreshCurrentTab === 'function') refreshCurrentTab();
-                else window.location.reload();
+                render();
             } catch (err) {
                 OkwUI.toast(err.message || 'Error updating receipt', 'danger');
                 btn.disabled = false;
@@ -397,8 +845,22 @@
             const totalItemsQty = items.reduce((s, it) => s + Number(it.qty || it.quantity || 1), 0);
             return {
                 id: t.id,
+                created_at: t.created_at || null,
+                is_return: Boolean(t.is_return),
+                status: t.status || 'completed',
+                receipt_number: t.receipt_number || (`#${t.id}`),
+                customer_id: t.customer_id || null,
                 _items: items,
                 _discount: Number(t.discount_amount || 0),
+                _tax: Number(t.tax || 0),
+                _shipping: Number(dInfo.shipping_charges || dInfo.fee || 0),
+                _change: Number(t.change_amount || 0),
+                _payment_splits: (() => {
+                    if (Array.isArray(t.payment_splits)) return t.payment_splits;
+                    if (typeof t.payment_splits === 'string') { try { return JSON.parse(t.payment_splits || '[]'); } catch (_) { return []; } }
+                    return [];
+                })(),
+                _delivery_info: dInfo,
                 date: t.created_at ? new Date(t.created_at).toLocaleString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—',
                 invoice_no: dInfo.invoice_no || t.receipt_number || (`#${t.id}`),
                 customer: t.customer_name || 'Walk-In Customer',
@@ -878,7 +1340,15 @@
         sIn.addEventListener('input', () => {
             const q = sIn.value.trim().toLowerCase();
             if (!q) { sBox.style.display = 'none'; return; }
-            const hits = productsList.filter(p => `${p.name || ''} ${p.barcode || ''} ${p.brand || ''}`.toLowerCase().includes(q)).slice(0, 12);
+            const hits = productsList
+                .filter(p => `${p.name || ''} ${p.barcode || ''} ${p.brand || ''}`.toLowerCase().includes(q))
+                .sort((a, b) => {
+                    const aIn = Number(a.stock || 0) > 0 ? 0 : 1;
+                    const bIn = Number(b.stock || 0) > 0 ? 0 : 1;
+                    if (aIn !== bIn) return aIn - bIn;
+                    return String(a.name || '').localeCompare(String(b.name || ''));
+                })
+                .slice(0, 12);
             sBox.innerHTML = hits.length ? hits.map(p => `
                 <div class="as-search-item" data-pick-bc="${OkwUI.escapeHtml(p.barcode)}">
                     <div><strong>${OkwUI.escapeHtml(p.name)}</strong><div style="font-size:11.5px;color:#64748b;">${OkwUI.escapeHtml(p.barcode)}</div></div>

@@ -2032,7 +2032,7 @@
             <button type="button" class="okw-pos-nav-btn active" data-pos-view="till" style="border:none; background:#273990; color:#ffffff; padding:5px 12px; border-radius:7px; font-size:12.5px; font-weight:600; cursor:pointer;">Till</button>
             <button type="button" class="okw-pos-nav-btn" data-pos-view="quotes" style="border:none; background:transparent; color:#334155; padding:5px 12px; border-radius:7px; font-size:12.5px; font-weight:600; cursor:pointer;">Quotes</button>
             <button type="button" class="okw-pos-nav-btn" data-pos-view="discounts" style="border:none; background:transparent; color:#334155; padding:5px 12px; border-radius:7px; font-size:12.5px; font-weight:600; cursor:pointer;">Discounts</button>
-            <button type="button" class="okw-pos-nav-btn" data-pos-view="splits" style="border:none; background:transparent; color:#334155; padding:5px 12px; border-radius:7px; font-size:12.5px; font-weight:600; cursor:pointer;">Splits</button>
+            <button type="button" class="okw-pos-nav-btn" data-pos-view="splits" style="border:none; background:transparent; color:#334155; padding:5px 12px; border-radius:7px; font-size:12.5px; font-weight:600; cursor:pointer;">Multiple</button>
         </nav>
 
         <div class="user-menu">
@@ -2191,7 +2191,7 @@
                         <button class="btn btn-payment-momo" data-onclick="processQuickPayment('momo')"><i class="fas fa-mobile-alt"></i> Momo</button>
                         <button class="btn btn-payment-card" data-onclick="processQuickPayment('card')"><i class="fas fa-credit-card"></i> Card</button>
                         <button class="btn btn-payment-credit" data-onclick="processQuickPayment('credit')"><i class="fas fa-user-tag"></i> Credit</button>
-                        <button class="btn btn-payment-split" data-onclick="if(window.okwOpenSplitPayment)window.okwOpenSplitPayment()"><i class="fas fa-columns"></i> Split</button>
+                        <button class="btn btn-payment-split" data-onclick="if(window.okwOpenSplitPayment)window.okwOpenSplitPayment()"><i class="fas fa-columns"></i> MULTIPLE</button>
                         <button class="btn btn-park" data-onclick="parkOrder()"><i class="fas fa-file-alt"></i> Add Draft</button>
                         <button id="returnBtn" class="btn btn-refund" style="display:none;" data-onclick="processReturn()"><i class="fas fa-undo"></i> Refund</button>
                         <button class="btn btn-return" data-onclick="openReceiptSearch()"><i class="fas fa-receipt"></i> Return</button>
@@ -2779,6 +2779,10 @@
                 const name = (p.name || '').toLowerCase();
                 const barcode = (p.barcode || '').toLowerCase();
                 return name.includes(clean) || barcode.includes(clean);
+            }).sort((a, b) => {
+                const aIn = Number(a.stock || 0) > 0 ? 0 : 1;
+                const bIn = Number(b.stock || 0) > 0 ? 0 : 1;
+                return aIn - bIn;
             });
             return matches[0] || null;
         }
@@ -2945,11 +2949,16 @@
                     return;
                 }
 
-                // Filter products
+                // Filter products (in-stock first, out-of-stock below)
                 const matches = products.filter(p => {
                     const name = (p.name || '').toLowerCase();
                     const barcode = (p.barcode || '').toLowerCase();
                     return name.includes(query) || barcode.includes(query);
+                }).sort((a, b) => {
+                    const aIn = Number(a.stock || 0) > 0 ? 0 : 1;
+                    const bIn = Number(b.stock || 0) > 0 ? 0 : 1;
+                    if (aIn !== bIn) return aIn - bIn;
+                    return String(a.name || '').localeCompare(String(b.name || ''));
                 }).slice(0, 10); // Limit to 10
 
                 // Fewer than 10 local hits: the item may not be on this device yet, so ask the server once

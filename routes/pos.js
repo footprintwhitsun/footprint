@@ -210,12 +210,12 @@ router.get('/api/pos/search', authenticateToken, async (req, res) => {
         const tenantId = req.user.tenant_id || 1;
         const params = [tenantId];
         let where = 'COALESCE(tenant_id, 1) = $1 AND deleted_at IS NULL';
-        let orderClause = 'name ASC';
+        let orderClause = 'CASE WHEN COALESCE(stock, 0) > 0 THEN 0 ELSE 1 END, name ASC';
         if (q) {
             params.push(`%${q}%`);
             params.push(q);
             where += ` AND (LOWER(name) LIKE LOWER($2) OR LOWER(COALESCE(brand,'')) LIKE LOWER($2) OR LOWER(barcode) LIKE LOWER($2) OR LOWER(COALESCE(category,'')) LIKE LOWER($2))`;
-            orderClause = 'CASE WHEN LOWER(barcode) = LOWER($3) THEN 0 ELSE 1 END, name ASC';
+            orderClause = 'CASE WHEN COALESCE(stock, 0) > 0 THEN 0 ELSE 1 END, CASE WHEN LOWER(barcode) = LOWER($3) THEN 0 ELSE 1 END, name ASC';
         }
         params.push(limit);
 
@@ -269,6 +269,20 @@ router.get('/api/pos/search', authenticateToken, async (req, res) => {
                 p.stock = branchStock;
             }
             return p;
+        });
+
+        // Guarantee in-stock items appear before out-of-stock items even after branch stock resolution
+        const qLower = q.toLowerCase();
+        productsOut.sort((a, b) => {
+            const aIn = Number(a.stock || 0) > 0 ? 0 : 1;
+            const bIn = Number(b.stock || 0) > 0 ? 0 : 1;
+            if (aIn !== bIn) return aIn - bIn;
+            if (qLower) {
+                const aExact = String(a.barcode || '').toLowerCase() === qLower ? 0 : 1;
+                const bExact = String(b.barcode || '').toLowerCase() === qLower ? 0 : 1;
+                if (aExact !== bExact) return aExact - bExact;
+            }
+            return String(a.name || '').localeCompare(String(b.name || ''));
         });
 
         res.json({ products: productsOut });

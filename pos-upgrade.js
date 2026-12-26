@@ -449,7 +449,12 @@
             String(p.barcode || '').toLowerCase().includes(q) ||
             String(p.brand || '').toLowerCase().includes(q) ||
             String(p.category || '').toLowerCase().includes(q)
-        ).slice(0, 25);
+        ).sort((a, b) => {
+            const aIn = Number(a.stock || 0) > 0 ? 0 : 1;
+            const bIn = Number(b.stock || 0) > 0 ? 0 : 1;
+            if (aIn !== bIn) return aIn - bIn;
+            return String(a.name || '').localeCompare(String(b.name || ''));
+        }).slice(0, 25);
     }
 
     async function searchProducts(q) {
@@ -469,6 +474,14 @@
             list = data.products || [];
         } catch (e) {
             list = await searchProductsOffline(term);
+        }
+        // Always show in-stock products first and out-of-stock products below
+        if (Array.isArray(list) && list.length > 1) {
+            list = [...list].sort((a, b) => {
+                const aIn = Number(a.stock || 0) > 0 ? 0 : 1;
+                const bIn = Number(b.stock || 0) > 0 ? 0 : 1;
+                return aIn - bIn;
+            });
         }
         try {
             box.style.display = 'block';
@@ -731,7 +744,7 @@
 
     function openSplitPaymentModal() {
         const t = syncTabFromTillCart();
-        if (!t.items.length) return OkwUI.toast('Cart is empty — add items before splitting payment', 'warning');
+        if (!t.items.length) return OkwUI.toast('Cart is empty — add items before adding multiple payments', 'warning');
         const subtotal = t.items.reduce((s, i) => s + i.price * i.qty, 0);
         const delFee = t.delivery.enabled ? Number(t.delivery.fee || 0) : 0;
         const pctDisc = subtotal * Number(t.discountRate || 0);
@@ -750,7 +763,7 @@
             <div class="okw-card" style="max-width:min(780px, calc(100vw - 32px));width:100%;">
                 <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
                     <div>
-                        <h3 style="margin:0;">Split / Multiple Payments</h3>
+                        <h3 style="margin:0;">MULTIPLE Payments</h3>
                         <div style="font-size:12px;color:var(--color-text-muted);">Combine Cash, Mobile Money, Card, Bank Transfer, Cheque, or Credit</div>
                     </div>
                     <span class="kpi-value" style="font-size:20px;font-weight:800;color:#273990;">Total: ${fmt(grandTotal)}</span>
@@ -760,7 +773,7 @@
                 <div id="sp-summary" style="padding:10px 12px;background:var(--color-surface-muted);border-radius:var(--radius-sm);display:flex;justify-content:space-between;font-size:14px;margin-bottom:14px;"></div>
                 <div style="display:flex;justify-content:flex-end;gap:10px;">
                     <button type="button" class="okw-btn okw-btn-outline" id="sp-cancel">Cancel</button>
-                    <button type="button" class="okw-btn okw-btn-primary" id="sp-complete">Complete Split Sale</button>
+                    <button type="button" class="okw-btn okw-btn-primary" id="sp-complete">Complete Multiple Payment</button>
                 </div>
             </div>
         `;
@@ -873,7 +886,7 @@
                 const data = await res.json().catch(() => ({}));
                 if (res.ok) {
                     modal.remove();
-                    OkwUI.toast(`Split sale completed: ${data.receipt_number}`, 'success');
+                    OkwUI.toast(`Multiple payment sale completed: ${data.receipt_number}`, 'success');
                     tabs = tabs.filter(x => x.id !== t.id);
                     if (!tabs.length) tabs = [createEmptyTab(nextTabSeq++)];
                     activeTabId = tabs[0].id;
@@ -1307,7 +1320,7 @@
             }).catch(() => {});
             return;
         }
-        host.innerHTML = `<div class="okw-card" style="padding:24px;">Loading split payment transactions…</div>`;
+        host.innerHTML = `<div class="okw-card" style="padding:24px;">Loading multiple payment transactions…</div>`;
         const data = await fetchActivityData('splits', '/api/pos/splits-history');
         paintSplitsPage(host, data);
     }
@@ -1321,11 +1334,11 @@
         host.innerHTML = `
             <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;margin-bottom:16px;">
                 <div>
-                    <h2 style="margin:0;font-size:20px;color:#0f172a;">Split & Multiple Payments History</h2>
+                    <h2 style="margin:0;font-size:20px;color:#0f172a;">MULTIPLE Payments History</h2>
                     <p style="margin:2px 0 0;font-size:13px;color:#64748b;">Transactions paid across multiple payment tenders (Cash, Mobile Money, Card, Bank Transfer, Cheque, Credit).</p>
                 </div>
                 <div style="display:flex;gap:8px;">
-                    <button type="button" class="okw-btn okw-btn-primary" id="pg-sp-new">+ New Split Payment</button>
+                    <button type="button" class="okw-btn okw-btn-primary" id="pg-sp-new">+ New Multiple Payment</button>
                     <button type="button" class="okw-btn okw-btn-outline" id="pg-sp-back">&larr; Back to Till</button>
                 </div>
             </div>
