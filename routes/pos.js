@@ -1285,7 +1285,13 @@ router.post('/api/pos/returns', authenticateToken, async (req, res) => {
             )
         );
 
-        await client.query('UPDATE transactions SET has_returns = true WHERE id = $1', [orig.id]);
+        const origTotalNum = Number(orig.original_total ?? orig.total_amount ?? 0);
+        const curTotalNum = Number(orig.current_total ?? orig.total_amount ?? 0);
+        const nextCurrentTotal = Math.max(0, Number((curTotalNum - refundTotal).toFixed(2)));
+        await client.query(
+            'UPDATE transactions SET has_returns = true, original_total = $1, current_total = $2 WHERE id = $3 AND COALESCE(tenant_id, 1) = $4',
+            [origTotalNum, nextCurrentTotal, orig.id, tenantId]
+        );
         await client.query('COMMIT');
 
         await logActivity(req, 'POS_RETURN_PROCESSED', {
