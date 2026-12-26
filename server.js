@@ -11426,14 +11426,27 @@ app.post('/api/verify-auth-code', authenticateToken, async (req, res) => {
                 return res.status(401).json({ success: false, message: 'Authorization code has already been used. Please request a new code.' });
             }
             await clearHits(attemptKey);
+            const authContext = context ? String(context).trim() : 'credit_authorization';
+            let approval_token = null;
+            try {
+                approval_token = crypto.randomBytes(24).toString('hex');
+                await pool.query(
+                    `INSERT INTO pos_approval_tokens (tenant_id, token, approver_id, approver_name, approver_role, reason, max_discount, expires_at)
+                     VALUES ($1, $2, NULL, 'Auth Code', 'manager', $3, NULL, NOW() + INTERVAL '10 minutes')`,
+                    [tenantId, approval_token, authContext]
+                );
+            } catch (tokErr) {
+                console.warn('POST /api/verify-auth-code token insert skipped:', tokErr.message);
+                approval_token = null;
+            }
             await logActivity(req, 'USE_AUTH_CODE', {
                 branch_id: branchId,
                 used_by: req.user.name || req.user.username || req.user.email || req.user.id,
                 customer_id: customer_id || null,
                 customer_name: customer_name ? String(customer_name).trim() : null,
-                context: context ? String(context).trim() : 'credit_authorization'
+                context: authContext
             });
-            res.json({ success: true });
+            res.json({ success: true, approval_token });
         } else if (status === 'default') {
             await logActivity(req, 'AUTH_CODE_FAILED', { branch_id: branchId, reason: 'factory_default', customer_id: customer_id || null, customer_name: customer_name || null });
             res.status(401).json({ success: false, message: 'The authorization code is still the factory default (123456). A manager must set a new code in Credit Management before it can be used.' });

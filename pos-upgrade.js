@@ -770,7 +770,8 @@
                 </div>
                 <div id="sp-rows" style="display:flex;flex-direction:column;gap:8px;margin-bottom:10px;"></div>
                 <button type="button" class="okw-btn okw-btn-outline" id="sp-add" style="margin-bottom:12px;">+ Add Payment Method</button>
-                <div id="sp-summary" style="padding:10px 12px;background:var(--color-surface-muted);border-radius:var(--radius-sm);display:flex;justify-content:space-between;font-size:14px;margin-bottom:14px;"></div>
+                <div id="sp-summary" style="padding:10px 12px;background:var(--color-surface-muted);border-radius:var(--radius-sm);display:flex;justify-content:space-between;font-size:14px;margin-bottom:10px;"></div>
+                <div id="sp-credit-auth-box" style="display:none;padding:11px 12px;background:#fffbeb;border:1px solid #f59e0b;border-radius:var(--radius-sm);margin-bottom:14px;font-size:12.5px;"></div>
                 <div style="display:flex;justify-content:flex-end;gap:10px;">
                     <button type="button" class="okw-btn okw-btn-outline" id="sp-cancel">Cancel</button>
                     <button type="button" class="okw-btn okw-btn-primary" id="sp-complete">Complete Multiple Payment</button>
@@ -811,19 +812,134 @@
             updateTotals();
         }
 
-        function updateTotals() {
+        const callerRole = getUserRole();
+        const isManagerCaller = ['super_admin', 'ceo', 'admin', 'manager', 'store_manager'].includes(callerRole);
+        let creditApprovalToken = null;
+        let creditAuthVerified = false;
+        let lastAuthBoxMode = '';
+
+        function getSplitCreditState() {
             const paid = splits.reduce((s, p) => s + Number(p.amount || 0), 0);
+            const balance = Math.max(0, Number((grandTotal - paid).toFixed(2)));
+            const creditAmt = splits.filter(p => p.method === 'customer_credit').reduce((s, p) => s + Number(p.amount || 0), 0);
+            const storeCreditAmt = splits.filter(p => p.method === 'store_credit').reduce((s, p) => s + Number(p.amount || 0), 0);
+            const needsCredit = creditAmt > 0.009 || storeCreditAmt > 0.009 || balance > 0.009;
+            return { paid, balance, creditAmt, storeCreditAmt, needsCredit };
+        }
+
+        async function verifySplitCreditCode() {
+            const input = modal.querySelector('#sp-credit-code');
+            const statusEl = modal.querySelector('#sp-credit-status');
+            const verifyBtn = modal.querySelector('#sp-credit-verify');
+            const code = input ? input.value.trim() : '';
+            if (!code) {
+                if (statusEl) statusEl.innerHTML = '<span style="color:#b91c1c;font-weight:600;">Enter the Manager Authorization Code.</span>';
+                if (input) input.focus();
+                return false;
+            }
+            if (verifyBtn) { verifyBtn.disabled = true; verifyBtn.textContent = 'Checking...'; }
+            try {
+                const res = await fetch('/api/verify-auth-code', {
+                    method: 'POST',
+                    headers: authHeaders(),
+                    body: JSON.stringify({
+                        code,
+                        customer_id: t.customer ? t.customer.id : null,
+                        customer_name: t.customer ? t.customer.name : null,
+                        context: 'credit_split_sale'
+                    })
+                });
+                const data = await res.json().catch(() => ({}));
+                if (res.ok && data.success && data.approval_token) {
+                    creditApprovalToken = data.approval_token;
+                    creditAuthVerified = true;
+                    if (statusEl) statusEl.innerHTML = '<span style="color:#15803d;font-weight:700;">&#10003; Authorized — ready to complete credit split sale.</span>';
+                    if (input) { input.disabled = true; input.style.borderColor = '#16a34a'; }
+                    if (verifyBtn) { verifyBtn.style.display = 'none'; }
+                    return true;
+                }
+                creditApprovalToken = null;
+                creditAuthVerified = false;
+                if (statusEl) statusEl.innerHTML = `<span style="color:#b91c1c;font-weight:600;">${OkwUI.escapeHtml(data.message || 'Invalid Authorization Code')}</span>`;
+                if (input) { input.value = ''; input.focus(); }
+                return false;
+            } catch (_) {
+                if (statusEl) statusEl.innerHTML = '<span style="color:#b91c1c;font-weight:600;">Connection error verifying code.</span>';
+                return false;
+            } finally {
+                if (verifyBtn && !creditAuthVerified) { verifyBtn.disabled = false; verifyBtn.textContent = 'Verify Code'; }
+            }
+        }
+
+        function updateCreditAuthBox(st) {
+            const box = modal.querySelector('#sp-credit-auth-box');
+            if (!box) return;
+            if (!st.needsCredit) {
+                box.style.display = 'none';
+                return;
+            }
+            box.style.display = 'block';
+            const cust = t.customer;
+            const availCredit = cust ? Math.max(0, Number(cust.credit_limit || 0) - Number(cust.current_balance || 0)) : 0;
+            const storeCred = cust ? Number(cust.store_credit || 0) : 0;
+            const totalCreditNeed = Number((st.creditAmt + st.balance).toFixed(2));
+            const custHtml = cust
+                ? `<div style="margin-bottom:6px;color:#0f172a;">
+                        <strong>Customer:</strong> ${OkwUI.escapeHtml(cust.name)}
+                        <span style="margin-left:8px;color:#475569;">Available Credit: <strong>${fmt(availCredit)}</strong></span>
+                        ${st.storeCreditAmt > 0 ? `<span style="margin-left:8px;color:#475569;">Store Credit: <strong>${fmt(storeCred)}</strong></span>` : ''}
+                        ${totalCreditNeed > availCredit + 0.009 ? `<div style="color:#b91c1c;font-weight:700;margin-top:2px;">Exceeds credit limit (need ${fmt(totalCreditNeed)}).</div>` : ''}
+                        ${st.storeCreditAmt > storeCred + 0.009 ? `<div style="color:#b91c1c;font-weight:700;margin-top:2px;">Insufficient store credit (need ${fmt(st.storeCreditAmt)}).</div>` : ''}
+                   </div>`
+                : `<div style="color:#b91c1c;font-weight:700;margin-bottom:4px;">Select a customer account on the POS screen before using Credit, Store Credit, or an unpaid balance.</div>`;
+
+            const mode = `${cust ? cust.id : 'none'}-${isManagerCaller ? 'mgr' : 'staff'}-${creditAuthVerified ? 'ok' : 'req'}`;
+            const custInfoEl = box.querySelector('#sp-credit-cust-info');
+            if (custInfoEl && lastAuthBoxMode === mode) {
+                custInfoEl.innerHTML = custHtml;
+                return;
+            }
+            lastAuthBoxMode = mode;
+
+            let authHtml = '';
+            if (cust) {
+                if (isManagerCaller) {
+                    authHtml = `<div style="color:#15803d;font-weight:600;">&#10003; Authorized automatically (Manager role).</div>`;
+                } else if (creditAuthVerified) {
+                    authHtml = `<div id="sp-credit-status" style="color:#15803d;font-weight:700;">&#10003; Authorized — ready to complete credit split sale.</div>`;
+                } else {
+                    authHtml = `
+                        <div style="font-weight:700;color:#92400e;margin-bottom:6px;">Credit Authorization Required</div>
+                        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+                            <input type="password" class="okw-input" id="sp-credit-code" placeholder="Enter Manager Auth Code" autocomplete="off" style="flex:1;min-width:180px;">
+                            <button type="button" class="okw-btn okw-btn-primary" id="sp-credit-verify" style="height:36px;padding:0 14px;">Verify Code</button>
+                        </div>
+                        <div id="sp-credit-status" style="margin-top:5px;min-height:16px;"></div>
+                    `;
+                }
+            }
+            box.innerHTML = `<div id="sp-credit-cust-info">${custHtml}</div>${authHtml}`;
+            const vBtn = box.querySelector('#sp-credit-verify');
+            const cInp = box.querySelector('#sp-credit-code');
+            if (vBtn) vBtn.onclick = verifySplitCreditCode;
+            if (cInp) cInp.onkeydown = (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); verifySplitCreditCode(); } };
+        }
+
+        function updateTotals() {
+            const st = getSplitCreditState();
+            const paid = st.paid;
             const cashPaid = splits.filter(p => p.method === 'cash').reduce((s, p) => s + Number(p.amount || 0), 0);
             const nonCash = paid - cashPaid;
             const remAfterNonCash = Math.max(0, grandTotal - nonCash);
             const change = Math.max(0, cashPaid - remAfterNonCash);
-            const balance = Math.max(0, grandTotal - paid);
+            const balance = st.balance;
 
             modal.querySelector('#sp-summary').innerHTML = `
                 <span>Paid: <strong class="mono">${fmt(paid)}</strong></span>
                 <span>Balance: <strong class="mono" style="color:${balance > 0 ? 'var(--color-warning)' : 'var(--color-success)'};">${fmt(balance)}</strong></span>
                 <span>Change (Cash): <strong class="mono" style="color:#273990;">${fmt(change)}</strong></span>
             `;
+            updateCreditAuthBox(st);
         }
 
         modal.querySelector('#sp-add').onclick = () => {
@@ -837,6 +953,28 @@
         let submitting = false;
         modal.querySelector('#sp-complete').onclick = async () => {
             if (submitting) return;
+            const st = getSplitCreditState();
+            if (st.needsCredit) {
+                if (!t.customer) {
+                    OkwUI.toast('Select a customer account on the POS screen before using Credit, Store Credit, or an unpaid balance.', 'warning');
+                    return;
+                }
+                if (!navigator.onLine) {
+                    OkwUI.toast('Credit split sales require an online connection for authorization.', 'warning');
+                    return;
+                }
+                if (!isManagerCaller && !creditAuthVerified) {
+                    const codeInp = modal.querySelector('#sp-credit-code');
+                    if (codeInp && codeInp.value.trim()) {
+                        const ok = await verifySplitCreditCode();
+                        if (!ok) return;
+                    } else {
+                        OkwUI.toast('Enter and verify the Manager Authorization Code for the credit portion.', 'warning');
+                        if (codeInp) codeInp.focus();
+                        return;
+                    }
+                }
+            }
             submitting = true;
             const btn = modal.querySelector('#sp-complete');
             const origText = btn.textContent;
@@ -852,6 +990,7 @@
                 discount_amount: totalDisc,
                 discount_approved_by: t.discountApprovedBy,
                 approval_token: t.approvalToken || null,
+                credit_approval_token: creditApprovalToken || null,
                 idempotency_key: idempotencyKey,
                 quotation_id: t.quotationId || null,
                 delivery: t.delivery
@@ -902,6 +1041,14 @@
                         window.location.href = '/receipt?id=' + encodeURIComponent(txId);
                     }
                 } else {
+                    if (data.code === 'CREDIT_AUTH_REQUIRED') {
+                        creditApprovalToken = null;
+                        creditAuthVerified = false;
+                        lastAuthBoxMode = '';
+                        updateCreditAuthBox(getSplitCreditState());
+                        const codeInp = modal.querySelector('#sp-credit-code');
+                        if (codeInp) codeInp.focus();
+                    }
                     OkwUI.toast(data.message || 'Checkout failed', 'danger');
                     submitting = false;
                     btn.disabled = false;

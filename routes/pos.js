@@ -781,6 +781,7 @@ router.post('/api/pos/checkout', authenticateToken, requirePermission('sales', '
             price_group = 'retail',
             discount_amount = 0,
             approval_token = null,
+            credit_approval_token = null,
             idempotency_key = null,
             store_location = req.user.store_location || DEFAULT_BRANCH_NAME,
             delivery = null,
@@ -971,9 +972,39 @@ router.post('/api/pos/checkout', authenticateToken, requirePermission('sales', '
         // Customer credit & store credit checks (never allow walk-in part-paid or negative store credit)
         let customerName = 'Walk-in';
         const parsedCustId = customer_id ? parseInt(customer_id, 10) : null;
-        if ((totalCreditIncurred > 0.009 || storeCreditUsed > 0) && !parsedCustId) {
+        const usesCreditAuth = totalCreditIncurred > 0.009 || storeCreditUsed > 0;
+        if (usesCreditAuth && !parsedCustId) {
             await client.query('ROLLBACK');
             return res.status(400).json({ message: 'A customer account is required for credit, store credit, or part-paid sales' });
+        }
+        // Require Manager role or valid single-use credit authorization code token for any credit / store credit / part-paid split sale
+        if (usesCreditAuth && !MANAGER_ROLES.includes(userRole)) {
+            let creditAuth = null;
+            if (credit_approval_token && typeof credit_approval_token === 'string') {
+                const authRes = await client.query(
+                    `UPDATE pos_approval_tokens
+                     SET used_at = NOW()
+                     WHERE token = $1
+                       AND used_at IS NULL
+                       AND expires_at > NOW()
+                       AND COALESCE(tenant_id, 1) = $2
+                       AND (reason ILIKE '%credit%' OR reason = 'credit_authorization')
+                     RETURNING *`,
+                    [credit_approval_token, tenantId]
+                );
+                if (authRes.rows.length > 0) {
+                    creditAuth = authRes.rows[0];
+                    if (!approverId && creditAuth.approver_id) approverId = creditAuth.approver_id;
+                }
+            }
+            if (!creditAuth) {
+                await client.query('ROLLBACK');
+                return res.status(403).json({
+                    success: false,
+                    code: 'CREDIT_AUTH_REQUIRED',
+                    message: 'Credit authorization code required. Ask a manager for a code in Credit Management.'
+                });
+            }
         }
         if (parsedCustId) {
             const cRes = await client.query(
