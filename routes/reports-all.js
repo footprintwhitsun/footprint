@@ -820,7 +820,7 @@ router.get('/api/reports/today-profit', authenticateToken, async (req, res) => {
                        FROM products WHERE COALESCE(tenant_id, 1) = $1 AND deleted_at IS NULL`, [tenantId]),
             safeQuery(`SELECT total_amount, discount_amount, tax_amount, is_return, items
                        FROM transactions
-                       WHERE COALESCE(tenant_id, 1) = $1 AND created_at >= $2 AND created_at <= $3 AND LOWER(COALESCE(status,'')) = 'completed'`, [tenantId, fromTs, toTs]),
+                       WHERE COALESCE(tenant_id, 1) = $1 AND created_at >= $2 AND created_at <= $3 AND LOWER(COALESCE(status,'')) IN ('completed', 'part-paid')`, [tenantId, fromTs, toTs]),
             safeQuery(`SELECT total_amount, status
                        FROM purchase_orders
                        WHERE COALESCE(tenant_id, 1) = $1 AND created_at >= $2 AND created_at <= $3`, [tenantId, fromTs, toTs]),
@@ -847,10 +847,11 @@ router.get('/api/reports/today-profit', authenticateToken, async (req, res) => {
         let totalSellDiscount = 0;
         let soldCost = 0;
         for (const tx of txns) {
-            const amt = Math.max(0, Number(tx.total_amount || 0) - Number(tx.tax_amount || 0));
+            const netRaw = Number(tx.total_amount || 0) - Number(tx.tax_amount || 0);
             if (tx.is_return) {
-                totalSellReturn += amt;
+                totalSellReturn += Math.abs(netRaw);
             } else {
+                const amt = Math.max(0, netRaw);
                 totalSales += amt;
                 totalSellDiscount += Number(tx.discount_amount || 0);
                 const items = Array.isArray(tx.items) ? tx.items : (typeof tx.items === 'string' ? JSON.parse(tx.items || '[]') : []);
@@ -978,7 +979,7 @@ router.get('/api/reports/profit-loss', authenticateToken, async (req, res) => {
                              FROM transactions t
                              LEFT JOIN users u ON u.id = t.user_id
                              WHERE COALESCE(t.tenant_id, 1) = $1 AND t.created_at >= $2 AND t.created_at <= $3
-                               AND LOWER(COALESCE(t.status,'')) = 'completed'
+                               AND LOWER(COALESCE(t.status,'')) IN ('completed', 'part-paid')
                                ${branch ? `AND LOWER(COALESCE(t.store_location, '')) = LOWER($4)` : ''}
                              ORDER BY t.created_at DESC`, txnParams),
             () => safeQuery(`SELECT po.total_amount, po.status,
@@ -1410,7 +1411,7 @@ router.get('/api/notifications/feed', authenticateToken, async (req, res) => {
             safeQuery(`SELECT product_name, old_price, new_price, change_reason, changed_by_name, created_at
                        FROM price_history WHERE COALESCE(tenant_id, 1) = $1 ORDER BY created_at DESC LIMIT 8`, [tenantId]),
             safeQuery(`SELECT total_amount, is_return, items FROM transactions
-                       WHERE COALESCE(tenant_id, 1) = $1 AND created_at >= $2 AND created_at <= $3 AND LOWER(COALESCE(status,'')) = 'completed'`, [tenantId, fromTs, toTs]),
+                       WHERE COALESCE(tenant_id, 1) = $1 AND created_at >= $2 AND created_at <= $3 AND LOWER(COALESCE(status,'')) IN ('completed', 'part-paid')`, [tenantId, fromTs, toTs]),
             safeQuery(`SELECT COALESCE(SUM(amount), 0) AS total FROM expenses
                        WHERE COALESCE(tenant_id, 1) = $1 AND created_at >= $2 AND created_at <= $3`, [tenantId, fromTs, toTs]),
             safeQuery(`SELECT name, current_balance FROM customers

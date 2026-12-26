@@ -1204,17 +1204,25 @@ router.post('/api/purchase-returns', authenticateToken, requireRole(MANAGER_ROLE
         const branchName = (brRes.rows[0] && brRes.rows[0].name) || req.user.store_location || 'Main';
         const effBranchId = branchId || (brRes.rows[0] && brRes.rows[0].id) || null;
 
+        const { resolveStockKey, toQty } = require('../services/branches');
         const levels = (prod.stock_levels && typeof prod.stock_levels === 'object') ? prod.stock_levels : {};
-        const prevBranchQty = Object.prototype.hasOwnProperty.call(levels, branchName) ? Number(levels[branchName] || 0) : Number(prod.stock || 0);
+        const branchKey = await resolveStockKey(client, {
+            tenantId,
+            branchId: effBranchId,
+            barcode: prod.barcode,
+            fallbackName: branchName
+        });
+        const prevBranchQty = Object.prototype.hasOwnProperty.call(levels, branchKey) ? toQty(levels[branchKey]) : toQty(prod.stock);
         const newBranchQty = Math.max(0, Number((prevBranchQty - qty).toFixed(3)));
-        const newTotalStock = Math.max(0, Number((Number(prod.stock || 0) - qty).toFixed(3)));
+        const updatedLevels = { ...levels, [branchKey]: newBranchQty };
+        const newTotalStock = Number(Object.values(updatedLevels).reduce((s, v) => s + Math.max(0, toQty(v)), 0).toFixed(3));
 
         await client.query(
             `UPDATE products
              SET stock = $1::numeric,
                  stock_levels = jsonb_set(COALESCE(stock_levels, '{}'::jsonb), ARRAY[$2::text], to_jsonb($3::numeric))
              WHERE id = $4 AND COALESCE(tenant_id, 1) = $5`,
-            [newTotalStock, branchName, newBranchQty, prod.id, tenantId]
+            [newTotalStock, branchKey, newBranchQty, prod.id, tenantId]
         );
 
         const fullReason = [supplier_name ? `Supplier: ${String(supplier_name).trim()}` : '', String(reason || '').trim()].filter(Boolean).join(' · ') || 'Returned to supplier';

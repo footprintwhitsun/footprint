@@ -54,21 +54,21 @@ router.get('/api/ceo-live/overview', authenticateToken, async (req, res) => {
     const monthKey = today.slice(0, 7);
 
     const [todayRows, yestRows, lwRows, customersOwe, suppliersOwe, targets, cashDrops, closes, voids, lowStock, todayCashTxns, todayDrops] = await Promise.all([
-        safeQuery(`SELECT COALESCE(store_location,'Main Shop') AS branch, SUM(total_amount) AS sales, COUNT(*)::int AS count FROM transactions WHERE COALESCE(tenant_id, 1) = $2 AND created_at::date = $1 AND COALESCE(is_return,false)=false GROUP BY store_location`, [today, tenantId]),
-        safeQuery(`SELECT COALESCE(SUM(total_amount),0) AS sales FROM transactions WHERE COALESCE(tenant_id, 1) = $2 AND created_at::date = $1 AND COALESCE(is_return,false)=false`, [yesterday, tenantId]),
-        safeQuery(`SELECT COALESCE(SUM(total_amount),0) AS sales FROM transactions WHERE COALESCE(tenant_id, 1) = $2 AND created_at::date = $1 AND COALESCE(is_return,false)=false`, [lastWeek, tenantId]),
-        safeQuery(`SELECT COALESCE(SUM(current_balance),0) AS owed FROM customers WHERE COALESCE(tenant_id, 1) = $1 AND COALESCE(current_balance,0) > 0`, [tenantId]),
-        safeQuery(`SELECT COALESCE(SUM(GREATEST(po.total_amount - COALESCE(sp.paid, 0), 0)), 0) AS owed
+        safeQuery(`SELECT COALESCE(store_location,'Main Shop') AS branch, SUM(total_amount) AS sales, COUNT(*)::int AS count FROM transactions WHERE COALESCE(tenant_id, 1) = $2 AND created_at::date = $1 AND COALESCE(is_return,false)=false AND LOWER(COALESCE(status,'')) NOT IN ('deleted','voided','cancelled') GROUP BY store_location`, [today, tenantId]),
+        safeQuery(`SELECT COALESCE(SUM(total_amount),0) AS sales FROM transactions WHERE COALESCE(tenant_id, 1) = $2 AND created_at::date = $1 AND COALESCE(is_return,false)=false AND LOWER(COALESCE(status,'')) NOT IN ('deleted','voided','cancelled')`, [yesterday, tenantId]),
+        safeQuery(`SELECT COALESCE(SUM(total_amount),0) AS sales FROM transactions WHERE COALESCE(tenant_id, 1) = $2 AND created_at::date = $1 AND COALESCE(is_return,false)=false AND LOWER(COALESCE(status,'')) NOT IN ('deleted','voided','cancelled')`, [lastWeek, tenantId]),
+        safeQuery(`SELECT COALESCE(SUM(current_balance),0) AS owed FROM customers WHERE COALESCE(tenant_id, 1) = $1 AND deleted_at IS NULL AND COALESCE(current_balance,0) > 0`, [tenantId]),
+        safeQuery(`SELECT COALESCE(SUM(GREATEST(po.total_amount - GREATEST(COALESCE(po.paid_amount, 0), COALESCE(sp.paid, 0)), 0)), 0) AS owed
                    FROM purchase_orders po
                    LEFT JOIN (SELECT purchase_order_id, SUM(amount) AS paid FROM supplier_payments WHERE COALESCE(tenant_id, 1) = $1 GROUP BY purchase_order_id) sp
                           ON sp.purchase_order_id = po.id
-                   WHERE COALESCE(po.tenant_id, 1) = $1 AND LOWER(COALESCE(po.status,'')) IN ('ordered','pending','received')`, [tenantId]),
+                   WHERE COALESCE(po.tenant_id, 1) = $1 AND LOWER(COALESCE(po.status,'')) IN ('ordered','pending','received','partial return')`, [tenantId]),
         safeQuery(`SELECT *, COALESCE(target_month, period_month) AS target_month FROM branch_targets WHERE COALESCE(tenant_id, 1) = $2 AND COALESCE(target_month, period_month) = $1`, [monthKey, tenantId]),
         safeQuery(`SELECT * FROM cash_drops WHERE COALESCE(tenant_id, 1) = $1 ORDER BY created_at DESC LIMIT 20`, [tenantId]),
         safeQuery(`SELECT * FROM daily_closes WHERE COALESCE(tenant_id, 1) = $1 AND ABS(COALESCE(cash_difference,0)) > 0 ORDER BY created_at DESC LIMIT 10`, [tenantId]),
-        safeQuery(`SELECT u.name AS teller, COUNT(*)::int AS returns_count FROM transactions t LEFT JOIN users u ON t.user_id = u.id WHERE COALESCE(t.tenant_id, 1) = $1 AND t.is_return = true AND t.created_at > NOW() - INTERVAL '30 days' GROUP BY u.name HAVING COUNT(*) >= 3`, [tenantId]),
-        safeQuery(`SELECT name, stock, reorder_level FROM products WHERE COALESCE(tenant_id, 1) = $1 AND COALESCE(stock,0) <= COALESCE(reorder_level,10) ORDER BY stock ASC LIMIT 15`, [tenantId]),
-        safeQuery(`SELECT COALESCE(store_location,'Main Shop') AS branch, payment_method, payment_splits, total_amount, change_amount, is_return FROM transactions WHERE COALESCE(tenant_id, 1) = $2 AND created_at::date = $1`, [today, tenantId]),
+        safeQuery(`SELECT u.name AS teller, COUNT(*)::int AS returns_count FROM transactions t LEFT JOIN users u ON t.user_id = u.id WHERE COALESCE(t.tenant_id, 1) = $1 AND t.is_return = true AND LOWER(COALESCE(t.status,'')) NOT IN ('deleted','voided','cancelled') AND t.created_at > NOW() - INTERVAL '30 days' GROUP BY u.name HAVING COUNT(*) >= 3`, [tenantId]),
+        safeQuery(`SELECT name, stock, reorder_level FROM products WHERE COALESCE(tenant_id, 1) = $1 AND deleted_at IS NULL AND COALESCE(stock,0) <= COALESCE(reorder_level,10) ORDER BY stock ASC LIMIT 15`, [tenantId]),
+        safeQuery(`SELECT COALESCE(store_location,'Main Shop') AS branch, payment_method, payment_splits, total_amount, change_amount, is_return FROM transactions WHERE COALESCE(tenant_id, 1) = $2 AND created_at::date = $1 AND LOWER(COALESCE(status,'')) NOT IN ('deleted','voided','cancelled')`, [today, tenantId]),
         safeQuery(`SELECT COALESCE(branch_name,'Main Shop') AS branch, COALESCE(SUM(amount),0) AS dropped FROM cash_drops WHERE COALESCE(tenant_id, 1) = $2 AND created_at::date = $1 GROUP BY branch_name`, [today, tenantId])
     ]);
 
@@ -80,7 +80,7 @@ router.get('/api/ceo-live/overview', authenticateToken, async (req, res) => {
     let payablesRows = suppliersOwe;
     if (!payablesRows.length) {
         payablesNetOfPayments = false;
-        payablesRows = await safeQuery(`SELECT COALESCE(SUM(total_amount),0) AS owed FROM purchase_orders WHERE COALESCE(tenant_id, 1) = $1 AND LOWER(COALESCE(status,'')) IN ('ordered','pending','received')`, [tenantId]);
+        payablesRows = await safeQuery(`SELECT COALESCE(SUM(GREATEST(COALESCE(total_amount,0) - COALESCE(paid_amount,0), 0)),0) AS owed FROM purchase_orders WHERE COALESCE(tenant_id, 1) = $1 AND LOWER(COALESCE(status,'')) IN ('ordered','pending','received','partial return')`, [tenantId]);
     }
 
     const drawerByBranch = new Map();
