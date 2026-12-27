@@ -1344,6 +1344,7 @@
                     </div>
                 </div>
             </div>
+            <div data-pager-top style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:flex-start;margin-bottom:8px;font-size:13px;color:var(--color-text-muted);"></div>
             <div class="table-card">
                 <table data-okw-managed="1" style="width:100%;border-collapse:collapse;">
                     <thead><tr></tr></thead>
@@ -1358,6 +1359,7 @@
         const searchIn = el.querySelector('[data-search]');
         const theadRow = el.querySelector('thead tr');
         const tbody = el.querySelector('tbody');
+        const pagerTop = el.querySelector('[data-pager-top]');
         const pager = el.querySelector('[data-pager]');
         const colBtn = el.querySelector('[data-col-vis]');
         const colMenu = el.querySelector('[data-col-menu]');
@@ -1472,19 +1474,26 @@
             }
             const fromN = filtered.length ? startIdx + 1 : 0;
             const toN = startIdx + slice.length;
+            if (pagerTop) {
+                pagerTop.innerHTML = `
+                    <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+                        <span>Showing ${fromN}–${toN} of ${filtered.length}</span>
+                        <label style="display:inline-flex;align-items:center;gap:6px;font-size:12.5px;color:var(--color-text-muted,#64748b);">
+                            Rows:
+                            <select data-pagesize class="okw-select" style="height:30px;padding:0 8px;font-size:12.5px;width:auto;">
+                                <option value="25"${String(pageSize) === '25' ? ' selected' : ''}>25</option>
+                                <option value="50"${String(pageSize) === '50' ? ' selected' : ''}>50</option>
+                                <option value="100"${String(pageSize) === '100' ? ' selected' : ''}>100</option>
+                                <option value="all"${String(pageSize) === 'all' ? ' selected' : ''}>All</option>
+                            </select>
+                        </label>
+                    </div>
+                `;
+                const psSel = pagerTop.querySelector('[data-pagesize]');
+                if (psSel) psSel.onchange = () => { pageSize = psSel.value === 'all' ? 'all' : Number(psSel.value); page = 1; render(); };
+            }
             pager.innerHTML = `
-                <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
-                    <span>Showing ${fromN}–${toN} of ${filtered.length}</span>
-                    <label style="display:inline-flex;align-items:center;gap:6px;font-size:12.5px;color:var(--color-text-muted,#64748b);">
-                        Rows:
-                        <select data-pagesize class="okw-select" style="height:30px;padding:0 8px;font-size:12.5px;width:auto;">
-                            <option value="25"${String(pageSize) === '25' ? ' selected' : ''}>25</option>
-                            <option value="50"${String(pageSize) === '50' ? ' selected' : ''}>50</option>
-                            <option value="100"${String(pageSize) === '100' ? ' selected' : ''}>100</option>
-                            <option value="all"${String(pageSize) === 'all' ? ' selected' : ''}>All</option>
-                        </select>
-                    </label>
-                </div>
+                <span>Showing ${fromN}–${toN} of ${filtered.length}</span>
                 <div style="display:flex;gap:6px;align-items:center;">
                     <button type="button" class="okw-btn okw-btn-outline" data-prev ${page <= 1 ? 'disabled' : ''}>Prev</button>
                     <span>Page ${page} / ${totalPages}</span>
@@ -1493,8 +1502,6 @@
             `;
             pager.querySelector('[data-prev]').onclick = () => { if (page > 1) { page--; render(); } };
             pager.querySelector('[data-next]').onclick = () => { if (page < totalPages) { page++; render(); } };
-            const psSel = pager.querySelector('[data-pagesize]');
-            if (psSel) psSel.onchange = () => { pageSize = psSel.value === 'all' ? 'all' : Number(psSel.value); page = 1; render(); };
         }
 
         searchIn.addEventListener('input', () => { query = searchIn.value; page = 1; render(); });
@@ -1715,15 +1722,21 @@
         );
 
         let autoPager = null;
+        let autoPagerTop = null;
         let autoPage = 1;
         let autoPageSize = 25;
         let autoUpdating = false;
 
         if (!hasNativePager && anchor.parentNode) {
+            autoPagerTop = document.createElement('div');
+            autoPagerTop.className = 'okw-auto-pager-top';
+            autoPagerTop.style.cssText = 'display:none;flex-wrap:wrap;align-items:center;justify-content:flex-start;gap:10px;margin-bottom:8px;font-size:13px;color:var(--muted,#64748b);';
+            anchor.parentNode.insertBefore(autoPagerTop, anchor);
+
             autoPager = document.createElement('div');
             autoPager.className = 'okw-auto-pager';
             autoPager.style.display = 'none';
-            // Keep pagination strictly at the bottom of the table (never on top)
+            // Prev / Page / Next sit strictly at the bottom of the table
             anchor.parentNode.insertBefore(autoPager, anchor.nextSibling);
         }
 
@@ -1741,6 +1754,7 @@
                 });
                 if (dataRows.length === 0) {
                     allTrs.forEach(tr => tr.removeAttribute('data-okw-page-hidden'));
+                    if (autoPagerTop) autoPagerTop.style.display = 'none';
                     autoPager.style.display = 'none';
                     return;
                 }
@@ -1767,22 +1781,30 @@
                     }
                 });
 
-                autoPager.style.display = 'flex';
                 const fromN = start + 1;
                 const toN = Math.min(end, dataRows.length);
+                if (autoPagerTop) {
+                    autoPagerTop.style.display = 'flex';
+                    autoPagerTop.innerHTML = `
+                        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+                            <span>Showing ${fromN}–${toN} of ${dataRows.length}</span>
+                            <label style="display:inline-flex;align-items:center;gap:6px;font-size:12.5px;">
+                                Rows:
+                                <select data-ap-size class="okw-select" style="height:30px;padding:0 8px;font-size:12.5px;width:auto;">
+                                    <option value="25"${String(autoPageSize) === '25' ? ' selected' : ''}>25</option>
+                                    <option value="50"${String(autoPageSize) === '50' ? ' selected' : ''}>50</option>
+                                    <option value="100"${String(autoPageSize) === '100' ? ' selected' : ''}>100</option>
+                                    <option value="all"${String(autoPageSize) === 'all' ? ' selected' : ''}>All</option>
+                                </select>
+                            </label>
+                        </div>
+                    `;
+                    const szSel = autoPagerTop.querySelector('[data-ap-size]');
+                    if (szSel) szSel.onchange = () => { autoPageSize = szSel.value === 'all' ? 'all' : Number(szSel.value); autoPage = 1; applyAutoPagination(); };
+                }
+                autoPager.style.display = 'flex';
                 autoPager.innerHTML = `
-                    <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
-                        <span>Showing ${fromN}–${toN} of ${dataRows.length}</span>
-                        <label style="display:inline-flex;align-items:center;gap:6px;font-size:12.5px;">
-                            Rows:
-                            <select data-ap-size class="okw-select" style="height:30px;padding:0 8px;font-size:12.5px;width:auto;">
-                                <option value="25"${String(autoPageSize) === '25' ? ' selected' : ''}>25</option>
-                                <option value="50"${String(autoPageSize) === '50' ? ' selected' : ''}>50</option>
-                                <option value="100"${String(autoPageSize) === '100' ? ' selected' : ''}>100</option>
-                                <option value="all"${String(autoPageSize) === 'all' ? ' selected' : ''}>All</option>
-                            </select>
-                        </label>
-                    </div>
+                    <span>Showing ${fromN}–${toN} of ${dataRows.length}</span>
                     <div style="display:flex;gap:6px;align-items:center;">
                         <button type="button" class="okw-btn okw-btn-outline" data-ap-prev style="height:32px;padding:0 12px;font-size:12.5px;" ${autoPage <= 1 ? 'disabled' : ''}>Prev</button>
                         <span style="font-size:12.5px;font-weight:600;color:var(--ink,#0f172a);">Page ${autoPage} / ${totalPages}</span>
@@ -1791,8 +1813,6 @@
                 `;
                 autoPager.querySelector('[data-ap-prev]').onclick = () => { if (autoPage > 1) { autoPage--; applyAutoPagination(); } };
                 autoPager.querySelector('[data-ap-next]').onclick = () => { if (autoPage < totalPages) { autoPage++; applyAutoPagination(); } };
-                const szSel = autoPager.querySelector('[data-ap-size]');
-                if (szSel) szSel.onchange = () => { autoPageSize = szSel.value === 'all' ? 'all' : Number(szSel.value); autoPage = 1; applyAutoPagination(); };
             } finally {
                 autoUpdating = false;
             }
