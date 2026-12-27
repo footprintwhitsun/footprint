@@ -131,35 +131,39 @@
         }
     }
 
-    function dateRangePicker(container, onChange) {
+    function dateRangePicker(container, onChange, options = {}) {
         const el = typeof container === 'string' ? document.querySelector(container) : container;
         if (!el) return;
         const today = ghanaTodayIso();
+        const defaultPreset = (options && options.defaultPreset) ? String(options.defaultPreset) : 'month';
+        const initFrom = defaultPreset === 'today' ? today : (defaultPreset === 'all' ? '' : `${today.slice(0, 8)}01`);
+        const initTo = defaultPreset === 'all' ? '' : today;
         el.innerHTML = `
             <div class="okw-date-row">
                 <select class="okw-select" data-preset aria-label="Date Range Preset">
-                    <option value="today" selected>Today</option>
-                    <option value="yesterday">Yesterday</option>
-                    <option value="last_7_days">Last 7 Days</option>
-                    <option value="last_30_days">Last 30 Days</option>
-                    <option value="month">This Month</option>
-                    <option value="last_month">Last Month</option>
-                    <option value="this_month_last_year">This month last year</option>
-                    <option value="this_year">This Year</option>
-                    <option value="last_year">Last Year</option>
-                    <option value="current_fy">Current financial year</option>
-                    <option value="last_fy">Last financial year</option>
-                    <option value="all">All Time</option>
-                    <option value="custom">Custom Range</option>
+                    <option value="today"${defaultPreset === 'today' ? ' selected' : ''}>Today</option>
+                    <option value="yesterday"${defaultPreset === 'yesterday' ? ' selected' : ''}>Yesterday</option>
+                    <option value="last_7_days"${defaultPreset === 'last_7_days' ? ' selected' : ''}>Last 7 Days</option>
+                    <option value="last_30_days"${defaultPreset === 'last_30_days' ? ' selected' : ''}>Last 30 Days</option>
+                    <option value="month"${defaultPreset === 'month' ? ' selected' : ''}>This Month</option>
+                    <option value="last_month"${defaultPreset === 'last_month' ? ' selected' : ''}>Last Month</option>
+                    <option value="this_month_last_year"${defaultPreset === 'this_month_last_year' ? ' selected' : ''}>This month last year</option>
+                    <option value="this_year"${defaultPreset === 'this_year' ? ' selected' : ''}>This Year</option>
+                    <option value="last_year"${defaultPreset === 'last_year' ? ' selected' : ''}>Last Year</option>
+                    <option value="current_fy"${defaultPreset === 'current_fy' ? ' selected' : ''}>Current financial year</option>
+                    <option value="last_fy"${defaultPreset === 'last_fy' ? ' selected' : ''}>Last financial year</option>
+                    <option value="all"${defaultPreset === 'all' ? ' selected' : ''}>All Time</option>
+                    <option value="custom"${defaultPreset === 'custom' ? ' selected' : ''}>Custom Range</option>
                 </select>
-                <input type="date" class="okw-input" data-from value="${today}" aria-label="From Date">
-                <span style="color:var(--color-text-muted);font-size:12px;">to</span>
-                <input type="date" class="okw-input" data-to value="${today}" aria-label="To Date">
+                <input type="date" class="okw-input" data-from value="${initFrom}" aria-label="From Date" style="display:none;">
+                <span data-sep style="color:var(--color-text-muted);font-size:12px;display:none;">to</span>
+                <input type="date" class="okw-input" data-to value="${initTo}" aria-label="To Date" style="display:none;">
             </div>
         `;
         const preset = el.querySelector('[data-preset]');
         const fromIn = el.querySelector('[data-from]');
         const toIn = el.querySelector('[data-to]');
+        const sepEl = el.querySelector('[data-sep]');
         const dateRowEl = el.querySelector('.okw-date-row');
         const customOpt = preset.querySelector('option[value="custom"]');
         const fmtShort = (iso) => {
@@ -170,6 +174,9 @@
         const syncCustomClass = () => {
             const isCust = preset.value === 'custom';
             if (dateRowEl) dateRowEl.classList.toggle('is-custom', isCust);
+            if (fromIn) fromIn.style.display = isCust ? '' : 'none';
+            if (toIn) toIn.style.display = isCust ? '' : 'none';
+            if (sepEl) sepEl.style.display = isCust ? '' : 'none';
             if (customOpt) {
                 customOpt.textContent = (isCust && fromIn.value && toIn.value)
                     ? `${fmtShort(fromIn.value)} – ${fmtShort(toIn.value)}`

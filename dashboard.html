@@ -805,7 +805,7 @@
                 OkwUI.dateRangePicker('#dash-date-picker', (range) => {
                     dashDateRange = range;
                     if (dashReady) loadSuperDashboard();
-                });
+                }, { defaultPreset: 'today' });
             }
         });
 

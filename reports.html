@@ -62,7 +62,7 @@
     function mountOverview(panel, ctx) {
         destroyOverviewCharts();
 
-        let range = { from: todayStr(), to: todayStr(), preset: 'today' };
+        let range = { from: monthStart(), to: todayStr(), preset: 'month' };
         let branch = 'All Branches';
 
         ctx.kpis.innerHTML = `<div class="okw-kpi-row" id="ov-kpis"></div>`;
@@ -472,7 +472,7 @@
             const topTitle = document.querySelector(".okw-topbar-title");
             if (topTitle) topTitle.textContent = activeLabel;
 
-            let dateRange = { from: todayStr(), to: todayStr(), preset: 'today' };
+            let dateRange = { from: monthStart(), to: todayStr(), preset: 'month' };
             let selectedBranch = "All Branches";
             const branchSelect = document.getElementById("rep-branch");
             let cacheAll = null;
@@ -3060,7 +3060,7 @@
     function mountDrilldown(panel, ctx) {
         destroyOverviewCharts();
         ctx.toolbar.style.flexWrap = 'wrap';
-        let range = { from: todayStr(), to: todayStr(), preset: 'today' };
+        let range = { from: monthStart(), to: todayStr(), preset: 'month' };
         const viewParam = new URLSearchParams(window.location.search).get('view');
         const initialView = (viewParam && Object.prototype.hasOwnProperty.call(DRILLDOWN_LABELS, viewParam)) ? viewParam : 'items_today';
         let active = initialView;

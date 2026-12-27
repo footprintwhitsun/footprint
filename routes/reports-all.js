@@ -29,7 +29,7 @@ router.get('/api/reports/all', authenticateToken, async (req, res) => {
             try { return new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Accra', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date()); }
             catch (_) { return new Date().toISOString().slice(0, 10); }
         })();
-        const from = req.query.from || today;
+        const from = req.query.from || (today.slice(0, 8) + '01');
         const to = req.query.to || today;
         const branch = await resolveScopedBranch(pool, req.user, req.query.branch);
         const fromTs = `${from} 00:00:00`;
@@ -952,7 +952,7 @@ router.get('/api/reports/profit-loss', authenticateToken, async (req, res) => {
             try { return new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Accra', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date()); }
             catch (_) { return new Date().toISOString().slice(0, 10); }
         })();
-        const from = (req.query.from && /^\d{4}-\d{2}-\d{2}$/.test(req.query.from)) ? req.query.from : today;
+        const from = (req.query.from && /^\d{4}-\d{2}-\d{2}$/.test(req.query.from)) ? req.query.from : (today.slice(0, 8) + '01');
         const to = (req.query.to && /^\d{4}-\d{2}-\d{2}$/.test(req.query.to)) ? req.query.to : today;
         const branch = (await resolveScopedBranch(pool, req.user, req.query.branch)) || '';
         const fromTs = `${from} 00:00:00`;
@@ -1240,7 +1240,7 @@ router.get('/api/reports/tax-detailed', authenticateToken, async (req, res) => {
             try { return new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Accra', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date()); }
             catch (_) { return new Date().toISOString().slice(0, 10); }
         })();
-        const from = (req.query.from && /^\d{4}-\d{2}-\d{2}$/.test(req.query.from)) ? req.query.from : today;
+        const from = (req.query.from && /^\d{4}-\d{2}-\d{2}$/.test(req.query.from)) ? req.query.from : (today.slice(0, 8) + '01');
         const to = (req.query.to && /^\d{4}-\d{2}-\d{2}$/.test(req.query.to)) ? req.query.to : today;
         const branch = (await resolveScopedBranch(pool, req.user, req.query.branch)) || '';
         const fromTs = `${from} 00:00:00`;

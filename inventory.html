@@ -5491,7 +5491,7 @@ document.getElementById('btnCloseSupStmt').addEventListener('click', function(){
             try { return new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Accra', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date()); }
             catch (_) { return new Date().toISOString().slice(0, 10); }
         };
-        let poDateRange = { from: ghanaTodayInv(), to: ghanaTodayInv(), preset: 'today' };
+        let poDateRange = { from: '2000-01-01', to: ghanaTodayInv(), preset: 'all' };
         let poDatePickerReady = false;
         let allPurchaseReturnsList = [];
 
@@ -5514,7 +5514,7 @@ document.getElementById('btnCloseSupStmt').addEventListener('click', function(){
             OkwUI.dateRangePicker(el, (r) => {
                 poDateRange = r;
                 filterPOs();
-            });
+            }, { defaultPreset: 'all' });
         }
 
         function filterPOs() {
