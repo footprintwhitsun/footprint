@@ -431,7 +431,7 @@
                 </div>
             </div>
             <div class="kpi-strip" style="grid-template-columns: repeat(4, 1fr);">
-                <div class="kpi-cell lead" data-onclick="window.location.href='/sell?tab=all'">
+                <div class="kpi-cell" data-onclick="window.location.href='/sell?tab=all'">
                     <p class="kpi-label">Total Sales</p>
                     <p class="kpi-figure" id="totalSales">¢ 0.00</p>
                 </div>
@@ -456,15 +456,15 @@
                 <h2 class="kpi-group-title">Purchases &amp; Expenses</h2>
             </div>
             <div class="kpi-strip" style="grid-template-columns: repeat(4, 1fr);">
-                <div class="kpi-cell" data-onclick="window.location.href='/inventory?tab=purchases'">
+                <div class="kpi-cell" data-onclick="window.location.href='/inventory?tab=orders'">
                     <p class="kpi-label">Total purchase</p>
                     <p class="kpi-figure" id="totalPurchase">¢ 0.00</p>
                 </div>
-                <div class="kpi-cell" data-onclick="window.location.href='/inventory?tab=purchases'">
+                <div class="kpi-cell" data-onclick="window.location.href='/inventory?tab=orders'">
                     <p class="kpi-label">Purchase due</p>
                     <p class="kpi-figure due" id="purchaseDue">¢ 0.00</p>
                 </div>
-                <div class="kpi-cell" data-onclick="window.location.href='/inventory?tab=purchase-returns'">
+                <div class="kpi-cell" data-onclick="window.location.href='/inventory?tab=purchase_returns'">
                     <p class="kpi-label">Total Purchase Return</p>
                     <p class="kpi-figure danger" id="totalPurchaseReturn">¢ 0.00</p>
                 </div>

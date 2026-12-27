@@ -3882,6 +3882,18 @@ body {
         grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
     }
 
+    .kpi-strip>.kpi-cell:nth-child(-n+2) {
+        border-top: 0 !important;
+    }
+
+    .kpi-strip>.kpi-cell:nth-child(odd) {
+        border-left: 0 !important;
+    }
+
+    .kpi-strip>.kpi-cell:nth-child(even) {
+        border-left: 1px solid var(--edge, #e2e8f0) !important;
+    }
+
     .okw-kpi-row,
     .kpi-grid,
     .stats-grid {
@@ -3984,6 +3996,13 @@ body {
     .okw-topbar-right {
         gap: 6px !important;
     }
+}
+
+/* Keep fixed-width modals inside viewport on mobile & tablet */
+.modal .modal-content,
+.modal-overlay .modal-content {
+    max-width: calc(100vw - 24px) !important;
+    box-sizing: border-box !important;
 }
 
 /* Keep date picker compact on ALL screens: show From/To only when Custom Range is chosen */
