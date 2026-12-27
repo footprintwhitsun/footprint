@@ -3954,6 +3954,45 @@ body {
     }
 }
 
+/* Compact tablet topbar (<= 1180px): reduce text clutter on touch tablets */
+@media (max-width: 1180px) {
+    .okw-topbar-sub,
+    .okw-search-trigger .okw-kbd,
+    #okw-today-profit-btn span,
+    #okw-theme-toggle .okw-theme-label {
+        display: none !important;
+    }
+
+    .okw-search-trigger {
+        width: 36px !important;
+        min-width: 36px !important;
+        padding: 0 !important;
+        justify-content: center !important;
+    }
+
+    .okw-search-trigger .label {
+        display: none !important;
+    }
+
+    #okw-today-profit-btn,
+    #okw-theme-toggle {
+        min-width: 36px !important;
+        padding: 0 9px !important;
+        justify-content: center !important;
+    }
+
+    .okw-topbar-right {
+        gap: 6px !important;
+    }
+
+    /* Hide From/To inputs on tablet/mobile unless user chooses Custom Range */
+    .okw-date-row:not(.is-custom) input[data-from],
+    .okw-date-row:not(.is-custom) input[data-to],
+    .okw-date-row:not(.is-custom) > span {
+        display: none !important;
+    }
+}
+
 @media (max-width: 480px) {
 
     .kpi-strip,

@@ -160,7 +160,13 @@
         const preset = el.querySelector('[data-preset]');
         const fromIn = el.querySelector('[data-from]');
         const toIn = el.querySelector('[data-to]');
+        const dateRowEl = el.querySelector('.okw-date-row');
+        const syncCustomClass = () => {
+            if (dateRowEl) dateRowEl.classList.toggle('is-custom', preset.value === 'custom');
+        };
+        syncCustomClass();
         const emit = () => {
+            syncCustomClass();
             if (preset.value === 'all') {
                 onChange && onChange({ from: '2000-01-01', to: ghanaTodayIso(), preset: 'all' });
                 return;

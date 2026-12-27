@@ -218,11 +218,45 @@
             .kpi-cell { border-left: 0; border-top: 1px solid var(--edge, #e2e8f0); }
             .kpi-cell.lead { grid-column: 1 / -1; border-top: 0; }
         }
+        @media (max-width: 1180px) {
+            .dash-eyebrow,
+            .okw-page-header-text .okw-page-subtitle {
+                display: none !important;
+            }
+            .okw-page-header {
+                gap: 10px !important;
+                margin-bottom: 12px !important;
+                align-items: center !important;
+            }
+            .okw-page-header-text .okw-page-title {
+                font-size: 20px !important;
+                margin: 0 !important;
+            }
+            .okw-page-header-actions.super-controls {
+                display: flex !important;
+                flex-wrap: wrap !important;
+                align-items: center !important;
+                gap: 6px !important;
+            }
+            .okw-page-header-actions.super-controls > #superBranchSelect {
+                height: 34px !important;
+                max-width: 150px !important;
+            }
+            .okw-page-header-actions.super-controls #dash-date-picker .okw-select {
+                height: 34px !important;
+                max-width: 150px !important;
+            }
+            .okw-page-header-actions.super-controls > .super-btn {
+                height: 34px !important;
+                padding: 0 11px !important;
+                font-size: 12.5px !important;
+            }
+        }
         @media (max-width: 992px) {
             .okw-page-header {
                 flex-direction: column !important;
                 align-items: stretch !important;
-                gap: 10px !important;
+                gap: 8px !important;
             }
             .okw-page-header-text {
                 flex: 0 0 auto !important;
@@ -231,15 +265,24 @@
             .okw-page-header-actions.super-controls {
                 display: grid !important;
                 grid-template-columns: 1fr 1fr !important;
-                gap: 8px !important;
+                gap: 6px !important;
                 width: 100% !important;
                 justify-content: stretch !important;
             }
             .okw-page-header-actions.super-controls > #superBranchSelect,
             .okw-page-header-actions.super-controls > .okw-locked-branch-pill,
             .okw-page-header-actions.super-controls > #dash-date-picker {
-                grid-column: 1 / -1 !important;
+                grid-column: auto !important;
                 width: 100% !important;
+                max-width: none !important;
+            }
+            .okw-page-header-actions.super-controls #dash-date-picker .okw-date-row,
+            .okw-page-header-actions.super-controls #dash-date-picker .okw-select {
+                width: 100% !important;
+                max-width: none !important;
+            }
+            .okw-page-header-actions.super-controls #dash-date-picker:has(.is-custom) {
+                grid-column: 1 / -1 !important;
             }
             .okw-page-header-actions.super-controls > #superBranchSelect {
                 height: 36px !important;
@@ -279,7 +322,7 @@
     <div class="main-content">
         <header class="okw-page-header">
             <div class="okw-page-header-text">
-                <div style="font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:0.08em;color:var(--muted,#64748b);margin-bottom:3px;display:flex;align-items:center;gap:6px;">
+                <div class="dash-eyebrow" style="font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:0.08em;color:var(--muted,#64748b);margin-bottom:3px;display:flex;align-items:center;gap:6px;">
                     <span style="width:6px;height:6px;border-radius:50%;background:#F8A808;display:inline-block;"></span>
                     Home &middot; Executive Overview
                 </div>

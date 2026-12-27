@@ -285,7 +285,7 @@
         if (btn) {
             const icon = theme === 'dark' ? ICONS.sun : ICONS.moon;
             const modeLbl = theme === 'dark' ? 'Dark' : 'Light';
-            btn.innerHTML = `${icon}<span class="okw-theme-dot" style="background:${activeScheme.primary};"></span><span>${modeLbl}</span><span style="font-size:10px;opacity:0.7;">▾</span>`;
+            btn.innerHTML = `${icon}<span class="okw-theme-dot" style="background:${activeScheme.primary};"></span><span class="okw-theme-label">${modeLbl}</span><span style="font-size:10px;opacity:0.7;">▾</span>`;
             btn.title = `Theme: ${modeLbl} · ${activeScheme.name}`;
         }
         const dd = document.getElementById('okw-theme-dropdown');
