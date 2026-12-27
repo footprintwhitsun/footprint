@@ -1290,7 +1290,7 @@
         const el = typeof container === 'string' ? document.querySelector(container) : container;
         if (!el) return;
         const {
-            columns = [],
+            columns: rawColumns = [],
             rows = [],
             searchPlaceholder = 'Search...',
             exportFilename = 'okwesiwa-report.xlsx',
@@ -1298,6 +1298,16 @@
             pageSize = 25,
             emptyText = 'No matching records found.'
         } = opts;
+
+        // Place trailing Action/Actions button column on the left (matching List Purchases & All Sales)
+        const columns = Array.isArray(rawColumns) ? rawColumns.slice() : [];
+        if (columns.length > 1) {
+            const lastCol = columns[columns.length - 1];
+            const lastLbl = String(lastCol && lastCol.label || '').trim().toLowerCase();
+            if (lastLbl === 'action' || lastLbl === 'actions') {
+                columns.unshift(columns.pop());
+            }
+        }
 
         let query = '';
         let sortKey = null;
@@ -2464,6 +2474,72 @@
     }
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', startDatePickers);
     else startDatePickers();
+
+    // Move trailing Action/Actions columns to the left across all static & dynamic HTML tables
+    function moveTrailingActionColumnsLeft(root) {
+        const scope = (root && root.querySelectorAll) ? root : document;
+        const tables = scope.querySelectorAll('table');
+        tables.forEach(tbl => {
+            if (!tbl || tbl.closest('.receipt-container') || tbl.closest('.okw-dt-table')) return;
+            const thead = tbl.tHead;
+            if (!thead || !thead.rows || !thead.rows.length) return;
+            const hRow = thead.rows[0];
+            if (!hRow || !hRow.cells || hRow.cells.length < 2) return;
+            // Skip complex headers with colspan/rowspan
+            for (let i = 0; i < hRow.cells.length; i++) {
+                if (hRow.cells[i].colSpan > 1 || hRow.cells[i].rowSpan > 1) return;
+            }
+            const totalCols = hRow.cells.length;
+            const lastTh = hRow.cells[totalCols - 1];
+            const lastTxt = String(lastTh.textContent || '').trim().toLowerCase();
+            const alreadyMoved = tbl.dataset.okwActionLeft === '1';
+            if (!alreadyMoved) {
+                if (lastTxt !== 'action' && lastTxt !== 'actions') return;
+                // Keep leading checkbox column at index 0 if present
+                const hasLeadingCheck = !!hRow.cells[0].querySelector('input[type="checkbox"]');
+                const insertIdx = hasLeadingCheck ? 1 : 0;
+                tbl.dataset.okwActionLeft = '1';
+                tbl.dataset.okwActionCols = String(totalCols);
+                tbl.dataset.okwActionInsertIdx = String(insertIdx);
+                lastTh.style.textAlign = 'left';
+                lastTh.style.whiteSpace = 'nowrap';
+                hRow.insertBefore(lastTh, hRow.cells[insertIdx]);
+            }
+            const expectedCols = parseInt(tbl.dataset.okwActionCols || '0', 10);
+            const insertIdx = parseInt(tbl.dataset.okwActionInsertIdx || '0', 10);
+            if (expectedCols < 2) return;
+            const bodies = tbl.tBodies ? Array.from(tbl.tBodies) : [];
+            bodies.forEach(tb => {
+                Array.from(tb.rows).forEach(tr => {
+                    if (tr.dataset.okwActionMoved === '1') return;
+                    if (!tr.cells || tr.cells.length !== expectedCols) return;
+                    const cell = tr.cells[expectedCols - 1];
+                    if (!cell) return;
+                    cell.style.textAlign = 'left';
+                    cell.style.whiteSpace = 'nowrap';
+                    tr.insertBefore(cell, tr.cells[insertIdx]);
+                    tr.dataset.okwActionMoved = '1';
+                });
+            });
+        });
+    }
+
+    let _okwActionRaf = 0;
+    function scheduleActionColSweep() {
+        if (_okwActionRaf) return;
+        const run = () => { _okwActionRaf = 0; try { moveTrailingActionColumnsLeft(document); } catch (_) { } };
+        if (typeof requestAnimationFrame === 'function') _okwActionRaf = requestAnimationFrame(run);
+        else _okwActionRaf = setTimeout(run, 16);
+    }
+    function startActionColNormalizer() {
+        try { moveTrailingActionColumnsLeft(document); } catch (_) { }
+        if (typeof MutationObserver === 'function' && document.body) {
+            const mo = new MutationObserver(scheduleActionColSweep);
+            mo.observe(document.body, { childList: true, subtree: true });
+        }
+    }
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', startActionColNormalizer);
+    else startActionColNormalizer();
 
     global.OkwUI = {
         fmtDate,
