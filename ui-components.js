@@ -1344,13 +1344,13 @@
                     </div>
                 </div>
             </div>
-            <div data-pager style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-bottom:10px;font-size:13px;color:var(--color-text-muted);"></div>
             <div class="table-card">
                 <table data-okw-managed="1" style="width:100%;border-collapse:collapse;">
                     <thead><tr></tr></thead>
                     <tbody></tbody>
                 </table>
             </div>
+            <div data-pager style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-top:10px;font-size:13px;color:var(--color-text-muted);"></div>
         `;
 
         const dtBar = el.querySelector('.okw-dt-bar');
@@ -1700,7 +1700,7 @@
         if (!document.getElementById('okw-auto-pager-style')) {
             const ps = document.createElement('style');
             ps.id = 'okw-auto-pager-style';
-            ps.textContent = `tr[data-okw-page-hidden="1"]{display:none !important;}.okw-auto-pager{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;padding:10px 14px;border:1px solid var(--edge,#e2e8f0);border-bottom:0;border-radius:10px 10px 0 0;font-size:13px;color:var(--muted,#64748b);background:var(--sheet,#fff);}.okw-auto-pager + .table-card,.okw-auto-pager + .table-scroll-wrapper,.okw-auto-pager + .exp-table-wrap,.okw-auto-pager + .tbl-wrap{border-top-left-radius:0;border-top-right-radius:0;}`;
+            ps.textContent = `tr[data-okw-page-hidden="1"]{display:none !important;}.okw-auto-pager{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;padding:10px 14px;border:1px solid var(--edge,#e2e8f0);border-top:0;border-radius:0 0 10px 10px;font-size:13px;color:var(--muted,#64748b);background:var(--sheet,#fff);}.table-card:has(+ .okw-auto-pager),.table-scroll-wrapper:has(+ .okw-auto-pager),.exp-table-wrap:has(+ .okw-auto-pager),.tbl-wrap:has(+ .okw-auto-pager){border-bottom-left-radius:0;border-bottom-right-radius:0;}`;
             document.head.appendChild(ps);
         }
 
@@ -1723,8 +1723,8 @@
             autoPager = document.createElement('div');
             autoPager.className = 'okw-auto-pager';
             autoPager.style.display = 'none';
-            // Rows / Showing / Prev-Next sit above the table, under its toolbar
-            anchor.parentNode.insertBefore(autoPager, anchor);
+            // Keep pagination strictly at the bottom of the table (never on top)
+            anchor.parentNode.insertBefore(autoPager, anchor.nextSibling);
         }
 
         function applyAutoPagination() {
@@ -2485,8 +2485,8 @@
             }
         }).observe(document.documentElement, { childList: true, subtree: true });
     }
-    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', startDatePickers);
-    else startDatePickers();
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => { startDatePickers(); bindMenuOutsideClose(); });
+    else { startDatePickers(); bindMenuOutsideClose(); }
 
     // Move trailing Action/Actions columns to the left across all static & dynamic HTML tables
     function moveTrailingActionColumnsLeft(root) {

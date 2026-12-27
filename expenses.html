@@ -402,11 +402,14 @@
             <div class="exp-card">
                 <div class="exp-card-head">
                     <h2>All expenses</h2>
-                    <div style="display:flex;gap:8px;flex-wrap:wrap;">
-                        <button type="button" class="okw-btn okw-btn-secondary" id="exp-export-csv" style="font-size:12.5px;">Export CSV</button>
-                        <button type="button" class="okw-btn okw-btn-secondary" id="exp-export-xlsx" style="font-size:12.5px;">Export Excel</button>
-                        <button type="button" class="okw-btn okw-btn-secondary" id="exp-print-list" style="font-size:12.5px;">Print</button>
-                    </div>
+                    <details class="okw-menu okw-export-menu">
+                        <summary class="okw-btn okw-btn-outline" style="height:34px;font-size:12.5px;">Export &#9662;</summary>
+                        <div class="okw-menu-list">
+                            <button type="button" class="okw-menu-item" id="exp-export-csv">Export CSV</button>
+                            <button type="button" class="okw-menu-item" id="exp-export-xlsx">Export Excel</button>
+                            <button type="button" class="okw-menu-item" id="exp-print-list">Print</button>
+                        </div>
+                    </details>
                 </div>
 
                 <div class="exp-toolbar">
