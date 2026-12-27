@@ -219,17 +219,19 @@
             .kpi-cell.lead { grid-column: 1 / -1; border-top: 0; }
         }
         @media (max-width: 1180px) {
-            .dash-eyebrow,
-            .okw-page-header-text .okw-page-subtitle {
+            .main-content > header.okw-page-header .dash-eyebrow,
+            .main-content > header.okw-page-header .okw-page-subtitle {
                 display: none !important;
             }
-            .okw-page-header {
+            .main-content > header.okw-page-header {
+                padding: 14px 16px !important;
+                margin-bottom: 14px !important;
+                border-radius: 12px !important;
                 gap: 10px !important;
-                margin-bottom: 12px !important;
                 align-items: center !important;
             }
-            .okw-page-header-text .okw-page-title {
-                font-size: 20px !important;
+            .main-content > header.okw-page-header .okw-page-title {
+                font-size: 19px !important;
                 margin: 0 !important;
             }
             .okw-page-header-actions.super-controls {
@@ -253,9 +255,11 @@
             }
         }
         @media (max-width: 992px) {
-            .okw-page-header {
+            .main-content > header.okw-page-header {
                 flex-direction: column !important;
                 align-items: stretch !important;
+                padding: 12px 14px !important;
+                margin-bottom: 12px !important;
                 gap: 8px !important;
             }
             .okw-page-header-text {
@@ -291,6 +295,42 @@
                 width: 100% !important;
                 height: 36px !important;
                 justify-content: center !important;
+            }
+        }
+        @media (max-width: 640px) {
+            .main-content > header.okw-page-header {
+                padding: 10px 12px !important;
+                margin-bottom: 10px !important;
+                border-radius: 10px !important;
+                gap: 8px !important;
+            }
+            .main-content > header.okw-page-header .okw-page-title {
+                font-size: 16.5px !important;
+                line-height: 1.2 !important;
+            }
+            .okw-page-header-actions.super-controls {
+                grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 34px !important;
+                gap: 6px !important;
+            }
+            .okw-page-header-actions.super-controls > #superBranchSelect,
+            .okw-page-header-actions.super-controls #dash-date-picker .okw-select {
+                height: 34px !important;
+                font-size: 12px !important;
+                padding: 0 8px !important;
+            }
+            .okw-page-header-actions.super-controls > .dash-refresh-btn {
+                width: 34px !important;
+                height: 34px !important;
+                padding: 0 !important;
+                justify-content: center !important;
+            }
+            .okw-page-header-actions.super-controls > .dash-refresh-btn .dash-refresh-lbl {
+                display: none !important;
+            }
+            .okw-page-header-actions.super-controls > .super-btn-primary {
+                grid-column: 1 / -1 !important;
+                height: 34px !important;
+                font-size: 12.5px !important;
             }
         }
     </style>
@@ -334,7 +374,7 @@
                     <option value="All Branches">All Branches</option>
                 </select>
                 <div id="dash-date-picker"></div>
-                <button type="button" class="super-btn" data-onclick="loadSuperDashboard()"><i class="fas fa-sync-alt"></i> Refresh</button>
+                <button type="button" class="super-btn dash-refresh-btn" data-onclick="loadSuperDashboard()" aria-label="Refresh"><i class="fas fa-sync-alt"></i><span class="dash-refresh-lbl"> Refresh</span></button>
                 <a href="/pos" class="super-btn super-btn-primary"><i class="fas fa-cash-register"></i> Open POS</a>
             </div>
         </header>

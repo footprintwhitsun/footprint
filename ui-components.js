@@ -161,8 +161,20 @@
         const fromIn = el.querySelector('[data-from]');
         const toIn = el.querySelector('[data-to]');
         const dateRowEl = el.querySelector('.okw-date-row');
+        const customOpt = preset.querySelector('option[value="custom"]');
+        const fmtShort = (iso) => {
+            if (!iso || !/^\d{4}-\d{2}-\d{2}$/.test(iso)) return '';
+            const [y, m, d] = iso.split('-');
+            return `${d}/${m}/${y}`;
+        };
         const syncCustomClass = () => {
-            if (dateRowEl) dateRowEl.classList.toggle('is-custom', preset.value === 'custom');
+            const isCust = preset.value === 'custom';
+            if (dateRowEl) dateRowEl.classList.toggle('is-custom', isCust);
+            if (customOpt) {
+                customOpt.textContent = (isCust && fromIn.value && toIn.value)
+                    ? `${fmtShort(fromIn.value)} – ${fmtShort(toIn.value)}`
+                    : 'Custom Range';
+            }
         };
         syncCustomClass();
         const emit = () => {

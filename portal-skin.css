@@ -3984,13 +3984,13 @@ body {
     .okw-topbar-right {
         gap: 6px !important;
     }
+}
 
-    /* Hide From/To inputs on tablet/mobile unless user chooses Custom Range */
-    .okw-date-row:not(.is-custom) input[data-from],
-    .okw-date-row:not(.is-custom) input[data-to],
-    .okw-date-row:not(.is-custom) > span {
-        display: none !important;
-    }
+/* Keep date picker compact on ALL screens: show From/To only when Custom Range is chosen */
+.okw-date-row:not(.is-custom) input[data-from],
+.okw-date-row:not(.is-custom) input[data-to],
+.okw-date-row:not(.is-custom) > span {
+    display: none !important;
 }
 
 @media (max-width: 480px) {
