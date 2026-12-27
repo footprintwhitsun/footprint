@@ -2797,9 +2797,13 @@ app.get('/api/dashboard', authenticateToken, async (req, res) => {
         const tenantId = user.tenant_id || 1;
         const storeLocation = dbUser?.store_location || user.store_location;
 
-        const todayStr = new Date().toISOString().slice(0, 10);
-        const fromDate = /^\d{4}-\d{2}-\d{2}$/.test(String(req.query.from || '')) ? req.query.from : todayStr.slice(0, 8) + '01';
+        const todayStr = (() => {
+            try { return new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Accra', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date()); }
+            catch (_) { return new Date().toISOString().slice(0, 10); }
+        })();
+        const fromDate = /^\d{4}-\d{2}-\d{2}$/.test(String(req.query.from || '')) ? req.query.from : todayStr;
         const toDate = /^\d{4}-\d{2}-\d{2}$/.test(String(req.query.to || '')) ? req.query.to : todayStr;
+        const isAllTimeRange = fromDate <= '2001-01-01';
         const fromTs = `${fromDate} 00:00:00`;
         const toTs = `${toDate} 23:59:59.999`;
 
@@ -2826,7 +2830,7 @@ app.get('/api/dashboard', authenticateToken, async (req, res) => {
                 COALESCE(SUM(CASE WHEN COALESCE(t.is_return, false) = false THEN GREATEST(COALESCE(t.balance_due, 0), 0) ELSE 0 END), 0) AS invoice_due,
                 COUNT(*) FILTER (WHERE COALESCE(t.is_return, false) = false)::int AS txn_count
              FROM transactions t
-             WHERE LOWER(t.status) IN ('completed', 'pending', 'partial', 'credit')
+             WHERE LOWER(t.status) IN ('completed', 'pending', 'partial', 'part-paid', 'credit')
                AND t.created_at >= $1 AND t.created_at <= $2 ${locationFilter}`,
                 queryParams
             );
@@ -2835,7 +2839,7 @@ app.get('/api/dashboard', authenticateToken, async (req, res) => {
             const totalSellReturn = Number(salesSummaryRes.rows[0]?.sell_return || 0);
             const netSales = Number((grossSales - totalSellReturn).toFixed(2));
             let invoiceDue = Number(salesSummaryRes.rows[0]?.invoice_due || 0);
-            if (invoiceDue === 0) {
+            if (invoiceDue === 0 && isAllTimeRange) {
                 try {
                     const custDueRes = await pool.query(
                         'SELECT COALESCE(SUM(GREATEST(current_balance, 0)), 0) AS due FROM customers WHERE COALESCE(tenant_id, 1) = $1',

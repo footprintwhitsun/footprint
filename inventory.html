@@ -910,13 +910,14 @@
                         <option value="25" selected>25</option>
                         <option value="50">50</option>
                         <option value="100">100</option>
-                        <option value="10000">All</option>
-                        <option value=\"all\">All</option>
-                    <option value="all">All</option>
-                </select>
+                        <option value="all">All</option>
+                    </select>
                     <span>entries</span>
                 </label>
-                <input type="text" id="poSearch" placeholder="Search reference, location, supplier, status, or staff..." data-onkeyup="filterPOs()" style="width:320px; max-width:100%; height:36px; padding:0 12px; border:1px solid #cbd5e1; border-radius:8px;">
+                <div style="display:flex; align-items:center; flex-wrap:wrap; gap:10px;">
+                    <div id="po-date-picker"></div>
+                    <input type="text" id="poSearch" placeholder="Search reference, location, supplier, status, or staff..." data-onkeyup="filterPOs()" style="width:280px; max-width:100%; height:36px; padding:0 12px; border:1px solid #cbd5e1; border-radius:8px;">
+                </div>
             </div>
             <div class="inventory-card" style="overflow-x:auto; overflow-y:visible;">
                 <table class="po-table" style="width:100%; border-collapse:collapse;">
@@ -929,9 +930,9 @@
                             <th>Supplier</th>
                             <th>Purchase Status</th>
                             <th>Payment Status</th>
+                            <th>Activity</th>
                             <th style="text-align:right;">Grand Total</th>
                             <th style="text-align:right;">Payment due</th>
-                            <th>Activity</th>
                             <th>Added By</th>
                         </tr>
                     </thead>
@@ -943,10 +944,10 @@
                     </tbody>
                     <tfoot id="poTableFoot" style="background:#f8fafc; font-weight:700; border-top:2px solid #e2e8f0;">
                         <tr>
-                            <td colspan="7" style="text-align:right; padding:12px 14px; color:#0f172a;">Total:</td>
+                            <td colspan="8" style="text-align:right; padding:12px 14px; color:#0f172a;">Total:</td>
                             <td id="poFootGrandTotal" style="text-align:right; padding:12px 14px; font-variant-numeric:tabular-nums; color:#0f172a;">GH₵ 0.00</td>
                             <td id="poFootPurchaseDue" style="text-align:right; padding:12px 14px; font-variant-numeric:tabular-nums; color:#b91c1c;">GH₵ 0.00</td>
-                            <td colspan="2"></td>
+                            <td></td>
                         </tr>
                     </tfoot>
                 </table>
@@ -5486,15 +5487,54 @@ document.getElementById('btnCloseSupStmt').addEventListener('click', function(){
             renderSupplierTable();
         }
 
+        const ghanaTodayInv = () => {
+            try { return new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Accra', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date()); }
+            catch (_) { return new Date().toISOString().slice(0, 10); }
+        };
+        let poDateRange = { from: ghanaTodayInv(), to: ghanaTodayInv(), preset: 'today' };
+        let poDatePickerReady = false;
+        let allPurchaseReturnsList = [];
+
+        function inPoDateRange(iso) {
+            if (!poDateRange || poDateRange.preset === 'all') return true;
+            if (!iso) return false;
+            const d = new Date(iso);
+            if (isNaN(d)) return false;
+            let dayStr = '';
+            try { dayStr = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Accra', year: 'numeric', month: '2-digit', day: '2-digit' }).format(d); }
+            catch (_) { dayStr = d.toISOString().slice(0, 10); }
+            return (!poDateRange.from || dayStr >= poDateRange.from) && (!poDateRange.to || dayStr <= poDateRange.to);
+        }
+
+        function ensurePoDatePicker() {
+            if (poDatePickerReady) return;
+            const el = document.getElementById('po-date-picker');
+            if (!el || !window.OkwUI || typeof OkwUI.dateRangePicker !== 'function') return;
+            poDatePickerReady = true;
+            OkwUI.dateRangePicker(el, (r) => {
+                poDateRange = r;
+                filterPOs();
+            });
+        }
+
         function filterPOs() {
             const input = document.getElementById('poSearch');
-            const filter = input.value.toLowerCase();
+            const filter = (input ? input.value : '').toLowerCase().trim();
             
             filteredPOs = allPurchaseOrders.filter(p => {
-                const poId = (p.PO_ID || p.id).toString().toLowerCase();
+                if (!inPoDateRange(p.purchase_date || p.created_at)) return false;
+                if (!filter) return true;
+                const poId = (p.PO_ID || p.id || '').toString().toLowerCase();
+                const refNo = (p.reference_no || '').toString().toLowerCase();
                 const supplier = (p.supplier_name || '').toLowerCase();
-                return poId.includes(filter) || supplier.includes(filter);
+                const loc = (p.branch_name || '').toLowerCase();
+                const status = (p.Status || p.status || '').toLowerCase();
+                const added = (p.added_by_name || p.created_by_name || '').toLowerCase();
+                return poId.includes(filter) || refNo.includes(filter) || supplier.includes(filter) || loc.includes(filter) || status.includes(filter) || added.includes(filter);
             });
+            totalPurchaseReturnAmt = allPurchaseReturnsList
+                .filter(r => inPoDateRange(r.created_at || r.adjustment_date))
+                .reduce((s, r) => s + Number(r.return_total || 0), 0);
             
             poPage = 1;
             renderPOTable();
@@ -5504,6 +5544,7 @@ document.getElementById('btnCloseSupStmt').addEventListener('click', function(){
         let totalPurchaseReturnAmt = 0;
 
         async function loadPOs() {
+            ensurePoDatePicker();
             try {
                 const token = localStorage.getItem('authToken');
                 const h = (token && token !== 'null' && token !== 'undefined') ? { 'Authorization': `Bearer ${token}` } : {};
@@ -5512,11 +5553,10 @@ document.getElementById('btnCloseSupStmt').addEventListener('click', function(){
                     fetch('/api/purchase-returns', { headers: h, credentials: 'include' }).catch(() => null)
                 ]);
                 if (res.ok) allPurchaseOrders = await res.json();
-                filteredPOs = [...allPurchaseOrders];
                 if (prRes && prRes.ok) {
                     const prData = await prRes.json().catch(() => ({}));
                     const prRows = Array.isArray(prData.returns) ? prData.returns : [];
-                    totalPurchaseReturnAmt = prRows.reduce((s, r) => s + Number(r.return_total || 0), 0);
+                    allPurchaseReturnsList = prRows;
                     // Also reflect prior returns on PO status if a PO was returned before po_id tracking existed
                     const returnedByRef = new Map();
                     prRows.forEach(r => {
@@ -5538,11 +5578,10 @@ document.getElementById('btnCloseSupStmt').addEventListener('click', function(){
                             p.Status = nextSt;
                         }
                     });
-                    filteredPOs = [...allPurchaseOrders];
                 }
             } catch (e) { console.error(e); }
 
-            renderPOTable();
+            filterPOs();
             renderReceivingTable();
         }
 
@@ -5634,9 +5673,9 @@ document.getElementById('btnCloseSupStmt').addEventListener('click', function(){
                         <td data-label="Supplier"><strong>${OkwUI.escapeHtml(supplierName)}</strong></td>
                         <td data-label="Purchase Status"><span class="stock-badge ${status === 'Received' ? 'stock-ok' : 'stock-low'}" style="${poStatusStyle}">${OkwUI.escapeHtml(status)}</span></td>
                         <td data-label="Payment Status"><span class="stock-badge ${payCls}">${OkwUI.escapeHtml(payStatus)}</span></td>
+                        <td data-label="Activity">${activityHtml}</td>
                         <td data-label="Grand Total" style="text-align:right; font-weight:700; font-variant-numeric:tabular-nums;">${formatCurrency(total)}</td>
                         <td data-label="Payment due" style="text-align:right; font-variant-numeric:tabular-nums; color:${due > 0 ? '#b91c1c' : '#15803d'}; font-weight:600;">${formatCurrency(due)}</td>
-                        <td data-label="Activity">${activityHtml}</td>
                         <td data-label="Added By">${OkwUI.escapeHtml(addedBy)}</td>
                     </tr>
                 `;

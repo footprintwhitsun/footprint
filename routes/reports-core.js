@@ -14,8 +14,11 @@ router.get('/api/reports/core', authenticateToken, async (req, res) => {
 
     try {
         const tenantId = req.user.tenant_id || 1;
-        const today = new Date().toISOString().slice(0, 10);
-        const from = req.query.from || today.slice(0, 8) + '01';
+        const today = (() => {
+            try { return new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Accra', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date()); }
+            catch (_) { return new Date().toISOString().slice(0, 10); }
+        })();
+        const from = req.query.from || today;
         const to = req.query.to || today;
         const branch = req.query.branch || '';
         const brandFilter = (req.query.brand || '').trim().toLowerCase();

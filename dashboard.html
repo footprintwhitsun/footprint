@@ -623,7 +623,11 @@
         const esc = (v) => (window.OkwUI && OkwUI.escapeHtml) ? OkwUI.escapeHtml(v) : String(v ?? '').replace(/[&<>"']/g, s => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[s]));
         const fmtC = (v) => typeof formatCurrency === 'function' ? formatCurrency(Number(v || 0)) : 'GH₵ ' + Number(v || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
-        let dashDateRange = { from: new Date().toISOString().slice(0, 8) + '01', to: new Date().toISOString().slice(0, 10) };
+        const ghanaTodayDash = (() => {
+            try { return new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Accra', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date()); }
+            catch (_) { return new Date().toISOString().slice(0, 10); }
+        })();
+        let dashDateRange = { from: ghanaTodayDash, to: ghanaTodayDash, preset: 'today' };
         let branchesLoaded = false;
         let dashReady = false;
 

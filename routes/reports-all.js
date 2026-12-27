@@ -25,8 +25,12 @@ router.get('/api/reports/all', authenticateToken, async (req, res) => {
     }
     try {
         const tenantId = req.user.tenant_id || 1;
-        const today = new Date().toISOString().slice(0, 10);
-        const from = req.query.from || today.slice(0, 8) + '01';
+        const ghanaToday = () => {
+            try { return new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Accra', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date()); }
+            catch (_) { return new Date().toISOString().slice(0, 10); }
+        };
+        const today = ghanaToday();
+        const from = req.query.from || today;
         const to = req.query.to || today;
         const branch = await resolveScopedBranch(pool, req.user, req.query.branch);
         const fromTs = `${from} 00:00:00`;
@@ -60,6 +64,7 @@ router.get('/api/reports/all', authenticateToken, async (req, res) => {
                        WHERE COALESCE(t.tenant_id, 1) = $3 AND t.created_at >= $1 AND t.created_at <= $2${branch ? ` AND LOWER(COALESCE(t.store_location, '')) = LOWER($4)` : ''} ORDER BY t.created_at DESC`, branchParams),
             () => safeQuery(`SELECT * FROM pos_quotations WHERE COALESCE(tenant_id, 1) = $3 AND created_at >= $1 AND created_at <= $2${branchClause}`, branchParams),
             () => safeQuery(`SELECT * FROM delivery_notes WHERE COALESCE(tenant_id, 1) = $3 AND created_at >= $1 AND created_at <= $2${branchClause}`, branchParams),
+            () => safeQuery(`SELECT id, name, COALESCE(phone,'') AS phone, COALESCE(email,'') AS email, COALESCE(account_number,'') AS account_number, COALESCE(customer_type,'Walk-in') AS customer_type, COALESCE(current_balance,0) AS current_balance, created_at FROM customers WHERE COALESCE(tenant_id, 1) = $1`, [tenantId]),
             () => safeQuery(`SELECT id, name, COALESCE(phone,'') AS phone, COALESCE(email,'') AS email, COALESCE(account_number,'') AS account_number, COALESCE(customer_type,'Walk-in') AS customer_type, COALESCE(current_balance,0) AS current_balance, created_at FROM customers WHERE COALESCE(tenant_id, 1) = $1 AND deleted_at IS NULL`, [tenantId]),
             () => safeQuery(`SELECT id, name, 0::numeric AS balance_owed FROM suppliers WHERE COALESCE(tenant_id, 1) = $1 AND deleted_at IS NULL`, [tenantId]),
             () => safeQuery(`SELECT * FROM expenses WHERE COALESCE(tenant_id, 1) = $3 AND created_at >= $1 AND created_at <= $2${branchClause} ORDER BY created_at DESC`, branchParams),
@@ -311,8 +316,8 @@ router.get('/api/reports/all', authenticateToken, async (req, res) => {
             ];
 
         // Build extended report datasets
-        const totalPurchaseAmt = poRows.filter(p => !['cancelled','returned','return'].includes(String(p.status||'').toLowerCase())).reduce((s, p) => s + Number(p.total_amount || 0), 0);
-        const totalPurchaseReturnAmt = poRows.filter(p => ['returned','return'].includes(String(p.status||'').toLowerCase())).reduce((s, p) => s + Number(p.total_amount || 0), 0);
+        const totalPurchaseAmt = poRows.filter(p => !['cancelled', 'returned', 'return'].includes(String(p.status || '').toLowerCase())).reduce((s, p) => s + Number(p.total_amount || 0), 0);
+        const totalPurchaseReturnAmt = poRows.filter(p => ['returned', 'return'].includes(String(p.status || '').toLowerCase())).reduce((s, p) => s + Number(p.total_amount || 0), 0);
         const totalPurchasePaid = supplierPays.reduce((s, p) => s + Number(p.amount || 0), 0);
         const totalSellReturnAmt = txns.filter(t => t.is_return).reduce((s, t) => s + Math.abs(Number(t.total_amount || 0)), 0);
         const totalSaleDueAmt = txns.filter(t => !t.is_return).reduce((s, t) => s + Math.max(0, Number(t.balance_due || 0)), 0);
@@ -445,7 +450,7 @@ router.get('/api/reports/all', authenticateToken, async (req, res) => {
                     if (obj.totalTax != null) return Number(obj.totalTax) || 0;
                     return Object.values(obj).reduce((s, v) => s + (Number(v) || 0), 0);
                 }
-            } catch (_) {}
+            } catch (_) { }
             return 0;
         };
 
@@ -945,8 +950,11 @@ router.get('/api/reports/profit-loss', authenticateToken, async (req, res) => {
     try {
         const { DEFAULT_BRANCH_NAME, resolveScopedBranch } = require('../services/branches');
         const tenantId = req.user.tenant_id || 1;
-        const today = new Date().toISOString().slice(0, 10);
-        const from = (req.query.from && /^\d{4}-\d{2}-\d{2}$/.test(req.query.from)) ? req.query.from : (today.slice(0, 8) + '01');
+        const today = (() => {
+            try { return new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Accra', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date()); }
+            catch (_) { return new Date().toISOString().slice(0, 10); }
+        })();
+        const from = (req.query.from && /^\d{4}-\d{2}-\d{2}$/.test(req.query.from)) ? req.query.from : today;
         const to = (req.query.to && /^\d{4}-\d{2}-\d{2}$/.test(req.query.to)) ? req.query.to : today;
         const branch = (await resolveScopedBranch(pool, req.user, req.query.branch)) || '';
         const fromTs = `${from} 00:00:00`;
@@ -1044,7 +1052,7 @@ router.get('/api/reports/profit-loss', authenticateToken, async (req, res) => {
                     if (obj.totalTax != null) return Number(obj.totalTax) || 0;
                     return Object.values(obj).reduce((s, v) => s + (Number(v) || 0), 0);
                 }
-            } catch (_) {}
+            } catch (_) { }
             return 0;
         };
 
@@ -1074,7 +1082,7 @@ router.get('/api/reports/profit-loss', authenticateToken, async (req, res) => {
                 try {
                     const di = typeof tx.delivery_info === 'string' ? JSON.parse(tx.delivery_info) : tx.delivery_info;
                     if (di && di.shipping_charges) totalSellShipping += Number(di.shipping_charges || 0);
-                } catch (_) {}
+                } catch (_) { }
             }
 
             if (tx.is_return) {
@@ -1230,8 +1238,11 @@ router.get('/api/reports/tax-detailed', authenticateToken, async (req, res) => {
     }
     try {
         const tenantId = req.user.tenant_id || 1;
-        const today = new Date().toISOString().slice(0, 10);
-        const from = (req.query.from && /^\d{4}-\d{2}-\d{2}$/.test(req.query.from)) ? req.query.from : (today.slice(0, 8) + '01');
+        const today = (() => {
+            try { return new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Accra', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date()); }
+            catch (_) { return new Date().toISOString().slice(0, 10); }
+        })();
+        const from = (req.query.from && /^\d{4}-\d{2}-\d{2}$/.test(req.query.from)) ? req.query.from : today;
         const to = (req.query.to && /^\d{4}-\d{2}-\d{2}$/.test(req.query.to)) ? req.query.to : today;
         const branch = (await resolveScopedBranch(pool, req.user, req.query.branch)) || '';
         const fromTs = `${from} 00:00:00`;
@@ -1255,7 +1266,7 @@ router.get('/api/reports/tax-detailed', authenticateToken, async (req, res) => {
                     if (obj.totalTax != null) return Number(obj.totalTax) || 0;
                     return Object.values(obj).reduce((s, v) => s + (Number(v) || 0), 0);
                 }
-            } catch (_) {}
+            } catch (_) { }
             return 0;
         };
 
@@ -1415,7 +1426,8 @@ router.get('/api/notifications/feed', authenticateToken, async (req, res) => {
             safeQuery(`SELECT COALESCE(SUM(amount), 0) AS total FROM expenses
                        WHERE COALESCE(tenant_id, 1) = $1 AND created_at >= $2 AND created_at <= $3`, [tenantId, fromTs, toTs]),
             safeQuery(`SELECT name, current_balance FROM customers
-                       WHERE COALESCE(tenant_id, 1) = $1 AND deleted_at IS NULL AND COALESCE(current_balance, 0) > 0 ORDER BY current_balance DESC LIMIT 5`, [tenantId]),
+                       WHERE COALESCE(tenant_id, 1) = $1 AND COALESCE(current_balance, 0) > 0 ORDER BY current_balance DESC LIMIT 5`, [tenantId]),
+            WHERE COALESCE(tenant_id, 1) = $1 AND deleted_at IS NULL AND COALESCE(current_balance, 0) > 0 ORDER BY current_balance DESC LIMIT 5`, [tenantId]),
             safeQuery(`SELECT name, stock, reorder_level FROM products
                        WHERE COALESCE(tenant_id, 1) = $1 AND deleted_at IS NULL AND COALESCE(stock, 0) <= COALESCE(reorder_level, 10) ORDER BY stock ASC LIMIT 5`, [tenantId]),
             safeQuery(`SELECT a.action, a.details, a.created_at, COALESCE(u.name, u.username, 'Staff') AS user_name
@@ -1434,7 +1446,7 @@ router.get('/api/notifications/feed', authenticateToken, async (req, res) => {
             if (typeof obj === 'object' && obj !== null) {
                 return Object.entries(obj)
                     .filter(([, v]) => v !== null && v !== undefined && v !== '')
-                    .map(([k, v]) => `${k.replace(/_/g, ' ')}: ${typeof v === 'object' ? JSON.stringify(v).replace(/[{}[\]()"]/g, '') : v}`)
+                    .map(([k, v]) => `${ k.replace(/_/g, ' ') }: ${ typeof v === 'object' ? JSON.stringify(v).replace(/[{}[\]()"]/g, '') : v }`)
                     .join(', ')
                     .replace(/[{}[\]()"]/g, '')
                     .slice(0, 90);
@@ -1448,7 +1460,7 @@ router.get('/api/notifications/feed', authenticateToken, async (req, res) => {
 
         const items = [];
 
-        const todayStartTs = new Date(`${today}T00:00:00Z`).getTime();
+        const todayStartTs = new Date(`${ today }T00:00:00Z`).getTime();
 
         // 1. Today's Profit / Loss summary alert
         const salesTotal = todayTxns.filter(t => !t.is_return).reduce((s, t) => s + Number(t.total_amount || 0), 0);
@@ -1457,8 +1469,8 @@ router.get('/api/notifications/feed', authenticateToken, async (req, res) => {
         items.push({
             category: netToday >= 0 ? 'Profit Made' : 'Profit Loss',
             tone: netToday >= 0 ? 'success' : 'danger',
-            title: netToday >= 0 ? `Today's Net Sales/Profit: GH₵ ${netToday.toFixed(2)}` : `Today's Net Loss: -GH₵ ${Math.abs(netToday).toFixed(2)}`,
-            detail: `Sales: GH₵ ${salesTotal.toFixed(2)} · Expenses: GH₵ ${expTotal.toFixed(2)}`,
+            title: netToday >= 0 ? `Today's Net Sales/Profit: GH₵ ${netToday.toFixed(2)}` : `Today's Net Loss: -GH₵ ${ Math.abs(netToday).toFixed(2) }`,
+            detail: `Sales: GH₵ ${ salesTotal.toFixed(2) } · Expenses: GH₵ ${ expTotal.toFixed(2) }`,
             link: '/reports?tab=detailed&report=pnl',
             time: 'Today',
             ts: todayStartTs
@@ -1472,8 +1484,8 @@ router.get('/api/notifications/feed', authenticateToken, async (req, res) => {
             items.push({
                 category: isReduced ? 'Price Reduced' : 'Price Adjusted',
                 tone: isReduced ? 'warning' : 'info',
-                title: `${p.product_name || 'Product'}: GH₵ ${oldP.toFixed(2)} → GH₵ ${newP.toFixed(2)}`,
-                detail: `${p.change_reason || 'Price update'} by ${p.changed_by_name || 'Manager'}`.replace(/[{}[\]()]/g, ''),
+                title: `${ p.product_name || 'Product' }: GH₵ ${ oldP.toFixed(2) } → GH₵ ${ newP.toFixed(2) }`,
+                detail: `${ p.change_reason || 'Price update' } by ${ p.changed_by_name || 'Manager' }`.replace(/[{}[\]()]/g, ''),
                 link: '/catalog-ops',
                 time: p.created_at ? new Date(p.created_at).toLocaleString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '',
                 ts: p.created_at ? new Date(p.created_at).getTime() : 0
@@ -1485,7 +1497,8 @@ router.get('/api/notifications/feed', authenticateToken, async (req, res) => {
             items.push({
                 category: 'Client Balance',
                 tone: 'warning',
-                title: `${c.name} owes GH₵ ${Number(c.current_balance || 0).toFixed(2)}`,
+                title: `${ c.name } owes GH₵ ${ Number(c.current_balance || 0).toFixed(2)
+    }`,
                 detail: 'Outstanding credit balance',
                 link: '/credit-customers',
                 time: 'Active',
@@ -1499,8 +1512,8 @@ router.get('/api/notifications/feed', authenticateToken, async (req, res) => {
             items.push({
                 category: stk <= 0 ? 'Out / Negative Stock' : 'Low Stock',
                 tone: 'danger',
-                title: `${s.name}: ${stk} left`,
-                detail: `Reorder level: ${Math.round(Number(s.reorder_level ?? 10))}`,
+                title: `${ s.name }: ${ stk } left`,
+                detail: `Reorder level: ${ Math.round(Number(s.reorder_level ?? 10)) } `,
                 link: stk < 0 ? '/negative-stock' : '/inventory?tab=stock&lowStock=true',
                 time: 'Stock Alert',
                 ts: todayStartTs - 30000
@@ -1513,7 +1526,7 @@ router.get('/api/notifications/feed', authenticateToken, async (req, res) => {
             items.push({
                 category: 'Activity',
                 tone: 'neutral',
-                title: `${formatActionTitle(a.action)} by ${a.user_name}`,
+                title: `${ formatActionTitle(a.action) } by ${ a.user_name } `,
                 detail: plain,
                 link: '/reports?tab=detailed&report=activity_log',
                 time: a.created_at ? new Date(a.created_at).toLocaleString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '',
@@ -1538,7 +1551,7 @@ router.post('/api/reports/deleted-transactions/:id/restore', authenticateToken, 
         const upd = await pool.query(
             `UPDATE transactions SET status = 'completed'
              WHERE id = $1 AND COALESCE(tenant_id, 1) = $2
-               AND LOWER(COALESCE(status,'')) IN ('deleted','voided','cancelled')
+               AND LOWER(COALESCE(status, '')) IN('deleted', 'voided', 'cancelled')
              RETURNING id, receipt_number, customer_name, total_amount`,
             [req.params.id, tenantId]
         );
@@ -1567,37 +1580,37 @@ router.get('/api/reports/sales-representative', authenticateToken, async (req, r
     const to = req.query.to || today;
     const branch = (await resolveScopedBranch(pool, req.user, req.query.branch)) || '';
     const userId = req.query.user_id && req.query.user_id !== 'all' ? Number(req.query.user_id) : null;
-    const fromTs = `${from} 00:00:00`;
-    const toTs = `${to} 23:59:59.999`;
+    const fromTs = `${ from } 00:00:00`;
+    const toTs = `${ to } 23: 59: 59.999`;
 
     try {
         const txParams = [tenantId, fromTs, toTs];
-        let txWhere = `COALESCE(t.tenant_id, 1) = $1 AND t.created_at >= $2 AND t.created_at <= $3 AND LOWER(COALESCE(t.status,'')) NOT IN ('deleted','voided','cancelled')`;
-        if (branch) { txParams.push(branch); txWhere += ` AND LOWER(COALESCE(t.store_location,'')) = LOWER($${txParams.length})`; }
-        if (userId) { txParams.push(userId); txWhere += ` AND t.user_id = $${txParams.length}`; }
+        let txWhere = `COALESCE(t.tenant_id, 1) = $1 AND t.created_at >= $2 AND t.created_at <= $3 AND LOWER(COALESCE(t.status, '')) NOT IN('deleted', 'voided', 'cancelled')`;
+        if (branch) { txParams.push(branch); txWhere += ` AND LOWER(COALESCE(t.store_location, '')) = LOWER($${ txParams.length })`; }
+        if (userId) { txParams.push(userId); txWhere += ` AND t.user_id = $${ txParams.length } `; }
 
         const expParams = [tenantId, fromTs, toTs];
-        let expWhere = `COALESCE(e.tenant_id, 1) = $1 AND COALESCE(e.expense_date::timestamptz, e.created_at) >= $2 AND COALESCE(e.expense_date::timestamptz, e.created_at) <= $3`;
-        if (branch) { expParams.push(branch); expWhere += ` AND LOWER(COALESCE(e.store_location,'')) = LOWER($${expParams.length})`; }
-        if (userId) { expParams.push(userId); expWhere += ` AND e.created_by = $${expParams.length}`; }
+        let expWhere = `COALESCE(e.tenant_id, 1) = $1 AND COALESCE(e.expense_date:: timestamptz, e.created_at) >= $2 AND COALESCE(e.expense_date:: timestamptz, e.created_at) <= $3`;
+        if (branch) { expParams.push(branch); expWhere += ` AND LOWER(COALESCE(e.store_location, '')) = LOWER($${ expParams.length })`; }
+        if (userId) { expParams.push(userId); expWhere += ` AND e.created_by = $${ expParams.length } `; }
 
         const [usersRes, brRes, txRes, expRes] = await Promise.all([
             pool.query(`SELECT id, COALESCE(name, username, email) AS name, role FROM users WHERE COALESCE(tenant_id, 1) = $1 AND deleted_at IS NULL ORDER BY name ASC`, [tenantId]).catch(() => ({ rows: [] })),
             pool.query(`SELECT name FROM branches WHERE COALESCE(tenant_id, 1) = $1 AND deleted_at IS NULL ORDER BY name ASC`, [tenantId]).catch(() => ({ rows: [] })),
             pool.query(`SELECT t.id, t.created_at, t.receipt_number, COALESCE(t.customer_name, 'Walk-in') AS customer_name,
-                               COALESCE(t.store_location, '') AS location, t.total_amount, t.paid_amount, t.balance_due,
-                               t.status, t.is_return, t.user_id, COALESCE(u.name, u.username, 'Staff') AS user_name
+        COALESCE(t.store_location, '') AS location, t.total_amount, t.paid_amount, t.balance_due,
+            t.status, t.is_return, t.user_id, COALESCE(u.name, u.username, 'Staff') AS user_name
                         FROM transactions t
                         LEFT JOIN users u ON u.id = t.user_id
-                        WHERE ${txWhere}
+                        WHERE ${ txWhere }
                         ORDER BY t.created_at DESC LIMIT 500`, txParams).catch(() => ({ rows: [] })),
-            pool.query(`SELECT e.id, COALESCE(e.expense_date::timestamptz, e.created_at) AS date,
-                               COALESCE(e.reference_no, '') AS reference_no, COALESCE(e.category, '') AS category,
-                               COALESCE(e.store_location, '') AS location, e.amount, COALESCE(e.description, '') AS description,
-                               COALESCE(u.name, u.username, 'Staff') AS expense_for
+            pool.query(`SELECT e.id, COALESCE(e.expense_date:: timestamptz, e.created_at) AS date,
+        COALESCE(e.reference_no, '') AS reference_no, COALESCE(e.category, '') AS category,
+            COALESCE(e.store_location, '') AS location, e.amount, COALESCE(e.description, '') AS description,
+                COALESCE(u.name, u.username, 'Staff') AS expense_for
                         FROM expenses e
                         LEFT JOIN users u ON u.id = e.created_by
-                        WHERE ${expWhere}
+                        WHERE ${ expWhere }
                         ORDER BY date DESC LIMIT 500`, expParams).catch(() => ({ rows: [] }))
         ]);
 

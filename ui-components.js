@@ -123,27 +123,36 @@
         `;
     }
 
+    function ghanaTodayIso() {
+        try {
+            return new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Accra', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+        } catch (_) {
+            return new Date().toISOString().slice(0, 10);
+        }
+    }
+
     function dateRangePicker(container, onChange) {
         const el = typeof container === 'string' ? document.querySelector(container) : container;
         if (!el) return;
-        const today = new Date().toISOString().slice(0, 10);
+        const today = ghanaTodayIso();
         el.innerHTML = `
             <div class="okw-date-row">
                 <select class="okw-select" data-preset aria-label="Date Range Preset">
-                    <option value="today">Today</option>
+                    <option value="today" selected>Today</option>
                     <option value="yesterday">Yesterday</option>
                     <option value="last_7_days">Last 7 Days</option>
                     <option value="last_30_days">Last 30 Days</option>
-                    <option value="month" selected>This Month</option>
+                    <option value="month">This Month</option>
                     <option value="last_month">Last Month</option>
                     <option value="this_month_last_year">This month last year</option>
                     <option value="this_year">This Year</option>
                     <option value="last_year">Last Year</option>
                     <option value="current_fy">Current financial year</option>
                     <option value="last_fy">Last financial year</option>
+                    <option value="all">All Time</option>
                     <option value="custom">Custom Range</option>
                 </select>
-                <input type="date" class="okw-input" data-from value="${today.slice(0, 8)}01" aria-label="From Date">
+                <input type="date" class="okw-input" data-from value="${today}" aria-label="From Date">
                 <span style="color:var(--color-text-muted);font-size:12px;">to</span>
                 <input type="date" class="okw-input" data-to value="${today}" aria-label="To Date">
             </div>
@@ -151,32 +160,40 @@
         const preset = el.querySelector('[data-preset]');
         const fromIn = el.querySelector('[data-from]');
         const toIn = el.querySelector('[data-to]');
-        const emit = () => onChange && onChange({ from: fromIn.value, to: toIn.value, preset: preset.value });
+        const emit = () => {
+            if (preset.value === 'all') {
+                onChange && onChange({ from: '2000-01-01', to: ghanaTodayIso(), preset: 'all' });
+                return;
+            }
+            onChange && onChange({ from: fromIn.value, to: toIn.value, preset: preset.value });
+        };
 
         preset.addEventListener('change', () => {
-            const now = new Date();
+            const todayStr = ghanaTodayIso();
+            const [yStr, mStr, dStr] = todayStr.split('-');
+            const y = parseInt(yStr, 10);
+            const m = parseInt(mStr, 10) - 1;
+            const dNum = parseInt(dStr, 10);
             const fmt = (d) => {
                 const yr = d.getFullYear();
                 const mo = String(d.getMonth() + 1).padStart(2, '0');
                 const dy = String(d.getDate()).padStart(2, '0');
                 return `${yr}-${mo}-${dy}`;
             };
-            const y = now.getFullYear();
-            const m = now.getMonth();
             const p = preset.value;
             if (p === 'today') {
-                fromIn.value = fmt(now); toIn.value = fmt(now);
+                fromIn.value = todayStr; toIn.value = todayStr;
             } else if (p === 'yesterday') {
-                const d = new Date(now); d.setDate(d.getDate() - 1);
+                const d = new Date(y, m, dNum - 1);
                 fromIn.value = fmt(d); toIn.value = fmt(d);
             } else if (p === 'last_7_days') {
-                const d = new Date(now); d.setDate(d.getDate() - 6);
-                fromIn.value = fmt(d); toIn.value = fmt(now);
+                const d = new Date(y, m, dNum - 6);
+                fromIn.value = fmt(d); toIn.value = todayStr;
             } else if (p === 'last_30_days') {
-                const d = new Date(now); d.setDate(d.getDate() - 29);
-                fromIn.value = fmt(d); toIn.value = fmt(now);
+                const d = new Date(y, m, dNum - 29);
+                fromIn.value = fmt(d); toIn.value = todayStr;
             } else if (p === 'month') {
-                fromIn.value = fmt(new Date(y, m, 1)); toIn.value = fmt(now);
+                fromIn.value = fmt(new Date(y, m, 1)); toIn.value = todayStr;
             } else if (p === 'last_month') {
                 fromIn.value = fmt(new Date(y, m - 1, 1));
                 toIn.value = fmt(new Date(y, m, 0));
@@ -185,10 +202,13 @@
                 toIn.value = fmt(new Date(y - 1, m + 1, 0));
             } else if (p === 'this_year' || p === 'current_fy') {
                 fromIn.value = `${y}-01-01`;
-                toIn.value = p === 'current_fy' ? `${y}-12-31` : fmt(now);
+                toIn.value = p === 'current_fy' ? `${y}-12-31` : todayStr;
             } else if (p === 'last_year' || p === 'last_fy') {
                 fromIn.value = `${y - 1}-01-01`;
                 toIn.value = `${y - 1}-12-31`;
+            } else if (p === 'all') {
+                fromIn.value = '';
+                toIn.value = '';
             }
             emit();
         });

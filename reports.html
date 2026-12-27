@@ -42,8 +42,11 @@
     if (token && token !== 'null' && token !== 'undefined') headers.Authorization = `Bearer ${token}`;
     const esc = OkwUI.escapeHtml;
     const fmt = (n) => (typeof formatCurrency === 'function' ? formatCurrency(n) : 'GH₵ ' + Number(n || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
-    const monthStart = () => new Date().toISOString().slice(0, 8) + '01';
-    const todayStr = () => new Date().toISOString().slice(0, 10);
+    const todayStr = () => {
+        try { return new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Accra', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date()); }
+        catch (_) { return new Date().toISOString().slice(0, 10); }
+    };
+    const monthStart = () => todayStr().slice(0, 8) + '01';
     const cssVar = (name, fallback) => (getComputedStyle(document.documentElement).getPropertyValue(name) || '').trim() || fallback;
 
     /* ====================================================================
@@ -59,7 +62,7 @@
     function mountOverview(panel, ctx) {
         destroyOverviewCharts();
 
-        let range = { from: monthStart(), to: todayStr() };
+        let range = { from: todayStr(), to: todayStr(), preset: 'today' };
         let branch = 'All Branches';
 
         ctx.kpis.innerHTML = `<div class="okw-kpi-row" id="ov-kpis"></div>`;
@@ -469,7 +472,7 @@
             const topTitle = document.querySelector(".okw-topbar-title");
             if (topTitle) topTitle.textContent = activeLabel;
 
-            let dateRange = { from: new Date().toISOString().slice(0, 8) + "01", to: new Date().toISOString().slice(0, 10) };
+            let dateRange = { from: todayStr(), to: todayStr(), preset: 'today' };
             let selectedBranch = "All Branches";
             const branchSelect = document.getElementById("rep-branch");
             let cacheAll = null;
@@ -3057,7 +3060,7 @@
     function mountDrilldown(panel, ctx) {
         destroyOverviewCharts();
         ctx.toolbar.style.flexWrap = 'wrap';
-        let range = { from: monthStart(), to: todayStr() };
+        let range = { from: todayStr(), to: todayStr(), preset: 'today' };
         const viewParam = new URLSearchParams(window.location.search).get('view');
         const initialView = (viewParam && Object.prototype.hasOwnProperty.call(DRILLDOWN_LABELS, viewParam)) ? viewParam : 'items_today';
         let active = initialView;

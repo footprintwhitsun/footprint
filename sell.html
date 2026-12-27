@@ -100,7 +100,11 @@
     const urlTab = new URLSearchParams(window.location.search).get('tab');
     const valid = ['all', 'add', 'list_pos', 'add_draft', 'drafts', 'add_quotation', 'quotations', 'returns', 'shipments', 'discounts', 'import'];
     let activeView = valid.includes(urlTab) ? urlTab : 'all';
-    let dateRange = { from: new Date().toISOString().slice(0, 8) + '01', to: new Date().toISOString().slice(0, 10) };
+    const ghanaTodaySell = (() => {
+        try { return new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Accra', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date()); }
+        catch (_) { return new Date().toISOString().slice(0, 10); }
+    })();
+    let dateRange = { from: ghanaTodaySell, to: ghanaTodaySell, preset: 'today' };
     let paymentStatusFilter = 'all';
 
     const filterHost = document.getElementById('sell-filter-host');
@@ -1111,14 +1115,6 @@
                         return base;
                     }
                 },
-                { key: 'method', label: 'Payment Method' },
-                { key: 'total', label: 'Total amount', numeric: true, render: fmt },
-                { key: 'paid', label: 'Total paid', numeric: true, render: fmt },
-                { key: 'sell_due', label: 'Sell Due', numeric: true, render: fmt },
-                { key: 'return_due', label: 'Sell Return Due', numeric: true, render: fmt },
-                { key: 'shipping_status', label: 'Shipping Status' },
-                { key: 'total_items', label: 'Total Items', numeric: true },
-                { key: 'added_by', label: 'Added By' },
                 {
                     key: 'activity',
                     label: 'Activity',
@@ -1141,6 +1137,14 @@
                         </button>`;
                     }
                 },
+                { key: 'method', label: 'Payment Method' },
+                { key: 'total', label: 'Total amount', numeric: true, render: fmt },
+                { key: 'paid', label: 'Total paid', numeric: true, render: fmt },
+                { key: 'sell_due', label: 'Sell Due', numeric: true, render: fmt },
+                { key: 'return_due', label: 'Sell Return Due', numeric: true, render: fmt },
+                { key: 'shipping_status', label: 'Shipping Status' },
+                { key: 'total_items', label: 'Total Items', numeric: true },
+                { key: 'added_by', label: 'Added By' },
                 { key: 'sell_note', label: 'Sell note' },
                 { key: 'staff_note', label: 'Staff note' },
                 { key: 'shipping_details', label: 'Shipping Details' }
