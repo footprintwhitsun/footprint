@@ -875,6 +875,7 @@
             const netSalesVal = Number(stats.netSales ?? totalSalesVal);
             const invoiceDueVal = Number(stats.invoiceDue ?? 0);
             const totalSellReturnVal = Number(stats.totalSellReturn ?? 0);
+            const branchList = Array.isArray(ceoBranches) ? ceoBranches : [];
 
             setEl('totalSales', fmtC(totalSalesVal));
             setEl('netSales', fmtC(netSalesVal));
@@ -956,11 +957,6 @@
                         alertEl.style.display = 'none';
                     }
                 }
-                setEl('liveTodaySales', fmtC(ceoLive.live?.today_total || 0));
-                setEl('livePaceSub', `Yesterday: ${fmtC(ceoLive.live?.yesterday_total || 0)} · Last wk: ${fmtC(ceoLive.live?.last_week_total || 0)}`);
-                setEl('liveReceivables', fmtC(ceoLive.receivables || 0));
-                setEl('livePayables', fmtC(ceoLive.payables || 0));
-
                 const ctrl = ceoLive.controls || {};
                 const sumEl = document.getElementById('ceoLiveControlsSummary');
                 if (sumEl) {
