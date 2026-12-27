@@ -88,7 +88,12 @@
                     </div>
                     <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
                         <input id="ov-ytd-search" class="okw-input" type="search" placeholder="Search product or barcode..." style="min-width:220px;">
-                        <button id="ov-ytd-export" class="okw-btn okw-btn-secondary" type="button">Export CSV</button>
+                        <details class="okw-menu okw-export-menu">
+                            <summary class="okw-btn okw-btn-outline" style="height:36px;">Export &#9662;</summary>
+                            <div class="okw-menu-list">
+                                <button id="ov-ytd-export" class="okw-menu-item" type="button">Export CSV</button>
+                            </div>
+                        </details>
                     </div>
                 </div>
                 <div id="ov-ytd-table"><div class="okw-empty">Loading...</div></div>

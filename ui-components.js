@@ -1704,7 +1704,7 @@
             document.head.appendChild(ps);
         }
 
-        const NATIVE_PAGER_SEL = '.pagination-controls, .okw-table-pager, .okw-auto-pager, .exp-pager, .um-pager, .tx-pager, .bp-pager, .sa-pager, .pager';
+        const NATIVE_PAGER_SEL = '.pagination-controls, .pagination-container, .okw-table-pager, .okw-auto-pager, .exp-pager, .um-pager, .tx-pager, .bp-pager, .sa-pager, .pager';
         const hasNativePager = Boolean(
             table.dataset.noPagination === '1'
             || table.closest('.modal, .okw-dt, #okw-printable-record-modal')
