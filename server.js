@@ -5295,8 +5295,109 @@ app.get(['/transactions/all', '/api/transactions'], authenticateToken, async (re
         query += ` ORDER BY t.created_at DESC`;
 
         const result = await pool.query(query, params);
+        const rows = result.rows;
+        if (rows.length > 0) {
+            try {
+                const logRes = await pool.query(
+                    `SELECT a.id, a.action, a.details, a.created_at,
+                            COALESCE(u.name, u.username, 'Staff') AS user_name
+                     FROM activity_logs a
+                     LEFT JOIN users u ON a.user_id = u.id
+                     WHERE COALESCE(a.tenant_id, 1) = $1
+                       AND a.action IN ('EDIT_RECEIPT', 'POS_RETURN_PROCESSED', 'RETURN_SALE', 'DELETE_TRANSACTION', 'FINALIZE_TRANSACTION')
+                     ORDER BY a.created_at DESC
+                     LIMIT 1500`,
+                    [tenantId]
+                );
+                const byId = new Map();
+                const byRef = new Map();
+                const pushMap = (map, key, item) => {
+                    if (!key) return;
+                    const k = String(key).trim().toLowerCase();
+                    if (!k) return;
+                    if (!map.has(k)) map.set(k, []);
+                    map.get(k).push(item);
+                };
+                const formatSaleEvent = (ev) => {
+                    const d = (ev.details && typeof ev.details === 'object') ? ev.details : {};
+                    const act = String(ev.action || '');
+                    let label = act.replace(/_/g, ' ');
+                    let tone = 'info';
+                    let summary = '';
+                    if (act === 'EDIT_RECEIPT') {
+                        label = 'Edited';
+                        tone = 'warning';
+                        const parts = [];
+                        if (d.oldTotal != null && d.newTotal != null && Number(d.oldTotal) !== Number(d.newTotal)) {
+                            parts.push(`${Number(d.oldTotal).toFixed(2)} → ${Number(d.newTotal).toFixed(2)}`);
+                        }
+                        const cred = Array.isArray(d.stockCredited) ? d.stockCredited.length : 0;
+                        const added = Array.isArray(d.itemsAdded) ? d.itemsAdded.length : 0;
+                        if (added > 0) parts.push(`+${added} added`);
+                        if (cred > 0) parts.push(`${cred} reduced/removed`);
+                        if (d.reason) parts.push(String(d.reason));
+                        summary = parts.join(' · ') || 'Receipt modified';
+                    } else if (act === 'POS_RETURN_PROCESSED' || act === 'RETURN_SALE') {
+                        label = 'Return';
+                        tone = 'purple';
+                        const amt = d.refund_total != null ? Number(d.refund_total) : Math.abs(Number(d.total || 0));
+                        const cnt = Number(d.item_count || (Array.isArray(d.items_removed) ? d.items_removed.length : 0));
+                        const parts = [];
+                        if (amt > 0) parts.push(`GH₵ ${amt.toFixed(2)}`);
+                        if (cnt > 0) parts.push(`${cnt} item${cnt === 1 ? '' : 's'}`);
+                        if (d.return_receipt) parts.push(String(d.return_receipt));
+                        if (d.reason) parts.push(String(d.reason));
+                        summary = parts.join(' · ') || 'Sale returned';
+                    } else if (act === 'DELETE_TRANSACTION') {
+                        label = 'Deleted';
+                        tone = 'danger';
+                        summary = d.reason ? String(d.reason) : 'Transaction deleted';
+                    } else if (act === 'FINALIZE_TRANSACTION') {
+                        label = 'Finalized';
+                        tone = 'success';
+                        summary = d.paymentMethod ? `Method: ${String(d.paymentMethod)}` : 'Payment completed';
+                    }
+                    return {
+                        id: ev.id,
+                        action: act,
+                        label,
+                        tone,
+                        by: ev.user_name || 'Staff',
+                        at: ev.created_at,
+                        summary
+                    };
+                };
+                for (const ev of logRes.rows) {
+                    const d = (ev.details && typeof ev.details === 'object') ? ev.details : {};
+                    const formatted = formatSaleEvent(ev);
+                    const idKeys = [d.transactionId, d.original_transaction_id, d.transaction_id].filter(Boolean);
+                    const refKeys = [d.receiptNumber, d.receipt_number, d.original_receipt].filter(Boolean);
+                    idKeys.forEach(k => pushMap(byId, k, formatted));
+                    refKeys.forEach(k => pushMap(byRef, k, formatted));
+                }
+                for (const row of rows) {
+                    const seen = new Set();
+                    const list = [];
+                    const candidates = [
+                        ...(byId.get(String(row.id)) || []),
+                        ...(row.receipt_number ? (byRef.get(String(row.receipt_number).toLowerCase()) || []) : [])
+                    ];
+                    candidates.sort((a, b) => new Date(b.at) - new Date(a.at));
+                    for (const item of candidates) {
+                        if (seen.has(item.id)) continue;
+                        seen.add(item.id);
+                        list.push(item);
+                        if (list.length >= 20) break;
+                    }
+                    row.activities = list;
+                    row.activity_count = list.length;
+                }
+            } catch (actErr) {
+                console.warn('GET /api/transactions activity lookup skipped:', actErr.message);
+            }
+        }
         await logActivity(req, 'VIEW_TRANSACTION_HISTORY');
-        res.json(result.rows);
+        res.json(rows);
     } catch (err) {
         console.error(err);
         res.status(500).json({ message: 'Server error' });
@@ -6315,7 +6416,169 @@ app.get('/api/purchase-orders', authenticateToken, requireRole(MANAGER_ROLES), a
                 ORDER BY po.created_at DESC
             `, params);
         }
-        res.json(result.rows);
+        const poRows = result.rows;
+        if (poRows.length > 0) {
+            try {
+                const [logRes, retAdjRes] = await Promise.all([
+                    pool.query(
+                        `SELECT a.id, a.action, a.details, a.created_at,
+                                COALESCE(u.name, u.username, 'Staff') AS user_name
+                         FROM activity_logs a
+                         LEFT JOIN users u ON a.user_id = u.id
+                         WHERE COALESCE(a.tenant_id, 1) = $1
+                           AND a.action IN ('CREATE_PO', 'EDIT_PO', 'PO_STATUS', 'PO_PAYMENT', 'SUPPLIER_PAYMENT_RECORDED', 'PURCHASE_RETURN', 'DELETE_PO', 'RECEIVE_PO')
+                         ORDER BY a.created_at DESC
+                         LIMIT 1500`,
+                        [tenantId]
+                    ),
+                    pool.query(
+                        `SELECT sa.id, sa.product_barcode, sa.quantity_adjusted, sa.reason, sa.created_at,
+                                COALESCE(p.name, sa.product_barcode) AS product_name,
+                                COALESCE(u.name, u.username, 'Staff') AS user_name
+                         FROM stock_adjustments sa
+                         LEFT JOIN products p ON p.barcode = sa.product_barcode AND COALESCE(p.tenant_id, 1) = $1
+                         LEFT JOIN users u ON sa.approver_id = u.id
+                         WHERE COALESCE(sa.tenant_id, 1) = $1
+                           AND sa.adjustment_type = 'Purchase Return'
+                         ORDER BY sa.created_at DESC
+                         LIMIT 500`,
+                        [tenantId]
+                    ).catch(() => ({ rows: [] }))
+                ]);
+
+                const byId = new Map();
+                const byRef = new Map();
+                const pushMap = (map, key, item) => {
+                    if (!key) return;
+                    const k = String(key).trim().toLowerCase();
+                    if (!k) return;
+                    if (!map.has(k)) map.set(k, []);
+                    map.get(k).push(item);
+                };
+                const allRefs = poRows.map(p => String(p.reference_no || '').trim()).filter(Boolean);
+                const formatPoEvent = (ev) => {
+                    const d = (ev.details && typeof ev.details === 'object') ? ev.details : {};
+                    const act = String(ev.action || '');
+                    let label = act.replace(/_/g, ' ');
+                    let tone = 'info';
+                    let summary = '';
+                    if (act === 'CREATE_PO') {
+                        label = 'Created';
+                        tone = 'neutral';
+                        const parts = [];
+                        if (d.purchase_status) parts.push(String(d.purchase_status));
+                        if (d.total != null) parts.push(`GH₵ ${Number(d.total).toFixed(2)}`);
+                        summary = parts.join(' · ') || 'Purchase order created';
+                    } else if (act === 'EDIT_PO') {
+                        label = 'Edited';
+                        tone = 'warning';
+                        const parts = [];
+                        if (d.purchase_status) parts.push(String(d.purchase_status));
+                        if (d.total != null) parts.push(`GH₵ ${Number(d.total).toFixed(2)}`);
+                        if (d.note) parts.push(String(d.note));
+                        summary = parts.join(' · ') || 'Purchase order updated';
+                    } else if (act === 'PO_STATUS') {
+                        label = 'Status';
+                        tone = 'info';
+                        const st = d.changes && d.changes.status;
+                        summary = st ? `${st.from || '—'} → ${st.to || '—'}` : 'Status updated';
+                    } else if (act === 'PO_PAYMENT' || act === 'SUPPLIER_PAYMENT_RECORDED') {
+                        label = 'Payment';
+                        tone = 'success';
+                        const parts = [];
+                        if (d.amount != null) parts.push(`GH₵ ${Number(d.amount).toFixed(2)}`);
+                        if (d.payment_method) parts.push(String(d.payment_method));
+                        if (d.note) parts.push(String(d.note));
+                        summary = parts.join(' · ') || 'Payment recorded';
+                    } else if (act === 'PURCHASE_RETURN') {
+                        label = 'Return';
+                        tone = 'purple';
+                        const parts = [];
+                        if (d.product) parts.push(String(d.product));
+                        if (d.change) parts.push(String(d.change));
+                        if (d.total != null) parts.push(`GH₵ ${Number(d.total).toFixed(2)}`);
+                        if (d.reason) parts.push(String(d.reason));
+                        summary = parts.join(' · ') || 'Purchase returned';
+                    } else if (act === 'RECEIVE_PO') {
+                        label = 'Received';
+                        tone = 'success';
+                        summary = 'Goods received into stock';
+                    } else if (act === 'DELETE_PO') {
+                        label = 'Deleted';
+                        tone = 'danger';
+                        summary = 'Purchase order deleted';
+                    }
+                    return {
+                        id: 'log-' + ev.id,
+                        action: act,
+                        label,
+                        tone,
+                        by: ev.user_name || 'Staff',
+                        at: ev.created_at,
+                        summary
+                    };
+                };
+
+                for (const ev of logRes.rows) {
+                    const d = (ev.details && typeof ev.details === 'object') ? ev.details : {};
+                    const formatted = formatPoEvent(ev);
+                    const idKeys = [d.po_id, d.purchase_order_id].filter(Boolean);
+                    const refKeys = [d.reference_no].filter(Boolean);
+                    idKeys.forEach(k => pushMap(byId, k, formatted));
+                    refKeys.forEach(k => pushMap(byRef, k, formatted));
+                    if (ev.action === 'PURCHASE_RETURN' && typeof d.reason === 'string') {
+                        const rLow = d.reason.toLowerCase();
+                        for (const ref of allRefs) {
+                            if (rLow.includes(ref.toLowerCase())) pushMap(byRef, ref, formatted);
+                        }
+                    }
+                }
+
+                // Fold in stock_adjustments Purchase Return rows (ensures pre-log returns show too)
+                for (const adj of retAdjRes.rows) {
+                    const rText = String(adj.reason || '');
+                    const rLow = rText.toLowerCase();
+                    for (const ref of allRefs) {
+                        if (!rLow.includes(ref.toLowerCase())) continue;
+                        const existing = byRef.get(ref.toLowerCase()) || [];
+                        const dup = existing.some(x => x.action === 'PURCHASE_RETURN' && Math.abs(new Date(x.at) - new Date(adj.created_at)) < 15000);
+                        if (!dup) {
+                            pushMap(byRef, ref, {
+                                id: 'adj-' + adj.id,
+                                action: 'PURCHASE_RETURN',
+                                label: 'Return',
+                                tone: 'purple',
+                                by: adj.user_name || 'Staff',
+                                at: adj.created_at,
+                                summary: `${adj.product_name} (${Number(adj.quantity_adjusted || 0)}) · ${rText}`
+                            });
+                        }
+                    }
+                }
+
+                for (const po of poRows) {
+                    const seen = new Set();
+                    const list = [];
+                    const poIdVal = po.id || po.PO_ID;
+                    const candidates = [
+                        ...(poIdVal ? (byId.get(String(poIdVal)) || []) : []),
+                        ...(po.reference_no ? (byRef.get(String(po.reference_no).toLowerCase()) || []) : [])
+                    ];
+                    candidates.sort((a, b) => new Date(b.at) - new Date(a.at));
+                    for (const item of candidates) {
+                        if (seen.has(item.id)) continue;
+                        seen.add(item.id);
+                        list.push(item);
+                        if (list.length >= 20) break;
+                    }
+                    po.activities = list;
+                    po.activity_count = list.length;
+                }
+            } catch (actErr) {
+                console.warn('GET /api/purchase-orders activity lookup skipped:', actErr.message);
+            }
+        }
+        res.json(poRows);
     } catch (err) { res.status(500).json({ message: 'Server error' }); }
 });
 

@@ -1055,6 +1055,13 @@
                 shipping_status: dInfo.shipping_status || '—',
                 total_items: Number(totalItemsQty.toFixed(2)),
                 added_by: t.added_by_name || (t.cashier_name ? String(t.cashier_name).split(' (@')[0] : 'Staff'),
+                _activities: Array.isArray(t.activities) ? t.activities : [],
+                activity: (() => {
+                    const acts = Array.isArray(t.activities) ? t.activities : [];
+                    if (!acts.length) return '';
+                    const latest = acts[0];
+                    return [latest.label || latest.action, latest.summary].filter(Boolean).join(': ') + (acts.length > 1 ? ` (+${acts.length - 1})` : '');
+                })(),
                 sell_note: dInfo.sell_note || '—',
                 staff_note: dInfo.payment_note || dInfo.staff_note || '—',
                 shipping_details: [dInfo.shipping_details, dInfo.shipping_address, dInfo.delivered_to].filter(Boolean).join(' · ') || '—'
@@ -1112,6 +1119,28 @@
                 { key: 'shipping_status', label: 'Shipping Status' },
                 { key: 'total_items', label: 'Total Items', numeric: true },
                 { key: 'added_by', label: 'Added By' },
+                {
+                    key: 'activity',
+                    label: 'Activity',
+                    render: (_, r) => {
+                        const acts = Array.isArray(r._activities) ? r._activities : [];
+                        if (!acts.length) return '<span style="color:#94a3b8;font-size:12px;">—</span>';
+                        const latest = acts[0];
+                        const toneStyle = (t) => {
+                            if (t === 'warning') return 'background:#fef3c7;color:#b45309;border:1px solid #fde68a;';
+                            if (t === 'purple') return 'background:#ede9fe;color:#5b21b6;border:1px solid #ddd6fe;';
+                            if (t === 'danger') return 'background:#fee2e2;color:#b91c1c;border:1px solid #fecaca;';
+                            if (t === 'success') return 'background:#dcfce7;color:#15803d;border:1px solid #bbf7d0;';
+                            if (t === 'info') return 'background:#e0f2fe;color:#0369a1;border:1px solid #bae6fd;';
+                            return 'background:#f1f5f9;color:#475569;border:1px solid #e2e8f0;';
+                        };
+                        const more = acts.length > 1 ? ` <span style="font-size:11px;color:#64748b;font-weight:700;">+${acts.length - 1}</span>` : '';
+                        const sub = latest.summary ? `<div style="font-size:11px;color:#64748b;max-width:190px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-top:2px;">${OkwUI.escapeHtml(latest.summary)}</div>` : '';
+                        return `<button type="button" class="sell-activity-btn" data-sale-act-id="${r.id}" title="View full activity history" style="background:none;border:none;padding:0;text-align:left;cursor:pointer;">
+                            <span style="display:inline-block;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:700;${toneStyle(latest.tone)}">${OkwUI.escapeHtml(latest.label || latest.action)}</span>${more}${sub}
+                        </button>`;
+                    }
+                },
                 { key: 'sell_note', label: 'Sell note' },
                 { key: 'staff_note', label: 'Staff note' },
                 { key: 'shipping_details', label: 'Shipping Details' }
@@ -1125,6 +1154,13 @@
         const tblHost = document.getElementById('sell-tbl');
         if (tblHost) {
             tblHost.addEventListener('click', (e) => {
+                const actBtn = e.target.closest('.sell-activity-btn');
+                if (actBtn) {
+                    e.stopPropagation();
+                    const row = rows.find(r => String(r.id) === String(actBtn.dataset.saleActId));
+                    if (row) openSaleActivityModal(row);
+                    return;
+                }
                 const trigger = e.target.closest('.sell-action-trigger');
                 if (!trigger) return;
                 e.stopPropagation();
@@ -1132,6 +1168,53 @@
                 if (row) openSaleActionMenu(trigger, row);
             });
         }
+    }
+
+    function openSaleActivityModal(row) {
+        const acts = Array.isArray(row._activities) ? row._activities : [];
+        const toneStyle = (t) => {
+            if (t === 'warning') return 'background:#fef3c7;color:#b45309;border:1px solid #fde68a;';
+            if (t === 'purple') return 'background:#ede9fe;color:#5b21b6;border:1px solid #ddd6fe;';
+            if (t === 'danger') return 'background:#fee2e2;color:#b91c1c;border:1px solid #fecaca;';
+            if (t === 'success') return 'background:#dcfce7;color:#15803d;border:1px solid #bbf7d0;';
+            if (t === 'info') return 'background:#e0f2fe;color:#0369a1;border:1px solid #bae6fd;';
+            return 'background:#f1f5f9;color:#475569;border:1px solid #e2e8f0;';
+        };
+        const old = document.getElementById('saleActivityModalOverlay');
+        if (old) old.remove();
+        const ov = document.createElement('div');
+        ov.id = 'saleActivityModalOverlay';
+        ov.style.cssText = 'position:fixed;inset:0;background:rgba(15,23,42,0.55);z-index:10060;display:flex;align-items:center;justify-content:center;padding:16px;';
+        ov.innerHTML = `
+            <div style="background:#fff;border-radius:12px;max-width:640px;width:100%;max-height:85vh;display:flex;flex-direction:column;box-shadow:0 20px 50px rgba(15,23,42,0.28);overflow:hidden;">
+                <div style="padding:16px 20px;border-bottom:1px solid #e2e8f0;display:flex;justify-content:space-between;align-items:center;">
+                    <div>
+                        <h3 style="margin:0;font-size:17px;color:#0f172a;">Sale Activity — ${OkwUI.escapeHtml(row.invoice_no || row.receipt_number)}</h3>
+                        <div style="font-size:12px;color:#64748b;margin-top:2px;">${OkwUI.escapeHtml(row.customer || 'Walk-In Customer')} · ${acts.length} event${acts.length === 1 ? '' : 's'}</div>
+                    </div>
+                    <button type="button" id="saleActClose" style="background:none;border:none;font-size:22px;color:#64748b;cursor:pointer;padding:0 6px;">&times;</button>
+                </div>
+                <div style="padding:16px 20px;overflow-y:auto;display:flex;flex-direction:column;gap:10px;">
+                    ${acts.length ? acts.map(a => {
+                        const dt = a.at ? new Date(a.at).toLocaleString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—';
+                        return `<div style="border:1px solid #e2e8f0;border-radius:8px;padding:10px 12px;background:#f8fafc;">
+                            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+                                <span style="display:inline-block;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:700;${toneStyle(a.tone)}">${OkwUI.escapeHtml(a.label || a.action)}</span>
+                                <span style="font-size:11.5px;color:#64748b;">${OkwUI.escapeHtml(dt)} · <strong>${OkwUI.escapeHtml(a.by || 'Staff')}</strong></span>
+                            </div>
+                            ${a.summary ? `<div style="font-size:13px;color:#0f172a;margin-top:6px;">${OkwUI.escapeHtml(a.summary)}</div>` : ''}
+                        </div>`;
+                    }).join('') : '<div style="text-align:center;color:#64748b;padding:24px;">No recorded changes or returns yet.</div>'}
+                </div>
+                <div style="padding:12px 20px;border-top:1px solid #e2e8f0;display:flex;justify-content:flex-end;">
+                    <button type="button" id="saleActDone" class="okw-btn okw-btn-outline" style="height:34px;padding:0 16px;">Close</button>
+                </div>
+            </div>`;
+        const close = () => ov.remove();
+        ov.querySelector('#saleActClose').onclick = close;
+        ov.querySelector('#saleActDone').onclick = close;
+        ov.addEventListener('click', (e) => { if (e.target === ov) close(); });
+        document.body.appendChild(ov);
     }
 
     function renderItemBuilder(mode, existingDraft = null) {
