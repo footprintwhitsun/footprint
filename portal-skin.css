@@ -3054,21 +3054,25 @@ input:is([type="date"], .okw-dp),
 }
 
 .okw-filter-popover .okw-date-row {
+    display: grid !important;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) !important;
+    align-items: center;
     width: 100%;
     margin-left: 0;
-    justify-content: flex-start;
-    flex-wrap: wrap;
     gap: 6px;
 }
 
-.okw-filter-popover .okw-date-row .okw-select {
+.okw-filter-popover .okw-date-row > select[data-preset] {
+    grid-column: 1 / -1 !important;
     width: 100% !important;
+    min-width: 0 !important;
 }
 
-.okw-filter-popover .okw-date-row input:is([type="date"], .okw-dp) {
-    flex: 1 1 108px;
-    width: auto !important;
-    min-width: 108px !important;
+.okw-filter-popover .okw-date-row > input:is([type="date"], .okw-dp) {
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: 100% !important;
+    box-sizing: border-box !important;
 }
 
 .okw-filter-actions {
@@ -3953,7 +3957,7 @@ body {
         box-sizing: border-box !important;
     }
 
-    .okw-date-row.is-custom > input:is([type="date"], .okw-dp) {
+    .okw-date-row.is-custom > input:is([type="date"], .okw-dp):not([data-okw-fp-hidden="1"]) {
         display: block !important;
         width: 100% !important;
         min-width: 0 !important;
@@ -3963,29 +3967,62 @@ body {
         line-height: 36px !important;
         font-size: 13px !important;
         padding: 0 8px !important;
-        border: 1px solid var(--edge-strong, #cbd5e1) !important;
         border-radius: 7px !important;
-        background: var(--sheet, #fff) !important;
-        color: var(--ink, #0f172a) !important;
         -webkit-appearance: none !important;
         appearance: none !important;
         box-sizing: border-box !important;
     }
 
-    .okw-filter-popover .okw-date-row.is-custom > input:is([type="date"], .okw-dp) {
-        min-width: 0 !important;
-        width: 100% !important;
-        flex: none !important;
-    }
-
-    .okw-date-row.is-custom > span {
+    .okw-date-row.is-custom > span[data-sep] {
         display: inline-block !important;
         width: auto !important;
         text-align: center !important;
         font-size: 11.5px !important;
         padding: 0 2px !important;
         white-space: nowrap !important;
-        color: var(--muted, #64748b) !important;
+    }
+
+    .flatpickr-calendar {
+        max-width: calc(100vw - 16px) !important;
+        width: min(308px, calc(100vw - 16px)) !important;
+        box-sizing: border-box !important;
+    }
+
+    .sr-date-bar {
+        display: grid !important;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) !important;
+        gap: 8px !important;
+        align-items: center !important;
+    }
+
+    .sr-date-bar > .sr-date-lbl {
+        display: none !important;
+    }
+
+    .sr-date-bar > .sr-select,
+    .sr-date-bar > #srDateNote {
+        grid-column: 1 / -1 !important;
+        width: 100% !important;
+        min-width: 0 !important;
+        margin-left: 0 !important;
+    }
+
+    .sr-date-bar > input:is([type="date"], .okw-dp):not([data-okw-fp-hidden="1"]),
+    .sr-date-bar > button {
+        width: 100% !important;
+        min-width: 0 !important;
+        box-sizing: border-box !important;
+    }
+
+    .returns-filter-bar > div {
+        flex: 1 1 100% !important;
+        min-width: 0 !important;
+    }
+
+    .returns-filter-bar input:is([type="date"], .okw-dp):not([data-okw-fp-hidden="1"]) {
+        width: 100% !important;
+        min-width: 0 !important;
+        box-sizing: border-box !important;
     }
 
     .okw-rows-top {
@@ -4109,11 +4146,61 @@ body {
     box-sizing: border-box !important;
 }
 
-/* Keep date picker compact on ALL screens: show From/To only when Custom Range is chosen */
-.okw-date-row:not(.is-custom) input[data-from],
-.okw-date-row:not(.is-custom) input[data-to],
-.okw-date-row:not(.is-custom) > span {
+/* Keep backing flatpickr input hidden everywhere; show date-range From/To only when Custom Range is chosen */
+input[data-okw-fp-hidden="1"],
+.okw-date-row:not(.is-custom) [data-from],
+.okw-date-row:not(.is-custom) [data-to],
+.okw-date-row:not(.is-custom) > span[data-sep] {
     display: none !important;
+}
+
+.okw-date-row.is-custom > input:is([type="date"], .okw-dp):not([data-okw-fp-hidden="1"]) {
+    display: inline-block !important;
+    width: 116px !important;
+    min-width: 110px !important;
+    text-align: center;
+    box-sizing: border-box !important;
+}
+
+.okw-filter-popover .okw-date-row.is-custom > input:is([type="date"], .okw-dp):not([data-okw-fp-hidden="1"]) {
+    display: block !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: 100% !important;
+}
+
+@media (max-width: 992px) {
+    .okw-date-row.is-custom {
+        display: grid !important;
+        grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) !important;
+        gap: 6px !important;
+        align-items: center !important;
+        width: 100% !important;
+        margin-left: 0 !important;
+    }
+
+    .okw-date-row.is-custom > select[data-preset] {
+        grid-column: 1 / -1 !important;
+        width: 100% !important;
+        min-width: 0 !important;
+    }
+
+    .okw-date-row.is-custom > input:is([type="date"], .okw-dp):not([data-okw-fp-hidden="1"]) {
+        display: block !important;
+        width: 100% !important;
+        min-width: 0 !important;
+        max-width: 100% !important;
+        height: 36px !important;
+        min-height: 36px !important;
+        padding: 0 8px !important;
+    }
+
+    .okw-date-row.is-custom > span[data-sep] {
+        display: inline-block !important;
+        text-align: center !important;
+        font-size: 12px !important;
+        white-space: nowrap !important;
+    }
 }
 
 @media (max-width: 480px) {

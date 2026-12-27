@@ -76,6 +76,15 @@
         :root[data-theme="dark"] .main-content > header.okw-page-header .super-btn-primary { color: #0b1017 !important; }
         .main-content > header.okw-page-header .super-btn-primary:hover { background: rgba(255,255,255,0.88) !important; }
         .main-content > header.okw-page-header .okw-date-row span { color: rgba(255,255,255,0.88) !important; }
+        .main-content > header.okw-page-header .okw-date-row.is-custom > input.okw-dp,
+        .main-content > header.okw-page-header .okw-date-row.is-custom > input[type="date"] {
+            background: rgba(255,255,255,0.14) !important;
+            border: 1px solid rgba(255,255,255,0.45) !important;
+            color: #fff !important;
+        }
+        .main-content > header.okw-page-header #dash-date-picker.has-custom {
+            max-width: 100%;
+        }
         .main-content > header.okw-page-header select option { color: #0f172a; background: #fff; }
         .main-content > header.okw-page-header ::placeholder { color: rgba(255,255,255,0.7); }
         .super-controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; }

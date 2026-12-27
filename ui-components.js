@@ -155,9 +155,9 @@
                     <option value="all"${defaultPreset === 'all' ? ' selected' : ''}>All Time</option>
                     <option value="custom"${defaultPreset === 'custom' ? ' selected' : ''}>Custom Range</option>
                 </select>
-                <input type="date" class="okw-input" data-from value="${initFrom}" aria-label="From Date" style="display:none;">
-                <span data-sep style="color:var(--color-text-muted);font-size:12px;display:none;">to</span>
-                <input type="date" class="okw-input" data-to value="${initTo}" aria-label="To Date" style="display:none;">
+                <input type="date" class="okw-input" data-from value="${initFrom}" aria-label="From Date">
+                <span data-sep style="color:var(--color-text-muted);font-size:12px;">to</span>
+                <input type="date" class="okw-input" data-to value="${initTo}" aria-label="To Date">
             </div>
         `;
         const preset = el.querySelector('[data-preset]');
@@ -175,9 +175,6 @@
             const isCust = preset.value === 'custom';
             if (dateRowEl) dateRowEl.classList.toggle('is-custom', isCust);
             el.classList.toggle('has-custom', isCust);
-            if (fromIn) fromIn.style.display = isCust ? '' : 'none';
-            if (toIn) toIn.style.display = isCust ? '' : 'none';
-            if (sepEl) sepEl.style.display = isCust ? '' : 'none';
             if (customOpt) {
                 customOpt.textContent = (isCust && fromIn.value && toIn.value)
                     ? `${fmtShort(fromIn.value)} – ${fmtShort(toIn.value)}`
@@ -2466,11 +2463,19 @@
             altInputClass: input.className
         });
         input._okwFp = fp;
+        input.setAttribute('data-okw-fp-hidden', '1');
         if (fp.altInput) {
             fp.altInput.classList.add('okw-dp');
+            if (input.hasAttribute('data-from')) fp.altInput.setAttribute('data-from', '');
+            if (input.hasAttribute('data-to')) fp.altInput.setAttribute('data-to', '');
             fp.altInput.placeholder = input.getAttribute('placeholder') || 'DD/MM/YYYY';
             fp.altInput.disabled = input.disabled;
-            if (input.style.cssText) fp.altInput.style.cssText = input.style.cssText;
+            if (input.style.cssText) {
+                fp.altInput.style.cssText = input.style.cssText;
+                if (input.hasAttribute('data-from') || input.hasAttribute('data-to')) {
+                    fp.altInput.style.display = '';
+                }
+            }
             if (input.id) fp.altInput.setAttribute('aria-label', input.getAttribute('aria-label') || input.id);
         }
         // Programmatic `input.value = 'YYYY-MM-DD'` must refresh the visible DD/MM/YYYY box

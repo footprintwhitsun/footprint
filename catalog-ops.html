@@ -169,9 +169,9 @@
                         <div id="bp-period-lbl" style="font-size:12px;color:var(--muted,#64748b);margin-top:2px;"></div>
                     </div>
                     <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-                        <input type="date" id="bp-from" class="okw-input" style="height:32px;font-size:12.5px;width:138px;" value="${esc(startDate || '')}">
+                        <input type="date" id="bp-from" class="okw-input" style="height:32px;font-size:12.5px;flex:1 1 120px;min-width:0;max-width:142px;" value="${esc(startDate || '')}">
                         <span style="font-size:12px;color:var(--muted,#64748b);">to</span>
-                        <input type="date" id="bp-to" class="okw-input" style="height:32px;font-size:12.5px;width:138px;" value="${esc(endDate || '')}">
+                        <input type="date" id="bp-to" class="okw-input" style="height:32px;font-size:12.5px;flex:1 1 120px;min-width:0;max-width:142px;" value="${esc(endDate || '')}">
                         <button type="button" id="bp-apply" class="okw-btn okw-btn-primary" style="height:32px;padding:0 12px;font-size:12.5px;">Apply</button>
                         <button type="button" id="bp-close" aria-label="Close" style="background:none;border:none;font-size:22px;cursor:pointer;color:var(--muted,#64748b);line-height:1;padding:0 4px;">&times;</button>
                     </div>
@@ -358,9 +358,9 @@
                         <option value="year"${brandFilterState.period === 'year' ? ' selected' : ''}>This Year</option>
                         <option value="custom"${brandFilterState.period === 'custom' ? ' selected' : ''}>Custom Range</option>
                     </select>
-                    <input type="date" id="bf-from" class="okw-input" style="height:34px;font-size:13px;width:142px;" value="${esc(brandFilterState.startDate)}">
+                    <input type="date" id="bf-from" class="okw-input" style="height:34px;font-size:13px;flex:1 1 120px;min-width:0;max-width:146px;" value="${esc(brandFilterState.startDate)}">
                     <span style="font-size:12px;color:var(--muted,#64748b);">to</span>
-                    <input type="date" id="bf-to" class="okw-input" style="height:34px;font-size:13px;width:142px;" value="${esc(brandFilterState.endDate)}">
+                    <input type="date" id="bf-to" class="okw-input" style="height:34px;font-size:13px;flex:1 1 120px;min-width:0;max-width:146px;" value="${esc(brandFilterState.endDate)}">
                     <button type="button" id="bf-apply" class="okw-btn okw-btn-primary" style="height:34px;padding:0 14px;font-size:13px;">Apply</button>
                     <button type="button" id="bf-reset" class="okw-btn okw-btn-outline" style="height:34px;padding:0 12px;font-size:13px;">Reset</button>
                 </div>
