@@ -927,24 +927,24 @@
         const today = prefillDate || new Date().toISOString().slice(0, 10);
         const backdrop = document.createElement('div');
         backdrop.id = 'okw-todo-modal';
-        backdrop.style.cssText = 'position:fixed;inset:0;background:rgba(11,16,23,0.62);z-index:10060;display:flex;align-items:center;justify-content:center;padding:16px;';
+        backdrop.className = 'okw-modal-backdrop';
         backdrop.innerHTML = `
-            <div class="okw-card" style="width:100%;max-width:560px;max-height:88vh;overflow-y:auto;padding:22px 24px;">
-                <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid var(--edge,#e2e8f0);padding-bottom:10px;margin-bottom:14px;">
-                    <h2 style="margin:0;font-size:17px;">To-Do List</h2>
+            <div class="okw-card okw-todo-card">
+                <div class="okw-todo-head">
+                    <h2>To-Do List</h2>
                     <button type="button" id="td-close" class="okw-btn okw-btn-outline">Close</button>
                 </div>
-                <form id="td-form" style="display:grid;grid-template-columns:1.6fr 1fr 110px auto;gap:8px;margin-bottom:14px;">
-                    <input type="text" id="td-title" class="okw-input" placeholder="Task title..." required>
-                    <input type="date" id="td-date" class="okw-input" value="${today}">
-                    <select id="td-prio" class="okw-select">
+                <form id="td-form" class="okw-todo-form">
+                    <input type="text" id="td-title" class="okw-input okw-todo-title" placeholder="Task title..." required>
+                    <input type="date" id="td-date" class="okw-input okw-todo-date" value="${today}">
+                    <select id="td-prio" class="okw-select okw-todo-prio">
                         <option value="Medium">Medium</option>
                         <option value="High">High</option>
                         <option value="Low">Low</option>
                     </select>
-                    <button type="submit" class="okw-btn okw-btn-primary">Add</button>
+                    <button type="submit" class="okw-btn okw-btn-primary okw-todo-add">Add</button>
                 </form>
-                <div id="td-list" style="display:flex;flex-direction:column;gap:8px;"></div>
+                <div id="td-list" class="okw-todo-list"></div>
             </div>`;
         document.body.appendChild(backdrop);
         backdrop.querySelector('#td-close').onclick = () => backdrop.remove();
@@ -959,15 +959,15 @@
                 return;
             }
             host.innerHTML = items.map((t, i) => `
-                <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;border:1px solid var(--edge,#e2e8f0);border-radius:8px;${t.done ? 'opacity:0.55;' : ''}">
-                    <label style="display:flex;align-items:center;gap:10px;cursor:pointer;flex:1;">
+                <div class="okw-todo-item${t.done ? ' is-done' : ''}">
+                    <label class="okw-todo-item-label">
                         <input type="checkbox" data-td-chk="${i}" ${t.done ? 'checked' : ''}>
-                        <div>
-                            <div style="font-weight:600;font-size:13.5px;${t.done ? 'text-decoration:line-through;' : ''}">${esc(t.title)}</div>
-                            <div style="font-size:11.5px;color:var(--muted,#64748b);">Due: ${esc(t.date || 'No date')} · Priority: <strong>${esc(t.priority || 'Medium')}</strong></div>
+                        <div class="okw-todo-item-text">
+                            <div class="okw-todo-item-title">${esc(t.title)}</div>
+                            <div class="okw-todo-item-meta">Due: ${esc(t.date || 'No date')} · Priority: <strong>${esc(t.priority || 'Medium')}</strong></div>
                         </div>
                     </label>
-                    <button type="button" class="okw-btn okw-btn-danger" data-td-del="${i}" style="height:28px;padding:0 10px;font-size:12px;">Delete</button>
+                    <button type="button" class="okw-btn okw-btn-danger okw-todo-del" data-td-del="${i}">Delete</button>
                 </div>`).join('');
             host.querySelectorAll('[data-td-chk]').forEach(cb => {
                 cb.onchange = () => {
@@ -1013,22 +1013,22 @@
         let curMonth = now.getMonth();
         const backdrop = document.createElement('div');
         backdrop.id = 'okw-cal-modal';
-        backdrop.style.cssText = 'position:fixed;inset:0;background:rgba(11,16,23,0.62);z-index:10060;display:flex;align-items:center;justify-content:center;padding:16px;';
+        backdrop.className = 'okw-modal-backdrop';
         backdrop.innerHTML = `
-            <div class="okw-card" style="width:min(960px, calc(100vw - 32px));max-width:960px;max-height:90vh;overflow-y:auto;padding:22px 24px;">
-                <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid var(--edge,#e2e8f0);padding-bottom:10px;margin-bottom:14px;">
-                    <div style="display:flex;align-items:center;gap:10px;">
-                        <button type="button" id="cal-prev" class="okw-btn okw-btn-outline" style="height:30px;padding:0 10px;">‹</button>
-                        <h2 id="cal-title" style="margin:0;font-size:17px;min-width:170px;text-align:center;"></h2>
-                        <button type="button" id="cal-next" class="okw-btn okw-btn-outline" style="height:30px;padding:0 10px;">›</button>
+            <div class="okw-card okw-cal-card">
+                <div class="okw-cal-head">
+                    <div class="okw-cal-nav">
+                        <button type="button" id="cal-prev" class="okw-btn okw-btn-outline okw-cal-arrow" aria-label="Previous month">‹</button>
+                        <h2 id="cal-title" class="okw-cal-title"></h2>
+                        <button type="button" id="cal-next" class="okw-btn okw-btn-outline okw-cal-arrow" aria-label="Next month">›</button>
                     </div>
-                    <div style="display:flex;gap:8px;">
+                    <div class="okw-cal-actions">
                         <button type="button" id="cal-add-todo" class="okw-btn okw-btn-primary">+ Add To Do</button>
                         <button type="button" id="cal-close" class="okw-btn okw-btn-outline">Close</button>
                     </div>
                 </div>
                 <div id="cal-grid"></div>
-                <div style="margin-top:10px;font-size:12px;color:var(--muted,#64748b);">Click any day to add a To-Do for that date.</div>
+                <div class="okw-cal-hint">Tap any day to add a To-Do for that date.</div>
             </div>`;
         document.body.appendChild(backdrop);
         backdrop.querySelector('#cal-close').onclick = () => backdrop.remove();
@@ -1045,17 +1045,17 @@
             const byDate = {};
             todos.forEach(t => { if (t.date) { byDate[t.date] = (byDate[t.date] || 0) + 1; } });
 
-            let html = '<div style="display:grid;grid-template-columns:repeat(7,1fr);gap:6px;text-align:center;font-size:11.5px;font-weight:700;color:var(--muted,#64748b);margin-bottom:6px;">' +
+            let html = '<div class="okw-cal-weekdays">' +
                 ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map(d => `<div>${d}</div>`).join('') + '</div>';
-            html += '<div style="display:grid;grid-template-columns:repeat(7,1fr);gap:6px;">';
+            html += '<div class="okw-cal-grid">';
             for (let i = 0; i < firstDay; i++) html += '<div></div>';
             for (let d = 1; d <= daysInMonth; d++) {
                 const iso = `${curYear}-${String(curMonth + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
                 const isToday = iso === todayIso;
                 const cnt = byDate[iso] || 0;
-                html += `<button type="button" data-cal-day="${iso}" style="min-height:58px;padding:6px;border-radius:8px;border:1px solid ${isToday ? '#273990' : 'var(--edge,#e2e8f0)'};background:${isToday ? 'rgba(39,57,144,0.08)' : 'var(--sheet,#fff)'};cursor:pointer;display:flex;flex-direction:column;align-items:flex-start;justify-content:space-between;color:var(--ink,#0f172a);">
-                    <span style="font-weight:${isToday ? '800' : '600'};font-size:13px;color:${isToday ? '#273990' : 'inherit'};">${d}</span>
-                    ${cnt ? `<span style="font-size:10.5px;font-weight:700;padding:1px 6px;border-radius:999px;background:#F9A51A;color:#111827;">${cnt} task${cnt > 1 ? 's' : ''}</span>` : ''}
+                html += `<button type="button" data-cal-day="${iso}" class="okw-cal-day${isToday ? ' is-today' : ''}">
+                    <span class="okw-cal-num">${d}</span>
+                    ${cnt ? `<span class="okw-cal-badge">${cnt}<span class="okw-cal-badge-word"> task${cnt > 1 ? 's' : ''}</span></span>` : ''}
                 </button>`;
             }
             html += '</div>';
