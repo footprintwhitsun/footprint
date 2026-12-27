@@ -174,6 +174,7 @@
         const syncCustomClass = () => {
             const isCust = preset.value === 'custom';
             if (dateRowEl) dateRowEl.classList.toggle('is-custom', isCust);
+            el.classList.toggle('has-custom', isCust);
             if (fromIn) fromIn.style.display = isCust ? '' : 'none';
             if (toIn) toIn.style.display = isCust ? '' : 'none';
             if (sepEl) sepEl.style.display = isCust ? '' : 'none';
@@ -234,6 +235,9 @@
             } else if (p === 'all') {
                 fromIn.value = '';
                 toIn.value = '';
+            } else if (p === 'custom') {
+                if (!fromIn.value) fromIn.value = todayStr;
+                if (!toIn.value) toIn.value = todayStr;
             }
             emit();
         });

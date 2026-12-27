@@ -503,7 +503,7 @@
 
         const edits = new Map(); // barcode -> newQty string/number
         let page = 1;
-        const pageSize = 25;
+        let pageSize = 25;
         let query = '';
 
         const panel = document.getElementById('sa-panel');
@@ -525,6 +525,18 @@
                         </div>
                     </div>
 
+                    <div id="baPagerTop" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px;font-size:13px;color:var(--muted,#64748b);">
+                        <span id="baPageInfoTop">Showing 0 to 0 of 0 entries</span>
+                        <label style="display:inline-flex;align-items:center;gap:6px;font-size:12.5px;">
+                            Rows:
+                            <select id="baPageSize" class="sa-select" style="height:30px;padding:0 8px;font-size:12.5px;width:auto;">
+                                <option value="25" selected>25</option>
+                                <option value="50">50</option>
+                                <option value="100">100</option>
+                                <option value="all">All</option>
+                            </select>
+                        </label>
+                    </div>
                     <div style="overflow-x:auto;border:1px solid var(--edge,#e2e8f0);border-radius:10px;">
                         <table class="sa-table" data-no-table-tools="1">
                             <thead>
@@ -613,10 +625,11 @@
             const filtered = query
                 ? allProducts.filter(p => `${p.name || ''} ${p.barcode || ''} ${p.brand || ''}`.toLowerCase().includes(query))
                 : allProducts;
-            const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
+            const effSize = pageSize === 'all' ? Math.max(1, filtered.length) : Number(pageSize || 25);
+            const totalPages = Math.max(1, Math.ceil(filtered.length / effSize));
             if (page > totalPages) page = totalPages;
-            const start = (page - 1) * pageSize;
-            const slice = filtered.slice(start, start + pageSize);
+            const start = (page - 1) * effSize;
+            const slice = filtered.slice(start, start + effSize);
 
             const tbody = document.getElementById('baBody');
             if (!slice.length) {
@@ -648,6 +661,8 @@
             const fromN = filtered.length ? start + 1 : 0;
             const toN = start + slice.length;
             document.getElementById('baPageInfo').textContent = `Showing ${fromN} to ${toN} of ${filtered.length} entries`;
+            const topInfo = document.getElementById('baPageInfoTop');
+            if (topInfo) topInfo.textContent = `Showing ${fromN}–${toN} of ${filtered.length}`;
             document.getElementById('baPageNum').textContent = `${page} / ${totalPages}`;
             document.getElementById('baPrev').disabled = page <= 1;
             document.getElementById('baNext').disabled = page >= totalPages;
@@ -684,6 +699,11 @@
             drawPage();
         });
         document.getElementById('baLoc').addEventListener('change', () => { edits.clear(); drawPage(); });
+        document.getElementById('baPageSize').addEventListener('change', (e) => {
+            pageSize = e.target.value === 'all' ? 'all' : Number(e.target.value);
+            page = 1;
+            drawPage();
+        });
         document.getElementById('baPrev').onclick = () => { if (page > 1) { page--; drawPage(); } };
         document.getElementById('baNext').onclick = () => { page++; drawPage(); };
 

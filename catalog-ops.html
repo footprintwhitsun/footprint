@@ -878,7 +878,7 @@
             </div>
 
             <div style="background:var(--sheet,#fff);border:1px solid var(--edge,#e2e8f0);border-radius:12px;overflow-x:auto;">
-                <div id="bp-pager" style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;padding:12px 16px;border-bottom:1px solid var(--edge,#e2e8f0);font-size:13px;color:var(--muted,#64748b);background:var(--sheet,#fff);"></div>
+                <div id="bp-pager-top" style="display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-start;gap:10px;padding:10px 16px;border-bottom:1px solid var(--edge,#e2e8f0);font-size:13px;color:var(--muted,#64748b);background:var(--sheet,#fff);"></div>
                 <table data-no-table-tools="1" style="width:100%;border-collapse:collapse;font-size:13px;">
                     <thead id="bp-prod-head">
                         <tr style="background:var(--frame,#f8fafc);border-bottom:1px solid var(--edge,#e2e8f0);">
@@ -890,6 +890,7 @@
                     </thead>
                     <tbody id="bp-prod-body"></tbody>
                 </table>
+                <div id="bp-pager" style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;padding:12px 16px;border-top:1px solid var(--edge,#e2e8f0);font-size:13px;color:var(--muted,#64748b);background:var(--sheet,#fff);"></div>
             </div>
         `;
 
@@ -986,6 +987,7 @@
         function drawProducts() {
             const list = getFiltered();
             const tbody = document.getElementById('bp-prod-body');
+            const pagerTop = document.getElementById('bp-pager-top');
             const pager = document.getElementById('bp-pager');
             document.querySelectorAll('#bp-prod-head th[data-bp-col]').forEach((th) => {
                 const k = th.getAttribute('data-bp-col');
@@ -996,6 +998,7 @@
             const visColSpan = 1 + BP_COLS.filter((c) => !bpHiddenCols.has(c.key)).length;
             if (!list.length) {
                 tbody.innerHTML = `<tr><td colspan="${visColSpan}" style="text-align:center;padding:28px;color:var(--muted,#64748b);">${changedOnly ? 'No pending price changes yet.' : 'No products match your filter.'}</td></tr>`;
+                if (pagerTop) pagerTop.innerHTML = '<span>Showing 0 of 0</span>';
                 if (pager) pager.innerHTML = '<span>Showing 0 of 0</span>';
                 syncStats(list);
                 return;
@@ -1039,10 +1042,10 @@
                     </tr>`;
             }).join('');
 
-            if (pager) {
-                const fromN = startIdx + 1;
-                const toN = startIdx + pageSlice.length;
-                pager.innerHTML = `
+            const fromN = startIdx + 1;
+            const toN = startIdx + pageSlice.length;
+            if (pagerTop) {
+                pagerTop.innerHTML = `
                     <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
                         <span>Showing ${fromN}–${toN} of ${list.length}</span>
                         <label style="display:inline-flex;align-items:center;gap:6px;font-size:12.5px;">
@@ -1055,6 +1058,16 @@
                             </select>
                         </label>
                     </div>
+                `;
+                pagerTop.querySelector('#bp-page-size').onchange = (ev) => {
+                    bpPageSize = ev.target.value === 'all' ? 'all' : Number(ev.target.value);
+                    bpPage = 1;
+                    drawProducts();
+                };
+            }
+            if (pager) {
+                pager.innerHTML = `
+                    <span>Showing ${fromN}–${toN} of ${list.length}</span>
                     <div style="display:flex;gap:6px;align-items:center;">
                         <button type="button" id="bp-prev-page" class="okw-btn okw-btn-outline" style="height:32px;padding:0 12px;font-size:12.5px;" ${bpPage <= 1 ? 'disabled' : ''}>Prev</button>
                         <span style="font-size:12.5px;font-weight:600;color:var(--ink,#0f172a);">Page ${bpPage} / ${totalPages}</span>
@@ -1063,11 +1076,6 @@
                 `;
                 pager.querySelector('#bp-prev-page').onclick = () => { if (bpPage > 1) { bpPage--; drawProducts(); } };
                 pager.querySelector('#bp-next-page').onclick = () => { if (bpPage < totalPages) { bpPage++; drawProducts(); } };
-                pager.querySelector('#bp-page-size').onchange = (ev) => {
-                    bpPageSize = ev.target.value === 'all' ? 'all' : Number(ev.target.value);
-                    bpPage = 1;
-                    drawProducts();
-                };
             }
             syncStats(list);
         }

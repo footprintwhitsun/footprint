@@ -1980,30 +1980,75 @@
     // Public pages (before sign-in) have no menu, top bar or assistant.
     const IS_PUBLIC_PAGE = /\/(login|forgot-password|reset-password|help|privacy|terms)\/?$/.test(window.location.pathname);
 
-    // Page-built pagers ("Showing 1-25 of 300", Prev / Next, rows per page) sit above their table, not under it.
-    function movePagersToTop() {
-        document.querySelectorAll('.pagination-controls:not([data-okw-top]), .pagination-container:not([data-okw-top]), .um-pager:not([data-okw-top]), .tx-pager:not([data-okw-top]), #srPager:not([data-okw-top]), #bp-pager:not([data-okw-top])').forEach((pg) => {
+    // Keep Prev / Page X of Y / Next strictly BELOW every table, and move ONLY the Rows-per-page selector ABOVE the table.
+    function splitPagersTopAndBottom() {
+        const PAGER_SEL = '.pagination-controls, .pagination-container, .um-pager, .tx-pager';
+        document.querySelectorAll(PAGER_SEL).forEach((pg) => {
+            if (pg.dataset.okwSplit === '1') return;
+            pg.dataset.okwSplit = '1';
+
+            // Locate the associated table / table wrapper (check immediately before or inside parent)
+            let tableAnchor = null;
             let sib = pg.previousElementSibling;
-            while (sib && sib.tagName !== 'TABLE' && !(sib.querySelector && sib.querySelector('table'))) {
+            while (sib) {
+                if (sib.tagName === 'TABLE' || (sib.querySelector && sib.querySelector('table'))) {
+                    tableAnchor = sib;
+                    break;
+                }
                 sib = sib.previousElementSibling;
             }
-            if (!sib || !sib.parentNode) return;
-            sib.parentNode.insertBefore(pg, sib);
-            pg.dataset.okwTop = '1';
-            pg.style.borderTop = 'none';
-            pg.style.paddingTop = '0';
-            pg.style.marginTop = '0';
-            pg.style.marginBottom = '10px';
+            if (!tableAnchor) {
+                // If a pager was accidentally placed ABOVE its table, push it BELOW the table
+                let nextSib = pg.nextElementSibling;
+                while (nextSib) {
+                    if (nextSib.tagName === 'TABLE' || (nextSib.querySelector && nextSib.querySelector('table'))) {
+                        tableAnchor = nextSib;
+                        break;
+                    }
+                    nextSib = nextSib.nextElementSibling;
+                }
+                if (tableAnchor && tableAnchor.parentNode) {
+                    tableAnchor.parentNode.insertBefore(pg, tableAnchor.nextSibling);
+                }
+            }
+            if (!tableAnchor || !tableAnchor.parentNode) return;
+
+            // Find any Rows-per-page <select> inside this bottom pager and move the actual DOM nodes above the table
+            const sizeSel = pg.querySelector('select');
+            if (sizeSel && !sizeSel.closest('[data-okw-keep-bottom]')) {
+                // Avoid creating a duplicate top bar if parent already has one right above the table
+                const prevAbove = tableAnchor.previousElementSibling;
+                if (!prevAbove || !prevAbove.classList.contains('okw-rows-top')) {
+                    const topBar = document.createElement('div');
+                    topBar.className = 'okw-rows-top';
+                    // Check if the select is directly preceded by a "Rows per page:" / "Show" span/label or wrapped in a <label>
+                    const wrapLabel = sizeSel.closest('label');
+                    if (wrapLabel && pg.contains(wrapLabel)) {
+                        topBar.appendChild(wrapLabel);
+                    } else {
+                        const prevEl = sizeSel.previousElementSibling;
+                        if (prevEl && prevEl.tagName === 'SPAN' && /rows|show|per page/i.test(prevEl.textContent || '')) {
+                            topBar.appendChild(prevEl);
+                        } else {
+                            const lbl = document.createElement('span');
+                            lbl.textContent = 'Rows:';
+                            topBar.appendChild(lbl);
+                        }
+                        topBar.appendChild(sizeSel);
+                    }
+                    tableAnchor.parentNode.insertBefore(topBar, tableAnchor);
+                }
+            }
         });
     }
 
     function initPagerPlacement() {
-        movePagersToTop();
+        splitPagersTopAndBottom();
         let queued = false;
         new MutationObserver(() => {
             if (queued) return;
             queued = true;
-            requestAnimationFrame(() => { queued = false; movePagersToTop(); });
+            requestAnimationFrame(() => { queued = false; splitPagersTopAndBottom(); });
         }).observe(document.body, { childList: true, subtree: true });
     }
 

@@ -84,7 +84,10 @@
                 <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;margin-bottom:14px;">
                     <div>
                         <h2 class="okw-chart-title" style="margin:0;">Year-to-Date (YTD) Product Performance</h2>
-                        <div id="ov-ytd-summary" style="font-size:13px;color:var(--color-text-muted);margin-top:4px;">Loading YTD sales...</div>
+                        <div style="display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin-top:4px;">
+                            <div id="ov-ytd-summary" style="font-size:13px;color:var(--color-text-muted);">Loading YTD sales...</div>
+                            <div id="ov-ytd-pager-top" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:13px;color:var(--color-text-muted);"></div>
+                        </div>
                     </div>
                     <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
                         <input id="ov-ytd-search" class="okw-input" type="search" placeholder="Search product or barcode..." style="min-width:220px;">
@@ -97,6 +100,7 @@
                     </div>
                 </div>
                 <div id="ov-ytd-table"><div class="okw-empty">Loading...</div></div>
+                <div id="ov-ytd-pager-bottom" style="display:none;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin-top:10px;font-size:13px;color:var(--color-text-muted);"></div>
             </div>`;
 
         const branchSel = ctx.toolbar.querySelector('#ov-branch');
@@ -335,8 +339,12 @@
             });
         }
         let ytdRows = [];
+        let ytdPage = 1;
+        let ytdPageSize = 25;
         function renderYtdTable() {
             const host = panel.querySelector('#ov-ytd-table');
+            const pagerTop = panel.querySelector('#ov-ytd-pager-top');
+            const pagerBottom = panel.querySelector('#ov-ytd-pager-bottom');
             if (!host) return;
             const q = (panel.querySelector('#ov-ytd-search')?.value || '').trim().toLowerCase();
             const filtered = q
@@ -344,11 +352,20 @@
                 : ytdRows;
             if (!filtered.length) {
                 host.innerHTML = `<div class="okw-empty">${q ? 'No matching products.' : 'No YTD product sales recorded yet.'}</div>`;
+                if (pagerTop) pagerTop.innerHTML = '';
+                if (pagerBottom) pagerBottom.style.display = 'none';
                 return;
             }
+            const effSize = ytdPageSize === 'all' ? filtered.length : Number(ytdPageSize || 25);
+            const totalPages = Math.max(1, Math.ceil(filtered.length / effSize));
+            if (ytdPage > totalPages) ytdPage = totalPages;
+            const startIdx = (ytdPage - 1) * effSize;
+            const slice = filtered.slice(startIdx, startIdx + effSize);
+            const fromN = startIdx + 1;
+            const toN = startIdx + slice.length;
             host.innerHTML = `
                 <div style="overflow-x:auto;">
-                    <table class="okw-table" style="width:100%;">
+                    <table class="okw-table" data-no-pagination="1" style="width:100%;">
                         <thead>
                             <tr>
                                 <th>Product</th>
@@ -358,7 +375,7 @@
                             </tr>
                         </thead>
                         <tbody>
-                            ${filtered.map(r => `
+                            ${slice.map(r => `
                                 <tr>
                                     <td><strong>${esc(r.name || 'Unnamed')}</strong></td>
                                     <td style="color:var(--color-text-muted);">${esc(r.barcode || '—')}</td>
@@ -369,6 +386,36 @@
                         </tbody>
                     </table>
                 </div>`;
+            if (pagerTop) {
+                pagerTop.innerHTML = `
+                    <span>Showing ${fromN}–${toN} of ${filtered.length}</span>
+                    <label style="display:inline-flex;align-items:center;gap:6px;font-size:12.5px;">
+                        Rows:
+                        <select id="ov-ytd-size" class="okw-select" style="height:30px;padding:0 8px;font-size:12.5px;width:auto;">
+                            <option value="25"${String(ytdPageSize) === '25' ? ' selected' : ''}>25</option>
+                            <option value="50"${String(ytdPageSize) === '50' ? ' selected' : ''}>50</option>
+                            <option value="100"${String(ytdPageSize) === '100' ? ' selected' : ''}>100</option>
+                            <option value="all"${String(ytdPageSize) === 'all' ? ' selected' : ''}>All</option>
+                        </select>
+                    </label>`;
+                pagerTop.querySelector('#ov-ytd-size').onchange = (ev) => {
+                    ytdPageSize = ev.target.value === 'all' ? 'all' : Number(ev.target.value);
+                    ytdPage = 1;
+                    renderYtdTable();
+                };
+            }
+            if (pagerBottom) {
+                pagerBottom.style.display = 'flex';
+                pagerBottom.innerHTML = `
+                    <span>Showing ${fromN}–${toN} of ${filtered.length}</span>
+                    <div style="display:flex;gap:6px;align-items:center;">
+                        <button type="button" id="ov-ytd-prev" class="okw-btn okw-btn-outline" style="height:32px;padding:0 12px;font-size:12.5px;" ${ytdPage <= 1 ? 'disabled' : ''}>Prev</button>
+                        <span style="font-size:12.5px;font-weight:600;color:var(--ink,#0f172a);">Page ${ytdPage} / ${totalPages}</span>
+                        <button type="button" id="ov-ytd-next" class="okw-btn okw-btn-outline" style="height:32px;padding:0 12px;font-size:12.5px;" ${ytdPage >= totalPages ? 'disabled' : ''}>Next</button>
+                    </div>`;
+                pagerBottom.querySelector('#ov-ytd-prev').onclick = () => { if (ytdPage > 1) { ytdPage--; renderYtdTable(); } };
+                pagerBottom.querySelector('#ov-ytd-next').onclick = () => { if (ytdPage < totalPages) { ytdPage++; renderYtdTable(); } };
+            }
         }
 
         async function loadYtd() {
@@ -389,7 +436,7 @@
             }
         }
 
-        panel.querySelector('#ov-ytd-search')?.addEventListener('input', renderYtdTable);
+        panel.querySelector('#ov-ytd-search')?.addEventListener('input', () => { ytdPage = 1; renderYtdTable(); });
         panel.querySelector('#ov-ytd-export')?.addEventListener('click', () => {
             if (!ytdRows.length) return;
             const csv = [['Product', 'Barcode', 'YTD Units Sold', 'YTD Revenue'], ...ytdRows.map(r => [r.name || '', r.barcode || '', Number(r.qty || 0), Number(r.revenue || 0).toFixed(2)])]

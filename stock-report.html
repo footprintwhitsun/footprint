@@ -200,7 +200,7 @@
         </div>
 
         <div class="sr-card">
-            <div id="srPager" style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;padding:12px 16px;border-bottom:1px solid var(--edge,#e2e8f0);font-size:13px;color:var(--muted,#64748b);background:var(--sheet,#fff);"></div>
+            <div id="srPagerTop" style="display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-start;gap:10px;padding:10px 16px;border-bottom:1px solid var(--edge,#e2e8f0);font-size:13px;color:var(--muted,#64748b);background:var(--sheet,#fff);"></div>
             <div class="sr-tbl-wrap">
                 <table class="sr-table" data-no-table-tools="1">
                     <thead>
@@ -231,6 +231,7 @@
                     <tfoot id="srFoot"></tfoot>
                 </table>
             </div>
+            <div id="srPager" style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;padding:12px 16px;border-top:1px solid var(--edge,#e2e8f0);font-size:13px;color:var(--muted,#64748b);background:var(--sheet,#fff);"></div>
         </div>
     </main>
 
@@ -312,11 +313,13 @@
 
             const tbody = document.getElementById('srBody');
             const tfoot = document.getElementById('srFoot');
+            const pagerTop = document.getElementById('srPagerTop');
             const pager = document.getElementById('srPager');
 
             if (!filteredRows.length) {
                 tbody.innerHTML = `<tr><td colspan="15" style="text-align:center;padding:28px;color:var(--muted,#64748b);">No products match the selected filters.</td></tr>`;
                 tfoot.innerHTML = '';
+                if (pagerTop) pagerTop.innerHTML = '<span>Showing 0 of 0</span>';
                 if (pager) pager.innerHTML = '<span>Showing 0 of 0</span>';
                 return;
             }
@@ -378,10 +381,10 @@
                     </tr>`;
             }).join('');
 
-            if (pager) {
-                const fromN = startIdx + 1;
-                const toN = startIdx + pageSlice.length;
-                pager.innerHTML = `
+            const fromN = startIdx + 1;
+            const toN = startIdx + pageSlice.length;
+            if (pagerTop) {
+                pagerTop.innerHTML = `
                     <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
                         <span>Showing ${fromN}–${toN} of ${filteredRows.length}</span>
                         <label style="display:inline-flex;align-items:center;gap:6px;font-size:12.5px;">
@@ -394,6 +397,16 @@
                             </select>
                         </label>
                     </div>
+                `;
+                pagerTop.querySelector('#srPageSize').onchange = (ev) => {
+                    srPageSize = ev.target.value === 'all' ? 'all' : Number(ev.target.value);
+                    srPage = 1;
+                    renderTable();
+                };
+            }
+            if (pager) {
+                pager.innerHTML = `
+                    <span>Showing ${fromN}–${toN} of ${filteredRows.length}</span>
                     <div style="display:flex;gap:6px;align-items:center;">
                         <button type="button" id="srPrevPage" class="okw-btn okw-btn-outline" style="height:32px;padding:0 12px;font-size:12.5px;" ${srPage <= 1 ? 'disabled' : ''}>Prev</button>
                         <span style="font-size:12.5px;font-weight:600;color:var(--ink,#0f172a);">Page ${srPage} / ${totalPages}</span>
@@ -402,11 +415,6 @@
                 `;
                 pager.querySelector('#srPrevPage').onclick = () => { if (srPage > 1) { srPage--; renderTable(); } };
                 pager.querySelector('#srNextPage').onclick = () => { if (srPage < totalPages) { srPage++; renderTable(); } };
-                pager.querySelector('#srPageSize').onchange = (ev) => {
-                    srPageSize = ev.target.value === 'all' ? 'all' : Number(ev.target.value);
-                    srPage = 1;
-                    renderTable();
-                };
             }
 
             tfoot.innerHTML = `
