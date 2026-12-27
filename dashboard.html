@@ -541,7 +541,7 @@
 
             <div class="panel-card">
                 <div class="panel-head">
-                    <h3>High-Value Sales (This Month)</h3>
+                    <h3>High-Value Sales</h3>
                     <a href="/reports?tab=detailed&report=transactions" class="super-btn" style="height:28px;font-size:12px;">All Sales</a>
                 </div>
                 <div class="tbl-wrap">
@@ -849,8 +849,8 @@
                 isExec ? fetchJsonSafe(`/api/ceo/branches?${qsCeo}`, token) : noop,
                 isExec ? fetchJsonSafe('/api/ceo-live/overview', token) : noop,
                 isExec ? fetchJsonSafe(`/api/ceo/analytics/trend?${qsCeo}`, token) : noop,
-                isExec ? fetchJsonSafe('/api/ceo/analytics/peak-hours', token) : noop,
-                isExec ? fetchJsonSafe('/api/ceo/transactions/high-value', token) : noop,
+                isExec ? fetchJsonSafe(`/api/ceo/analytics/peak-hours?${qsCeo}`, token) : noop,
+                isExec ? fetchJsonSafe(`/api/ceo/transactions/high-value?${qsCeo}`, token) : noop,
                 isExec ? fetchJsonSafe('/api/ceo/approvals/credit-customers', token) : noop,
                 isCompany ? fetchJsonSafe('/api/company/dashboard', token) : noop
             ]);
@@ -1167,11 +1167,11 @@
                         datasets: [{
                             label: 'GH₵',
                             data: [
-                                Number(stats.totalSales || ceoFin.revenue || 0),
+                                Number(stats.totalSales ?? 0),
                                 Number(stats.netSales ?? stats.totalSales ?? 0),
-                                Number(stats.totalPurchase || 0),
-                                Number(stats.totalExpense || ceoFin.opex || 0),
-                                Number(stats.invoiceDue || 0)
+                                Number(stats.totalPurchase ?? 0),
+                                Number(stats.totalExpense ?? 0),
+                                Number(stats.invoiceDue ?? 0)
                             ],
                             backgroundColor: ['#273990', '#4B5BB0', '#9AA3B2', '#B4531A', '#F9A51A'],
                             borderRadius: 6

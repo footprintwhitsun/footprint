@@ -2950,12 +2950,13 @@ app.get('/api/dashboard', authenticateToken, async (req, res) => {
         })();
 
         const _recentP = (async () => {
-            // Recent Transactions
-            let recentWhere = "WHERE LOWER(t.status) = 'completed' AND t.is_return = FALSE AND t.tenant_id = $" + (storeLocation ? "2" : "1");
-            let recentParams = storeLocation ? [storeLocation, req.user.tenant_id] : [req.user.tenant_id];
+            // Recent Transactions (scoped to selected date range)
+            let recentWhere = "WHERE LOWER(t.status) IN ('completed', 'part-paid') AND COALESCE(t.is_return, false) = FALSE AND COALESCE(t.tenant_id, 1) = $3 AND t.created_at >= $1 AND t.created_at <= $2";
+            let recentParams = [fromTs, toTs, tenantId];
 
             if (storeLocation) {
-                recentWhere += " AND t.store_location = $1";
+                recentParams.push(storeLocation);
+                recentWhere += ` AND t.store_location = $${recentParams.length}`;
             }
 
             const recentRes = await pool.query(
@@ -9869,12 +9870,29 @@ app.get('/api/ceo/analytics/peak-hours', authenticateToken, async (req, res) => 
     if (req.user.role !== 'super_admin' && req.user.role !== 'admin' && req.user.role !== 'ceo') return res.status(403).json({ message: 'Unauthorized' });
     try {
         const tenantScope = userTenantScope(req);
-        const tFilter = tenantScope !== null ? ' AND COALESCE(tenant_id, 1) = $1' : '';
-        const tParams = tenantScope !== null ? [tenantScope] : [];
+        const todayIso = (() => {
+            try { return new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Accra', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date()); }
+            catch (_) { return new Date().toISOString().slice(0, 10); }
+        })();
+        const rawFrom = String(req.query.startDate || req.query.from || '').trim();
+        const rawTo = String(req.query.endDate || req.query.to || '').trim();
+        const fromD = /^\d{4}-\d{2}-\d{2}$/.test(rawFrom) ? rawFrom : todayIso;
+        const toD = /^\d{4}-\d{2}-\d{2}$/.test(rawTo) ? rawTo : todayIso;
+        const branch = String(req.query.branch || '').trim();
+        const tParams = [`${fromD} 00:00:00`, `${toD} 23:59:59.999`];
+        let where = "LOWER(COALESCE(status,'')) IN ('completed', 'part-paid') AND COALESCE(is_return, false) = false AND created_at >= $1 AND created_at <= $2";
+        if (tenantScope !== null) {
+            tParams.push(tenantScope);
+            where += ` AND COALESCE(tenant_id, 1) = $${tParams.length}`;
+        }
+        if (branch && branch !== 'All Branches') {
+            tParams.push(branch);
+            where += ` AND LOWER(COALESCE(store_location, '')) = LOWER($${tParams.length})`;
+        }
         const result = await pool.query(`
             SELECT EXTRACT(HOUR FROM created_at) as hour, COUNT(*) as count, SUM(total_amount) as revenue
             FROM transactions
-            WHERE status = 'completed' AND created_at >= date_trunc('month', CURRENT_DATE)${tFilter}
+            WHERE ${where}
             GROUP BY hour
             ORDER BY hour
         `, tParams);
@@ -9888,15 +9906,32 @@ app.get('/api/ceo/transactions/high-value', authenticateToken, async (req, res) 
     if (req.user.role !== 'super_admin' && req.user.role !== 'admin' && req.user.role !== 'ceo') return res.status(403).json({ message: 'Unauthorized' });
     try {
         const tenantScope = userTenantScope(req);
-        const tFilter = tenantScope !== null ? ' AND COALESCE(t.tenant_id, 1) = $1' : '';
-        const tParams = tenantScope !== null ? [tenantScope] : [];
+        const todayIso = (() => {
+            try { return new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Accra', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date()); }
+            catch (_) { return new Date().toISOString().slice(0, 10); }
+        })();
+        const rawFrom = String(req.query.startDate || req.query.from || '').trim();
+        const rawTo = String(req.query.endDate || req.query.to || '').trim();
+        const fromD = /^\d{4}-\d{2}-\d{2}$/.test(rawFrom) ? rawFrom : todayIso;
+        const toD = /^\d{4}-\d{2}-\d{2}$/.test(rawTo) ? rawTo : todayIso;
+        const branch = String(req.query.branch || '').trim();
+        const tParams = [`${fromD} 00:00:00`, `${toD} 23:59:59.999`];
+        let where = "LOWER(COALESCE(t.status,'')) IN ('completed', 'part-paid') AND COALESCE(t.is_return, false) = false AND t.created_at >= $1 AND t.created_at <= $2";
+        if (tenantScope !== null) {
+            tParams.push(tenantScope);
+            where += ` AND COALESCE(t.tenant_id, 1) = $${tParams.length}`;
+        }
+        if (branch && branch !== 'All Branches') {
+            tParams.push(branch);
+            where += ` AND LOWER(COALESCE(t.store_location, '')) = LOWER($${tParams.length})`;
+        }
         const result = await pool.query(`
             SELECT t.*,
                    CASE WHEN u.id IS NOT NULL THEN COALESCE(u.name, u.username, 'Staff') || ' (@' || COALESCE(u.username, SPLIT_PART(u.email, '@', 1)) || ' · ' || UPPER(COALESCE(u.role, 'staff')) || ')' ELSE NULL END as cashier_name,
                    u.username as cashier_username, u.role as cashier_role
             FROM transactions t
             LEFT JOIN users u ON t.user_id = u.id
-            WHERE t.status = 'completed' AND t.created_at >= date_trunc('month', CURRENT_DATE)${tFilter}
+            WHERE ${where}
             ORDER BY t.total_amount DESC
             LIMIT 5
         `, tParams);
