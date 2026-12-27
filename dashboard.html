@@ -421,64 +421,56 @@
         <!-- Cash Drop Alert Banner -->
         <div id="ceoCashAlertBanner" class="cash-alert-banner"></div>
 
-        <!-- 1. EXECUTIVE & RETAIL SALES KPIs (8 CLEAN TILES IN 2 ROWS OF 4) -->
-        <section class="kpi-group" aria-label="Sales and Profit">
+        <!-- 1. SALES KPIs (4 TILES) -->
+        <section class="kpi-group" aria-label="Sales Summary">
             <div class="kpi-group-head">
-                <h2 class="kpi-group-title">Sales &amp; Profit</h2>
+                <h2 class="kpi-group-title">Sales</h2>
                 <div style="display:flex;gap:8px;flex-wrap:wrap;">
                     <button type="button" class="super-btn" data-onclick="setCeoBranchTarget()"><i class="fas fa-bullseye"></i> Set Branch Target</button>
                     <a href="/ceo-portal?tab=approvals-pending" class="super-btn"><i class="fas fa-clock"></i> Approvals (<span id="pendingApprovalsBadge">0</span>)</a>
                 </div>
             </div>
             <div class="kpi-strip" style="grid-template-columns: repeat(4, 1fr);">
-                <div class="kpi-cell lead" data-onclick="window.location.href='/reports?tab=overview'">
+                <div class="kpi-cell lead" data-onclick="window.location.href='/sell?tab=all'">
                     <p class="kpi-label">Total Sales</p>
-                    <p class="kpi-figure" id="totalSales">--</p>
-                    <div class="kpi-sub" id="ceoRevSub">Net sales: --</div>
+                    <p class="kpi-figure" id="totalSales">¢ 0.00</p>
                 </div>
                 <div class="kpi-cell" data-onclick="window.location.href='/reports?tab=detailed&report=pnl'">
-                    <p class="kpi-label">Net Profit</p>
-                    <p class="kpi-figure good" id="kpiProfit">--</p>
-                    <div class="kpi-sub">COGS &amp; OpEx deducted</div>
+                    <p class="kpi-label">Net</p>
+                    <p class="kpi-figure good" id="netSales">¢ 0.00</p>
                 </div>
                 <div class="kpi-cell" data-onclick="window.location.href='/sell?tab=all'">
-                    <p class="kpi-label">Transactions</p>
-                    <p class="kpi-figure" id="totalTxns">--</p>
-                    <div class="kpi-sub" id="kpiAvgTxnSub">Avg: --</div>
+                    <p class="kpi-label">Invoice due</p>
+                    <p class="kpi-figure due" id="invoiceDue">¢ 0.00</p>
                 </div>
-                <div class="kpi-cell" data-onclick="window.location.href='/reports?tab=detailed&report=daily'">
-                    <p class="kpi-label">Today's Live Sales</p>
-                    <p class="kpi-figure" id="liveTodaySales">--</p>
-                    <div class="kpi-sub" id="livePaceSub">Yesterday: -- · Last wk: --</div>
+                <div class="kpi-cell" data-onclick="window.location.href='/sell?tab=returns'">
+                    <p class="kpi-label">Total Sell Return</p>
+                    <p class="kpi-figure danger" id="totalSellReturn">¢ 0.00</p>
                 </div>
             </div>
         </section>
 
-        <!-- 2. CASH, PAYABLES & ALERTS KPIs -->
-        <section class="kpi-group" id="ceoLiveSection" aria-label="Cash, Payables and Alerts">
+        <!-- 2. PURCHASES & EXPENSE KPIs (4 TILES) -->
+        <section class="kpi-group" id="ceoLiveSection" aria-label="Purchases and Expenses">
             <div class="kpi-group-head">
-                <h2 class="kpi-group-title">Cash, Payables &amp; Alerts</h2>
+                <h2 class="kpi-group-title">Purchases &amp; Expenses</h2>
             </div>
             <div class="kpi-strip" style="grid-template-columns: repeat(4, 1fr);">
+                <div class="kpi-cell" data-onclick="window.location.href='/inventory?tab=purchases'">
+                    <p class="kpi-label">Total purchase</p>
+                    <p class="kpi-figure" id="totalPurchase">¢ 0.00</p>
+                </div>
+                <div class="kpi-cell" data-onclick="window.location.href='/inventory?tab=purchases'">
+                    <p class="kpi-label">Purchase due</p>
+                    <p class="kpi-figure due" id="purchaseDue">¢ 0.00</p>
+                </div>
+                <div class="kpi-cell" data-onclick="window.location.href='/inventory?tab=purchase-returns'">
+                    <p class="kpi-label">Total Purchase Return</p>
+                    <p class="kpi-figure danger" id="totalPurchaseReturn">¢ 0.00</p>
+                </div>
                 <div class="kpi-cell" data-onclick="window.location.href='/expenses?tab=list'">
-                    <p class="kpi-label">Expenses</p>
-                    <p class="kpi-figure" id="totalExpense">--</p>
-                    <div class="kpi-sub">Operating expenses</div>
-                </div>
-                <div class="kpi-cell" data-onclick="window.location.href='/credit-customers?tab=clients'">
-                    <p class="kpi-label">Owed to OKWESIWA</p>
-                    <p class="kpi-figure due" id="liveReceivables">--</p>
-                    <div class="kpi-sub">Open customer balances</div>
-                </div>
-                <div class="kpi-cell" data-onclick="window.location.href='/inventory?tab=suppliers'">
-                    <p class="kpi-label">Owed to Suppliers</p>
-                    <p class="kpi-figure danger" id="livePayables">--</p>
-                    <div class="kpi-sub">Unpaid purchase orders</div>
-                </div>
-                <div class="kpi-cell" data-onclick="window.location.href='/stock-report'">
-                    <p class="kpi-label">Stock Alerts</p>
-                    <p class="kpi-figure" id="liveStockAlerts">--</p>
-                    <div class="kpi-sub" id="liveStockSub">Out of stock / Low stock</div>
+                    <p class="kpi-label">Expense</p>
+                    <p class="kpi-figure danger" id="totalExpense">¢ 0.00</p>
                 </div>
             </div>
             <div id="ceoLiveControlsSummary" class="pulse-summary" style="margin-top:10px;">
@@ -878,28 +870,22 @@
             const stats = (dashData && dashData.stats) || {};
             const setEl = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
 
-            // 1. Executive & Retail KPIs
-            const totalSalesVal = stats.totalSales ?? (ceoFin ? ceoFin.revenue : 0) ?? 0;
-            const netSalesVal = stats.netSales ?? totalSalesVal;
-            const netProfitVal = ceoFin ? (ceoFin.netProfit || 0) : (netSalesVal - Number(stats.totalExpense || 0));
-            const branchList = Array.isArray(ceoBranches) ? ceoBranches : [];
-            const totalTxnsVal = stats.totalTransactions ?? branchList.reduce((s, b) => s + (parseInt(b.txn_count) || 0), 0);
-            const avgTxnVal = totalTxnsVal > 0 ? Number(totalSalesVal) / Number(totalTxnsVal) : 0;
+            // 1. Sales KPIs (date-scoped — starts fresh at ¢ 0.00 each day unless another range is picked)
+            const totalSalesVal = Number(stats.totalSales ?? (ceoFin ? ceoFin.revenue : 0) ?? 0);
+            const netSalesVal = Number(stats.netSales ?? totalSalesVal);
+            const invoiceDueVal = Number(stats.invoiceDue ?? 0);
+            const totalSellReturnVal = Number(stats.totalSellReturn ?? 0);
 
             setEl('totalSales', fmtC(totalSalesVal));
-            setEl('ceoRevSub', `Net sales: ${fmtC(netSalesVal)}`);
-            setEl('kpiProfit', fmtC(netProfitVal));
-            setEl('totalTxns', Number(totalTxnsVal || 0).toLocaleString());
-            setEl('kpiAvgTxnSub', `Avg ticket: ${fmtC(avgTxnVal)}`);
+            setEl('netSales', fmtC(netSalesVal));
+            setEl('invoiceDue', fmtC(invoiceDueVal));
+            setEl('totalSellReturn', fmtC(totalSellReturnVal));
 
-            // 2. Cash, Payables & Alerts KPIs (fallback values before ceoLive loads)
-            setEl('totalExpense', fmtC(stats.totalExpense ?? (ceoFin ? ceoFin.opex : 0) ?? 0));
-            setEl('liveReceivables', fmtC((ceoLive && ceoLive.receivables != null) ? ceoLive.receivables : (stats.invoiceDue || 0)));
-            setEl('livePayables', fmtC((ceoLive && ceoLive.payables != null) ? ceoLive.payables : (stats.purchaseDue || 0)));
-            if (!ceoLive) {
-                setEl('liveTodaySales', fmtC(0));
-                setEl('livePaceSub', 'Live pace unavailable');
-            }
+            // 2. Purchases & Expense KPIs (date-scoped)
+            setEl('totalPurchase', fmtC(Number(stats.totalPurchase ?? 0)));
+            setEl('purchaseDue', fmtC(Number(stats.purchaseDue ?? 0)));
+            setEl('totalPurchaseReturn', fmtC(Number(stats.totalPurchaseReturn ?? 0)));
+            setEl('totalExpense', fmtC(Number(stats.totalExpense ?? (ceoFin ? ceoFin.opex : 0) ?? 0)));
 
             // Stock Alert Notice
             const outCount = Number(stats.outOfStockCount || 0);
