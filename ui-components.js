@@ -1680,25 +1680,38 @@
             </div>
         `;
 
-        const anchor = table.closest('.table-card, .table-scroll-wrapper') || table;
-        if (anchor.parentNode) anchor.parentNode.insertBefore(bar, anchor);
-        compactExportMenu(bar, { csv: '[data-t-csv]', excel: '[data-t-excel]', print: '[data-t-print]', orient: '[data-t-orient]', pdf: '[data-t-pdf]' });
+        const TABLE_WRAP_SEL = '.table-card, .table-scroll-wrapper, .exp-table-wrap, .tbl-wrap, .stmt-table-wrap, .tx-table-wrap, .pl-table-wrap, .ap-price-table-wrap, .table-wrap, .table-responsive';
+        const anchor = table.closest(TABLE_WRAP_SEL) || table;
+        const hostSection = anchor.parentNode;
+        const hasNativeExport = Boolean(
+            hostSection && hostSection.querySelector('#exp-export-csv, #exp-export-xlsx, [id*="export-csv"], [id*="export-xlsx"], .okw-export-menu')
+        );
+        if (hasNativeExport) {
+            ['[data-t-csv]', '[data-t-excel]', '[data-t-print]', '[data-t-orient]', '[data-t-pdf]'].forEach(sel => {
+                const el = bar.querySelector(sel);
+                if (el) el.remove();
+            });
+        }
+        if (hostSection) hostSection.insertBefore(bar, anchor);
+        if (!hasNativeExport) {
+            compactExportMenu(bar, { csv: '[data-t-csv]', excel: '[data-t-excel]', print: '[data-t-print]', orient: '[data-t-orient]', pdf: '[data-t-pdf]' });
+        }
 
         if (!document.getElementById('okw-auto-pager-style')) {
             const ps = document.createElement('style');
             ps.id = 'okw-auto-pager-style';
-            ps.textContent = `tr[data-okw-page-hidden="1"]{display:none !important;}.okw-auto-pager{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;padding:12px 14px;border-bottom:1px solid var(--edge,#e2e8f0);font-size:13px;color:var(--muted,#64748b);background:var(--sheet,#fff);}`;
+            ps.textContent = `tr[data-okw-page-hidden="1"]{display:none !important;}.okw-auto-pager{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;padding:10px 14px;border:1px solid var(--edge,#e2e8f0);border-bottom:0;border-radius:10px 10px 0 0;font-size:13px;color:var(--muted,#64748b);background:var(--sheet,#fff);}.okw-auto-pager + .table-card,.okw-auto-pager + .table-scroll-wrapper,.okw-auto-pager + .exp-table-wrap,.okw-auto-pager + .tbl-wrap{border-top-left-radius:0;border-top-right-radius:0;}`;
             document.head.appendChild(ps);
         }
 
-        const hostSection = anchor.parentNode;
+        const NATIVE_PAGER_SEL = '.pagination-controls, .okw-table-pager, .okw-auto-pager, .exp-pager, .um-pager, .tx-pager, .bp-pager, .sa-pager, .pager';
         const hasNativePager = Boolean(
             table.dataset.noPagination === '1'
             || table.closest('.modal, .okw-dt, #okw-printable-record-modal')
-            || (hostSection && hostSection.querySelector('.pagination-controls, .okw-table-pager, .okw-auto-pager'))
+            || (hostSection && hostSection.querySelector(NATIVE_PAGER_SEL))
             // a page's own pager placed beside the table's card, not inside it (no second, conflicting pager)
             || (hostSection && hostSection.parentNode && Array.from(hostSection.parentNode.children)
-                .some(el => el.matches && el.matches('.pagination-controls, .okw-table-pager')))
+                .some(el => el.matches && el.matches(NATIVE_PAGER_SEL)))
         );
 
         let autoPager = null;

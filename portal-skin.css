@@ -3998,6 +3998,54 @@ body {
     }
 }
 
+/* Keep table toolbars, custom pagers, and expense controls clean on all screens */
+.okw-table-tools-bar {
+    display: flex !important;
+    flex-wrap: wrap !important;
+    align-items: center !important;
+    justify-content: flex-end !important;
+    gap: 8px !important;
+    margin-bottom: 10px !important;
+}
+
+.okw-table-tools-bar > *,
+.okw-table-tools-bar .okw-export-menu > summary,
+.okw-table-tools-bar [data-t-colbtn] {
+    text-transform: none !important;
+    letter-spacing: normal !important;
+    white-space: nowrap !important;
+}
+
+@media (max-width: 640px) {
+    .okw-table-tools-bar {
+        justify-content: flex-start !important;
+    }
+
+    .okw-auto-pager,
+    .exp-pager,
+    .um-pager,
+    .tx-pager,
+    .bp-pager,
+    .sa-pager {
+        flex-direction: column !important;
+        align-items: stretch !important;
+        gap: 8px !important;
+    }
+
+    .exp-toolbar,
+    .exp-card-head {
+        flex-direction: column !important;
+        align-items: stretch !important;
+        gap: 8px !important;
+    }
+
+    .exp-toolbar input[type="search"],
+    .exp-toolbar .okw-input {
+        width: 100% !important;
+        min-width: 0 !important;
+    }
+}
+
 /* Keep fixed-width modals inside viewport on mobile & tablet */
 .modal .modal-content,
 .modal-overlay .modal-content {
