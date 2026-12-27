@@ -1059,8 +1059,8 @@
                         <td class="numeric"><strong>${fmtC(p.revenue || p.total_revenue || 0)}</strong></td>
                     </tr>`).join('')
                 : `<tr><td colspan="3" style="text-align:center;color:#888;padding:18px;">${emptyMsg}</td></tr>`;
-            if (topEl) topEl.innerHTML = fmtRows(topList, 'No top-selling product data yet.');
-            if (slowEl) slowEl.innerHTML = fmtRows(slowList, 'No slow-moving product data yet.');
+            if (topEl) topEl.innerHTML = fmtRows(topList, 'No top-selling products in this period.');
+            if (slowEl) slowEl.innerHTML = fmtRows(slowList, 'No slow-moving products in this period.');
         }
 
         function renderRecentTransactions(list) {

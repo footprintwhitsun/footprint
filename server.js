@@ -9296,29 +9296,10 @@ app.get('/api/ceo/financials', authenticateToken, async (req, res) => {
             LIMIT 5
         `, txnParams);
 
-        let slowMoving = slowMovingRes.rows;
+        // Only return products sold within the selected date/branch filter
+        // (no all-time stocked-products fallback when a filtered period has zero/few sales).
+        const slowMoving = slowMovingRes.rows;
         const topProducts = topProductsRes.rows;
-
-        // INTELLIGENT FILL: If "Slow Moving" is identical to "Top Selling" (due to low data volume),
-        // fetch "Dead Stock" (Unsold items with stock) instead.
-        const topNames = new Set(topProducts.map(p => p.name));
-        const allSlowAreTop = slowMoving.length > 0 && slowMoving.every(p => topNames.has(p.name));
-
-        if (allSlowAreTop || slowMoving.length === 0) {
-            const excludedNames = [...topNames];
-            let deadStockQuery = "SELECT name, 0 as units_sold, 0 as revenue FROM products WHERE stock > 0";
-            let deadStockParams = [];
-
-            if (excludedNames.length > 0) {
-                const placeholders = excludedNames.map((_, i) => `$${i + 1}`).join(',');
-                deadStockQuery += ` AND name NOT IN (${placeholders})`;
-                deadStockParams = excludedNames;
-            }
-
-            deadStockQuery += " ORDER BY stock DESC LIMIT 5";
-            const deadStockRes = await pool.query(deadStockQuery, deadStockParams);
-            if (deadStockRes.rows.length > 0) slowMoving = deadStockRes.rows;
-        }
 
         // Payment Method Breakdown (Monthly)
         const paymentRes = await pool.query(`
