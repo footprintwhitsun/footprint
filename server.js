@@ -6611,6 +6611,89 @@ app.get('/api/purchase-orders/:id', authenticateToken, requireRole(MANAGER_ROLES
 
         const po = poRes.rows[0];
         po.items = itemsRes.rows;
+        po.activities = [];
+        try {
+            const poRef = String(po.reference_no || '').trim();
+            const [logRes, retAdjRes] = await Promise.all([
+                pool.query(
+                    `SELECT a.id, a.action, a.details, a.created_at,
+                            COALESCE(u.name, u.username, 'Staff') AS user_name
+                     FROM activity_logs a
+                     LEFT JOIN users u ON a.user_id = u.id
+                     WHERE COALESCE(a.tenant_id, 1) = $1
+                       AND a.action IN ('CREATE_PO', 'EDIT_PO', 'PO_STATUS', 'PO_PAYMENT', 'SUPPLIER_PAYMENT_RECORDED', 'PURCHASE_RETURN', 'DELETE_PO', 'RECEIVE_PO')
+                       AND (
+                         COALESCE(a.details->>'po_id', '') = $2
+                         OR COALESCE(a.details->>'purchase_order_id', '') = $2
+                         OR ($3 <> '' AND LOWER(COALESCE(a.details->>'reference_no', '')) = LOWER($3))
+                         OR ($3 <> '' AND a.action = 'PURCHASE_RETURN' AND LOWER(COALESCE(a.details->>'reason', '')) LIKE '%' || LOWER($3) || '%')
+                       )
+                     ORDER BY a.created_at DESC
+                     LIMIT 50`,
+                    [tenantId, String(po.id), poRef]
+                ),
+                poRef ? pool.query(
+                    `SELECT sa.id, sa.product_barcode, sa.quantity_adjusted, sa.reason, sa.created_at,
+                            COALESCE(p.name, sa.product_barcode) AS product_name,
+                            COALESCE(u.name, u.username, 'Staff') AS user_name
+                     FROM stock_adjustments sa
+                     LEFT JOIN products p ON p.barcode = sa.product_barcode AND COALESCE(p.tenant_id, 1) = $1
+                     LEFT JOIN users u ON sa.approver_id = u.id
+                     WHERE COALESCE(sa.tenant_id, 1) = $1
+                       AND sa.adjustment_type = 'Purchase Return'
+                       AND LOWER(COALESCE(sa.reason, '')) LIKE '%' || LOWER($2) || '%'
+                     ORDER BY sa.created_at DESC
+                     LIMIT 30`,
+                    [tenantId, poRef]
+                ).catch(() => ({ rows: [] })) : Promise.resolve({ rows: [] })
+            ]);
+            const events = [];
+            for (const ev of logRes.rows) {
+                const d = (ev.details && typeof ev.details === 'object') ? ev.details : {};
+                const act = String(ev.action || '');
+                let label = act.replace(/_/g, ' ');
+                let tone = 'info';
+                let summary = '';
+                if (act === 'CREATE_PO') {
+                    label = 'Created'; tone = 'neutral';
+                    summary = [d.purchase_status, d.total != null ? `GH₵ ${Number(d.total).toFixed(2)}` : ''].filter(Boolean).join(' · ') || 'Purchase order created';
+                } else if (act === 'EDIT_PO') {
+                    label = 'Edited'; tone = 'warning';
+                    summary = [d.purchase_status, d.total != null ? `GH₵ ${Number(d.total).toFixed(2)}` : '', d.note].filter(Boolean).join(' · ') || 'Purchase order updated';
+                } else if (act === 'PO_STATUS') {
+                    label = 'Status'; tone = 'info';
+                    const st = d.changes && d.changes.status;
+                    summary = st ? `${st.from || '—'} → ${st.to || '—'}` : 'Status updated';
+                } else if (act === 'PO_PAYMENT' || act === 'SUPPLIER_PAYMENT_RECORDED') {
+                    label = 'Payment'; tone = 'success';
+                    summary = [d.amount != null ? `GH₵ ${Number(d.amount).toFixed(2)}` : '', d.payment_method, d.note].filter(Boolean).join(' · ') || 'Payment recorded';
+                } else if (act === 'PURCHASE_RETURN') {
+                    label = 'Return'; tone = 'purple';
+                    summary = [d.product, d.change, d.total != null ? `GH₵ ${Number(d.total).toFixed(2)}` : '', d.reason].filter(Boolean).join(' · ') || 'Purchase returned';
+                } else if (act === 'RECEIVE_PO') {
+                    label = 'Received'; tone = 'success';
+                    summary = 'Goods received into stock';
+                } else if (act === 'DELETE_PO') {
+                    label = 'Deleted'; tone = 'danger';
+                    summary = 'Purchase order deleted';
+                }
+                events.push({ id: 'log-' + ev.id, action: act, label, tone, by: ev.user_name || 'Staff', at: ev.created_at, summary });
+            }
+            for (const adj of retAdjRes.rows) {
+                const dup = events.some(x => x.action === 'PURCHASE_RETURN' && Math.abs(new Date(x.at) - new Date(adj.created_at)) < 15000);
+                if (!dup) {
+                    events.push({
+                        id: 'adj-' + adj.id, action: 'PURCHASE_RETURN', label: 'Return', tone: 'purple',
+                        by: adj.user_name || 'Staff', at: adj.created_at,
+                        summary: `${adj.product_name} (${Number(adj.quantity_adjusted || 0)}) · ${String(adj.reason || '')}`
+                    });
+                }
+            }
+            events.sort((a, b) => new Date(b.at) - new Date(a.at));
+            po.activities = events;
+        } catch (actErr) {
+            console.warn('GET /api/purchase-orders/:id activity lookup skipped:', actErr.message);
+        }
 
         res.json(po);
     } catch (err) { res.status(500).json({ message: 'Server error' }); }
