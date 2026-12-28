@@ -1064,10 +1064,6 @@ router.post('/api/pos/checkout', authenticateToken, requirePermission('sales', '
             }
             if (totalCreditIncurred > 0.009) {
                 const newBal = Number(cust.current_balance || 0) + totalCreditIncurred;
-                if (newBal > Number(cust.credit_limit || 0)) {
-                    await client.query('ROLLBACK');
-                    return res.status(400).json({ message: `Credit limit exceeded (limit: GH₵ ${Number(cust.credit_limit || 0).toFixed(2)})` });
-                }
                 await client.query('UPDATE customers SET current_balance = $1 WHERE id = $2', [newBal, parsedCustId]);
             }
             if (storeCreditUsed > 0) {

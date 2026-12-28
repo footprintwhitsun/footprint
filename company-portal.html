@@ -2348,7 +2348,7 @@ tr:last-child td {
 
                 <div id="quickCreditStatus" class="credit-status-card">
                     <h4 id="qcCustomerName" style="margin-bottom: 10px; color: var(--primary-color);">Customer Name</h4>
-                    <div class="credit-stat-row">
+                    <div class="credit-stat-row" style="display:none;">
                         <span>Credit Limit:</span>
                         <span id="qcLimit">--</span>
                     </div>
@@ -2360,15 +2360,15 @@ tr:last-child td {
                         <span>Total for this Sale:</span>
                         <span id="qcSaleTotal" style="color: var(--primary-color);">--</span>
                     </div>
-                    <div class="credit-stat-row">
+                    <div class="credit-stat-row" style="display:none;">
                         <span>Remaining Balance:</span>
                         <span id="qcRemaining">--</span>
                     </div>
                 </div>
 
-                <div id="qcLimitAlert" class="credit-alert">
+                <div id="qcLimitAlert" class="credit-alert" style="display:none;">
                     <i class="fas fa-exclamation-circle"></i>
-                    <span><strong>Limit Exceeded:</strong> This client does not have enough available credit for this sale.</span>
+                    <span></span>
                 </div>
 
                 <div style="margin-top: 25px; display: flex; gap: 10px;">
@@ -2801,21 +2801,13 @@ function selectQuickCreditCustomer(id) {
     
     document.getElementById('quickCreditStatus').style.display = 'block';
     
-    // Strict Enforcement
+    // Credit limits removed: always allow proceeding directly
     const alert = document.getElementById('qcLimitAlert');
     const btn = document.getElementById('btnConfirmQuickCredit');
-    
-    if (remaining < 0) {
-        alert.style.display = 'flex';
-        btn.disabled = true;
-        btn.style.background = '#94a3b8'; // gray
-        btn.textContent = "Limit Exceeded";
-    } else {
-        alert.style.display = 'none';
-        btn.disabled = false;
-        btn.style.background = '#f59e0b'; // brand gradient
-        btn.textContent = "Confirm & Bill to Credit";
-    }
+    if (alert) alert.style.display = 'none';
+    btn.disabled = false;
+    btn.style.background = '#f59e0b';
+    btn.textContent = "Confirm & Bill to Credit";
 }
 
 async function processQuickCreditSale() {

@@ -2387,12 +2387,12 @@
                 <div id="selectedCustomerCard" class="selected-customer-card">
                     <h4 id="ccName" style="margin:0 0 10px 0; color:#111216;">Customer Name</h4>
                     <div class="customer-detail-row"><span>Phone:</span> <span id="ccPhone">-</span></div>
-                    <div class="customer-detail-row"><span>Credit Limit:</span> <span id="ccLimit"
+                    <div class="customer-detail-row" style="display:none;"><span>Credit Limit:</span> <span id="ccLimit"
                             class="limit-badge">--</span></div>
                     <div class="customer-detail-row"><span>Current Debt:</span> <span id="ccDebt"
                             style="color:#d72c0d; font-weight:600;">--</span></div>
                     <div class="customer-detail-row"
-                        style="margin-top:5px; border-top:1px dashed #d1d5db; padding-top:6px;">
+                        style="display:none; margin-top:5px; border-top:1px dashed #d1d5db; padding-top:6px;">
                         <strong>Available Credit:</strong> <strong id="ccAvailable" style="color:#108043;">--</strong>
                     </div>
                 </div>
@@ -5329,22 +5329,11 @@
 
             document.getElementById('selectedCustomerCard').style.display = 'block';
 
-            // Check if sale is possible using safe currency parser
-            const saleTotal = parseCurrency(document.getElementById('creditSaleTotal').textContent);
+            // Credit limits removed: always allow proceeding directly
             const btn = document.getElementById('btnConfirmCredit');
-
-            if (available >= saleTotal) {
-                btn.disabled = false;
-                btn.textContent = "Confirm Credit Sale";
-                btn.style.background = "#27ae60"; // Green
-            } else {
-                // Since manager authorized, maybe allow override? 
-                // For now, let's allow it but warn, or strictly block. 
-                // Based on "apply the credit", let's assume manager auth allows override.
-                btn.disabled = false;
-                btn.textContent = "Limit exceeded: confirm anyway";
-                btn.style.background = "#f39c12"; // Orange
-            }
+            btn.disabled = false;
+            btn.textContent = "Confirm Credit Sale";
+            btn.style.background = "#27ae60";
         }
 
         async function processCreditSale() {

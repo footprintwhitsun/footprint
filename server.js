@@ -14327,11 +14327,7 @@ app.post('/api/company/quick-sale', authenticateToken, requireRole(COMPANY_PORTA
                     return res.status(404).json({ message: 'Customer not found' });
                 }
                 const cust = custRes.rows[0];
-                const newBalance = parseFloat(cust.current_balance || 0) + authoritativeTotal;
-                if (newBalance > parseFloat(cust.credit_limit || 0)) {
-                    await client.query('ROLLBACK');
-                    return res.status(400).json({ message: 'Credit limit exceeded' });
-                }
+                // Credit limits are disabled: always proceed and update customer balance
                 await client.query(
                     'UPDATE customers SET current_balance = COALESCE(current_balance, 0) + $1 WHERE id = $2 AND COALESCE(tenant_id, 1) = $3',
                     [authoritativeTotal, customer_id, tenantId]

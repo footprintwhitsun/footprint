@@ -309,19 +309,14 @@
                         <button data-onclick="clearCreditCustomer()" style="background:none; border:none; color:#c62828; cursor:pointer; font-size:12px;">Change</button>
                     </div>
                     <div class="customer-detail-row"><span>Phone:</span> <span id="ccPhone">-</span></div>
-                    <div class="customer-detail-row"><span>Credit Limit:</span> <span id="ccLimit">--</span></div>
+                    <div class="customer-detail-row" style="display:none;"><span>Credit Limit:</span> <span id="ccLimit">--</span></div>
                     <div class="customer-detail-row"><span>Current Debt:</span> <span id="ccDebt" style="color:#c62828;">--</span></div>
-                    <div class="customer-detail-row" style="border-top:1px dashed #ccc; padding-top:5px; margin-top:5px;">
+                    <div class="customer-detail-row" style="display:none; border-top:1px dashed #ccc; padding-top:5px; margin-top:5px;">
                         <strong>Available:</strong> <strong id="ccAvailable" style="color:#27ae60;">--</strong>
                     </div>
                 </div>
 
-                <div id="creditOverrideUI" style="display:none; text-align: center; margin-top: 10px; padding-top: 10px; border-top: 1px dashed #ddd;">
-                    <p style="color: #c62828; font-size: 13px; margin-bottom: 10px;">Credit limit exceeded.</p>
-                    <button type="button" data-onclick="requestOverride()" style="background: #f39c12; color: white; border: none; padding: 10px 20px; border-radius: 6px; cursor: pointer; font-weight: 600;">
-                        <i class="fas fa-user-shield"></i> Request Manager Override
-                    </button>
-                </div>
+                <div id="creditOverrideUI" style="display:none;"></div>
             </div>
 
             <button id="confirmBtn" class="btn-confirm" data-onclick="processPayment()" disabled>Confirm Payment</button>
@@ -519,23 +514,10 @@
                 const ref = document.getElementById('cardRef').value.trim();
                 btn.disabled = ref.length < 4;
             } else if (selectedMethod === 'credit') {
+                // Credit limits removed: allow proceeding once a customer is selected
                 const overrideUI = document.getElementById('creditOverrideUI');
-                
-                if (!currentCustomer) {
-                    btn.disabled = true;
-                    if(overrideUI) overrideUI.style.display = 'none';
-                } else {
-                    const available = parseFloat(currentCustomer.credit_limit) - parseFloat(currentCustomer.current_balance);
-                    const hasCredit = available >= totalDue;
-                    
-                    if (hasCredit || overrideApproved) {
-                        btn.disabled = false;
-                        if(overrideUI) overrideUI.style.display = 'none';
-                    } else {
-                        btn.disabled = true;
-                        if(overrideUI) overrideUI.style.display = 'block';
-                    }
-                }
+                if (overrideUI) overrideUI.style.display = 'none';
+                btn.disabled = !currentCustomer;
             }
         }
 
