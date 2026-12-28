@@ -191,7 +191,7 @@
     <script src="instant-nav.js"></script>
     <link rel="stylesheet" href="sidebar.css">
     <script src="/layout.js"></script>
-    <script src="/ui-components.js"></script>
+    <script src="/ui-components.js?v=20"></script>
     <link rel="stylesheet" href="/portal-skin.css">
     <style id="credit-face">
         .btn-add { border-radius: 8px !important; height: 40px; box-shadow: none !important; margin: 16px 24px 0 auto !important; }
@@ -284,6 +284,7 @@
                     <option value="25">25</option>
                     <option value="50">50</option>
                     <option value="100">100</option>
+                    <option value="500" selected>500</option>
                     <option value="all">All</option>
                 </select>
                 <span id="pageInfo" style="font-size: 13px; color: #666;">Page 1 of 1</span>
@@ -538,7 +539,7 @@
         let allCustomers = [];
         let filteredCustomers = [];
         let currentPage = 1;
-        let rowsPerPage = 10;
+        let rowsPerPage = 500;
         let currentVatRate = 0.125; // Default VAT rate, will be updated from settings
 
         async function loadCustomers() {
@@ -630,7 +631,7 @@
 
         function changeRowsPerPage() {
             const v = document.getElementById('rowsPerPage').value;
-            rowsPerPage = v === 'all' ? 100000 : (parseInt(v, 10) || 10);
+            rowsPerPage = v === 'all' ? 100000 : (parseInt(v, 10) || 500);
             currentPage = 1;
             renderTable();
         }

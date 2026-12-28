@@ -10,7 +10,7 @@
     <script data-lazy-src="/vendor/xlsx-0.20.2.full.min.js"></script>
     <script src="/auth-guard.js"></script>
     <script src="/layout.js"></script>
-    <script src="/ui-components.js"></script>
+    <script src="/ui-components.js?v=20"></script>
     <style>
         .app-shell { display: flex; min-height: 100vh; }
         .main-content { flex: 1; margin-left: var(--sidebar-width); min-width: 0; display: flex; flex-direction: column; }
@@ -626,7 +626,7 @@
             const filtered = query
                 ? allProducts.filter(p => `${p.name || ''} ${p.barcode || ''} ${p.brand || ''}`.toLowerCase().includes(query))
                 : allProducts;
-            const effSize = pageSize === 'all' ? Math.max(1, filtered.length) : Number(pageSize || 25);
+            const effSize = pageSize === 'all' ? Math.max(1, filtered.length) : Number(pageSize || 500);
             const totalPages = Math.max(1, Math.ceil(filtered.length / effSize));
             if (page > totalPages) page = totalPages;
             const start = (page - 1) * effSize;

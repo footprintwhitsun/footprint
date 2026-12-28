@@ -1285,9 +1285,9 @@
             searchPlaceholder = 'Search...',
             exportFilename = 'okwesiwa-report.xlsx',
             printTitle = '',
-            pageSize = 500,
             emptyText = 'No matching records found.'
         } = opts;
+        let pageSize = opts.pageSize ?? 500;
 
         // Place trailing Action/Actions button column on the left (matching List Purchases & All Sales)
         const columns = Array.isArray(rawColumns) ? rawColumns.slice() : [];
@@ -1413,7 +1413,7 @@
             });
 
             const filtered = getFiltered();
-            const effPageSize = pageSize === 'all' ? Math.max(1, filtered.length) : Number(pageSize || 25);
+            const effPageSize = pageSize === 'all' ? Math.max(1, filtered.length) : Number(pageSize || 500);
             const totalPages = Math.max(1, Math.ceil(filtered.length / effPageSize));
             if (page > totalPages) page = totalPages;
             const startIdx = (page - 1) * effPageSize;
@@ -1749,7 +1749,7 @@
                     autoPager.style.display = 'none';
                     return;
                 }
-                const effSize = autoPageSize === 'all' ? dataRows.length : Number(autoPageSize || 25);
+                const effSize = autoPageSize === 'all' ? dataRows.length : Number(autoPageSize || 500);
                 const totalPages = Math.max(1, Math.ceil(dataRows.length / effSize));
                 if (autoPage > totalPages) autoPage = totalPages;
                 const start = (autoPage - 1) * effSize;

@@ -8,7 +8,7 @@
     <link rel="stylesheet" href="/sidebar.css">
     <script src="/auth-guard.js"></script>
     <script src="/layout.js"></script>
-    <script src="/ui-components.js"></script>
+    <script src="/ui-components.js?v=20"></script>
     <script src="/vendor/xlsx-0.20.2.full.min.js" defer></script>
     <style>
         .app-shell { display: flex; min-height: 100vh; }
@@ -1003,7 +1003,7 @@
                 syncStats(list);
                 return;
             }
-            const effSize = bpPageSize === 'all' ? list.length : Number(bpPageSize || 25);
+            const effSize = bpPageSize === 'all' ? list.length : Number(bpPageSize || 500);
             const totalPages = Math.max(1, Math.ceil(list.length / effSize));
             if (bpPage > totalPages) bpPage = totalPages;
             const startIdx = (bpPage - 1) * effSize;

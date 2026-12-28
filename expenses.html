@@ -10,7 +10,7 @@
     <script data-lazy-src="/vendor/xlsx-0.20.2.full.min.js"></script>
     <script src="/auth-guard.js"></script>
     <script src="/layout.js"></script>
-    <script src="/ui-components.js"></script>
+    <script src="/ui-components.js?v=20"></script>
     <style>
         .app-shell { display: flex; min-height: 100vh; }
         .main-content { flex: 1; margin-left: var(--sidebar-width); min-width: 0; display: flex; flex-direction: column; }
@@ -319,7 +319,7 @@
     function drawList() {
         const filtered = getFilteredExpenses();
         const totalCount = filtered.length;
-        const pageSize = listState.pageSize === 'all' ? Math.max(1, totalCount) : Number(listState.pageSize || 25);
+        const pageSize = listState.pageSize === 'all' ? Math.max(1, totalCount) : Number(listState.pageSize || 500);
         const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
         if (listState.page > totalPages) listState.page = totalPages;
         const startIdx = totalCount === 0 ? 0 : (listState.page - 1) * pageSize;
@@ -1052,7 +1052,7 @@
             ? mainCategories.filter(c => (`${c.name} ${c.code || ''}`).toLowerCase().includes(q))
             : mainCategories;
         const totalCount = filtered.length;
-        const pageSize = catState.pageSize === 'all' ? Math.max(1, totalCount) : Number(catState.pageSize || 25);
+        const pageSize = catState.pageSize === 'all' ? Math.max(1, totalCount) : Number(catState.pageSize || 500);
         const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
         if (catState.page > totalPages) catState.page = totalPages;
         const startIdx = totalCount === 0 ? 0 : (catState.page - 1) * pageSize;
@@ -1085,7 +1085,7 @@
             return (`${c.name} ${c.code || ''} ${c.parent_name || ''}`).toLowerCase().includes(sq);
         });
         const subTotalCount = subFiltered.length;
-        const subPageSize = subCatState.pageSize === 'all' ? Math.max(1, subTotalCount) : Number(subCatState.pageSize || 25);
+        const subPageSize = subCatState.pageSize === 'all' ? Math.max(1, subTotalCount) : Number(subCatState.pageSize || 500);
         const subTotalPages = Math.max(1, Math.ceil(subTotalCount / subPageSize));
         if (subCatState.page > subTotalPages) subCatState.page = subTotalPages;
         const subStartIdx = subTotalCount === 0 ? 0 : (subCatState.page - 1) * subPageSize;

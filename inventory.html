@@ -647,7 +647,7 @@
         .sidebar-logout-btn { margin-left: auto; flex-shrink: 0; background: none; border: none; color: rgba(255,255,255,0.65); cursor: pointer; padding: 7px; border-radius: 6px; font-size: 16px; line-height: 1; transition: color 0.2s ease, background 0.2s ease; } .sidebar-logout-btn:hover { color: white; background: rgba(220,53,69,0.6); }
         </style>
     <script src="/layout.js"></script>
-    <script src="/ui-components.js"></script>
+    <script src="/ui-components.js?v=20"></script>
     <script src="/vendor/rich-editor.js" defer></script>
     <link rel="stylesheet" href="/portal-skin.css">
     <script src="/okw-events.js"></script>
@@ -801,6 +801,7 @@
                     <option value="25">25</option>
                     <option value="50">50</option>
                     <option value="100">100</option>
+                    <option value="500" selected>500</option>
                     <option value="all">All</option>
                 </select>
                 <span id="stockPageInfo" style="font-size: 13px; color: #666;">Page 1 of 1</span>
@@ -852,6 +853,7 @@
                     <option value="25">25</option>
                     <option value="50">50</option>
                     <option value="100">100</option>
+                    <option value="500" selected>500</option>
                     <option value="all">All</option>
                 </select>
                 <span id="supPageInfo" style="font-size: 13px; color: #666;">Page 1 of 1</span>
@@ -1002,6 +1004,7 @@
                     <option value="25">25</option>
                     <option value="50">50</option>
                     <option value="100">100</option>
+                    <option value="500" selected>500</option>
                     <option value="all">All</option>
                 </select>
                 <span id="recvPageInfo" style="font-size: 13px; color: #666;">Page 1 of 1</span>
@@ -1044,6 +1047,7 @@
                     <option value="25">25</option>
                     <option value="50">50</option>
                     <option value="100">100</option>
+                    <option value="500" selected>500</option>
                     <option value="all">All</option>
                 </select>
                 <span id="transPageInfo" style="font-size: 13px; color: #666;">Page 1 of 1</span>
@@ -1126,6 +1130,7 @@
                     <option value="25">25</option>
                     <option value="50">50</option>
                     <option value="100">100</option>
+                    <option value="500" selected>500</option>
                     <option value="all">All</option>
                 </select>
                 <span id="analPageInfo" style="font-size: 13px; color: #666;">Page 1 of 1</span>
@@ -1163,6 +1168,7 @@
                     <option value="25">25</option>
                     <option value="50">50</option>
                     <option value="100">100</option>
+                    <option value="500" selected>500</option>
                     <option value="all">All</option>
                 </select>
                 <span id="barPageInfo" style="font-size: 13px; color: #666;">Page 1 of 1</span>
@@ -1235,6 +1241,7 @@
                     <option value="25">25</option>
                     <option value="50">50</option>
                     <option value="100">100</option>
+                    <option value="500" selected>500</option>
                     <option value="all">All</option>
                 </select>
                 <span id="catPageInfo" style="font-size: 13px; color: #666;">Page 1 of 1</span>
@@ -1284,6 +1291,7 @@
                     <option value="25">25</option>
                     <option value="50">50</option>
                     <option value="100">100</option>
+                    <option value="500" selected>500</option>
                     <option value="all">All</option>
                 </select>
                 <span id="takePageInfo" style="font-size: 13px; color: #666;">Page 1 of 1</span>
@@ -1412,6 +1420,7 @@
                     <option value="25">25</option>
                     <option value="50">50</option>
                     <option value="100">100</option>
+                    <option value="500" selected>500</option>
                     <option value="all">All</option>
                 </select>
                 <span id="negPageInfo" style="font-size: 13px; color: #666;">Page 1 of 1</span>
@@ -2231,17 +2240,17 @@
         let currentUser = null; // Add current user tracking
 
         // Pagination Globals
-        let categories = []; let filteredCategories = []; let catPage = 1; let catRows = 10;
-        let filteredSuppliers = []; let supPage = 1; let supRows = 10;
-        let filteredStock = []; let stockPage = 1; let stockRows = 10;
+        let categories = []; let filteredCategories = []; let catPage = 1; let catRows = 500;
+        let filteredSuppliers = []; let supPage = 1; let supRows = 500;
+        let filteredStock = []; let stockPage = 1; let stockRows = 500;
         let filteredPOs = []; let poPage = 1; let poRows = 500;
-        let filteredReceiving = []; let recvPage = 1; let recvRows = 10;
-        let transfers = []; let filteredTransfers = []; let transPage = 1; let transRows = 10;
-        let filteredAnalytics = []; let analPage = 1; let analRows = 10;
-        let filteredBarcodes = []; let barPage = 1; let barRows = 10;
-        let filteredStockTake = []; let takePage = 1; let takeRows = 10;
-        let filteredShelf = []; let shelfPage = 1; let shelfRows = 10;
-        let negativeStockItems = []; let filteredNegative = []; let negPage = 1; let negRows = 10;
+        let filteredReceiving = []; let recvPage = 1; let recvRows = 500;
+        let transfers = []; let filteredTransfers = []; let transPage = 1; let transRows = 500;
+        let filteredAnalytics = []; let analPage = 1; let analRows = 500;
+        let filteredBarcodes = []; let barPage = 1; let barRows = 500;
+        let filteredStockTake = []; let takePage = 1; let takeRows = 500;
+        let filteredShelf = []; let shelfPage = 1; let shelfRows = 500;
+        let negativeStockItems = []; let filteredNegative = []; let negPage = 1; let negRows = 500;
 
         // PO State
         let poItems = [];
@@ -2263,37 +2272,37 @@
 
         // Generic Pagination Handlers
         function changeCatPage(d) { catPage += d; renderCategoryTable(); }
-        function changeCatRows() { const _v = document.getElementById('catRowsPerPage').value; catRows = _v === 'all' ? 100000 : (parseInt(_v, 10) || 10); catPage = 1; renderCategoryTable(); }
+        function changeCatRows() { const _v = document.getElementById('catRowsPerPage').value; catRows = _v === 'all' ? 100000 : (parseInt(_v, 10) || 500); catPage = 1; renderCategoryTable(); }
         
         function changeSupPage(d) { supPage += d; renderSupplierTable(); }
-        function changeSupRows() { const _v = document.getElementById('supRowsPerPage').value; supRows = _v === 'all' ? 100000 : (parseInt(_v, 10) || 10); supPage = 1; renderSupplierTable(); }
+        function changeSupRows() { const _v = document.getElementById('supRowsPerPage').value; supRows = _v === 'all' ? 100000 : (parseInt(_v, 10) || 500); supPage = 1; renderSupplierTable(); }
         
         function changeStockPage(d) { stockPage += d; loadInventory(); }
-        function changeStockRows() { const _v = document.getElementById('stockRowsPerPage').value; stockRows = _v === 'all' ? 'all' : (parseInt(_v, 10) || 10); stockPage = 1; loadInventory(); }
+        function changeStockRows() { const _v = document.getElementById('stockRowsPerPage').value; stockRows = _v === 'all' ? 'all' : (parseInt(_v, 10) || 500); stockPage = 1; loadInventory(); }
         
         function changePoPage(d) { poPage += d; renderPOTable(); }
-        function changePoRows() { const _v = document.getElementById('poRowsPerPage').value; poRows = _v === 'all' ? 100000 : (parseInt(_v, 10) || 10); poPage = 1; renderPOTable(); }
+        function changePoRows() { const _v = document.getElementById('poRowsPerPage').value; poRows = _v === 'all' ? 100000 : (parseInt(_v, 10) || 500); poPage = 1; renderPOTable(); }
         
         function changeRecvPage(d) { recvPage += d; renderReceivingTable(); }
-        function changeRecvRows() { const _v = document.getElementById('recvRowsPerPage').value; recvRows = _v === 'all' ? 100000 : (parseInt(_v, 10) || 10); recvPage = 1; renderReceivingTable(); }
+        function changeRecvRows() { const _v = document.getElementById('recvRowsPerPage').value; recvRows = _v === 'all' ? 100000 : (parseInt(_v, 10) || 500); recvPage = 1; renderReceivingTable(); }
         
         function changeTransPage(d) { transPage += d; renderTransferTable(); }
-        function changeTransRows() { const _v = document.getElementById('transRowsPerPage').value; transRows = _v === 'all' ? 100000 : (parseInt(_v, 10) || 10); transPage = 1; renderTransferTable(); }
+        function changeTransRows() { const _v = document.getElementById('transRowsPerPage').value; transRows = _v === 'all' ? 100000 : (parseInt(_v, 10) || 500); transPage = 1; renderTransferTable(); }
         
         function changeTakePage(d) { takePage += d; renderStockTakeTable(); }
-        function changeTakeRows() { const _v = document.getElementById('takeRowsPerPage').value; takeRows = _v === 'all' ? 100000 : (parseInt(_v, 10) || 10); takePage = 1; renderStockTakeTable(); }
+        function changeTakeRows() { const _v = document.getElementById('takeRowsPerPage').value; takeRows = _v === 'all' ? 100000 : (parseInt(_v, 10) || 500); takePage = 1; renderStockTakeTable(); }
         
         function changeShelfPage(d) { shelfPage += d; renderBatchTable(); }
-        function changeShelfRows() { const _v = document.getElementById('shelfRowsPerPage').value; shelfRows = _v === 'all' ? 100000 : (parseInt(_v, 10) || 10); shelfPage = 1; renderBatchTable(); }
+        function changeShelfRows() { const _v = document.getElementById('shelfRowsPerPage').value; shelfRows = _v === 'all' ? 100000 : (parseInt(_v, 10) || 500); shelfPage = 1; renderBatchTable(); }
         
         function changeNegPage(d) { negPage += d; renderNegativeTable(); }
-        function changeNegRows() { const _v = document.getElementById('negRowsPerPage').value; negRows = _v === 'all' ? 100000 : (parseInt(_v, 10) || 10); negPage = 1; renderNegativeTable(); }
+        function changeNegRows() { const _v = document.getElementById('negRowsPerPage').value; negRows = _v === 'all' ? 100000 : (parseInt(_v, 10) || 500); negPage = 1; renderNegativeTable(); }
         
         function changeAnalPage(d) { analPage += d; renderAnalyticsTable(filteredAnalytics); }
-        function changeAnalRows() { const _v = document.getElementById('analRowsPerPage').value; analRows = _v === 'all' ? 100000 : (parseInt(_v, 10) || 10); analPage = 1; renderAnalyticsTable(filteredAnalytics); }
+        function changeAnalRows() { const _v = document.getElementById('analRowsPerPage').value; analRows = _v === 'all' ? 100000 : (parseInt(_v, 10) || 500); analPage = 1; renderAnalyticsTable(filteredAnalytics); }
         
         function changeBarPage(d) { barPage += d; renderBarcodeTable(); }
-        function changeBarRows() { const _v = document.getElementById('barRowsPerPage').value; barRows = _v === 'all' ? 100000 : (parseInt(_v, 10) || 10); barPage = 1; renderBarcodeTable(); }
+        function changeBarRows() { const _v = document.getElementById('barRowsPerPage').value; barRows = _v === 'all' ? 100000 : (parseInt(_v, 10) || 500); barPage = 1; renderBarcodeTable(); }
 
         // Initialize current user from localStorage or session
         function initializeCurrentUser() {
@@ -5589,7 +5598,7 @@ document.getElementById('btnCloseSupStmt').addEventListener('click', function(){
         function renderPOTable() {
             const tbody = document.getElementById('poTable');
             const rowsSel = document.getElementById('poRowsPerPage');
-            if (rowsSel) poRows = parseInt(rowsSel.value, 10) || 25;
+            if (rowsSel) poRows = parseInt(rowsSel.value, 10) || 500;
             const start = (poPage - 1) * poRows;
             const end = start + poRows;
             const pageData = filteredPOs.slice(start, end);
@@ -8228,7 +8237,7 @@ document.getElementById('btnCloseSupStmt').addEventListener('click', function(){
         }
 
         let returnsPage = 1;
-        let returnsRows = 10;
+        let returnsRows = 500;
 
         async function loadReturns() {
             try {
@@ -8403,7 +8412,7 @@ document.getElementById('btnCloseSupStmt').addEventListener('click', function(){
             renderReturnsTable();
         }
 
-        function changeReturnsRows() { const _v = document.getElementById('returnsRowsPerPage').value; returnsRows = _v === 'all' ? 100000 : (parseInt(_v, 10) || 10);
+        function changeReturnsRows() { const _v = document.getElementById('returnsRowsPerPage').value; returnsRows = _v === 'all' ? 100000 : (parseInt(_v, 10) || 500);
             returnsPage = 1;
             renderReturnsTable();
         }

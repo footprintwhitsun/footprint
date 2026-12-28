@@ -12,7 +12,7 @@
     <script src="/auth-guard.js"></script>
     <script src="/currency.js"></script>
     <script src="/layout.js"></script>
-    <script src="/ui-components.js"></script>
+    <script src="/ui-components.js?v=20"></script>
     <style>
         .app-shell { display: flex; min-height: 100vh; }
         .main-content { flex: 1; margin-left: var(--sidebar-width); min-width: 0; display: flex; flex-direction: column; }
@@ -356,7 +356,7 @@
                 if (pagerBottom) pagerBottom.style.display = 'none';
                 return;
             }
-            const effSize = ytdPageSize === 'all' ? filtered.length : Number(ytdPageSize || 25);
+            const effSize = ytdPageSize === 'all' ? filtered.length : Number(ytdPageSize || 500);
             const totalPages = Math.max(1, Math.ceil(filtered.length / effSize));
             if (ytdPage > totalPages) ytdPage = totalPages;
             const startIdx = (ytdPage - 1) * effSize;
@@ -709,7 +709,7 @@
                                 ? raw.filter(r => String(r.label || "").toLowerCase().includes(searchQ))
                                 : raw;
                             const totalCount = filtered.length;
-                            const effSize = pageSize === "all" ? Math.max(1, totalCount) : Number(pageSize || 25);
+                            const effSize = pageSize === "all" ? Math.max(1, totalCount) : Number(pageSize || 500);
                             const totalPages = Math.max(1, Math.ceil(totalCount / effSize));
                             if (page > totalPages) page = totalPages;
                             const start = totalCount === 0 ? 0 : (page - 1) * effSize;
@@ -1030,7 +1030,7 @@
                                 ? raw.filter(r => Object.values(r).join(" ").toLowerCase().includes(taxSearch))
                                 : raw;
                             const totalCount = filtered.length;
-                            const effSize = taxPageSize === "all" ? Math.max(1, totalCount) : Number(taxPageSize || 25);
+                            const effSize = taxPageSize === "all" ? Math.max(1, totalCount) : Number(taxPageSize || 500);
                             const totalPages = Math.max(1, Math.ceil(totalCount / effSize));
                             if (taxPage > totalPages) taxPage = totalPages;
                             const start = totalCount === 0 ? 0 : (taxPage - 1) * effSize;

@@ -1339,7 +1339,7 @@ tr:last-child td {
     <script src="telemetry-guard.js"></script>
     <script src="instant-nav.js"></script>
     <script src="/layout.js"></script>
-    <script src="/ui-components.js"></script>
+    <script src="/ui-components.js?v=20"></script>
     <link rel="stylesheet" href="/portal-skin.css">
     <style id="company-face">
         .header-title h1 { margin: 0; font-size: 26px; }
@@ -1519,6 +1519,7 @@ tr:last-child td {
                             <option value="10">10</option>
                             <option value="25">25</option>
                             <option value="100">100</option>
+                            <option value="500" selected>500</option>
                         </select>
                         <span style="font-size: 14px; color: #666;">per page</span>
                     </div>
@@ -1800,6 +1801,7 @@ tr:last-child td {
                             <option value="10">10</option>
                             <option value="25">25</option>
                             <option value="100">100</option>
+                            <option value="500" selected>500</option>
                         </select>
                         <span style="font-size: 14px; color: #666;">per page</span>
                     </div>
@@ -2401,9 +2403,9 @@ let systemSettings = null;
 let allProforma = [];
 let allTransactions = [];
 let proformaPage = 1;
-let proformaLimit = 10;
+let proformaLimit = 500;
 let transactionsPage = 1;
-let transactionsLimit = 10;
+let transactionsLimit = 500;
 let activeProformaId = null; // Track if current cart is from a proforma
 
 // Generic Table Rendering with Pagination

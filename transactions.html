@@ -12,7 +12,7 @@
     <script src="/telemetry-guard.js"></script>
     <script src="/instant-nav.js"></script>
     <script src="/layout.js"></script>
-    <script src="/ui-components.js"></script>
+    <script src="/ui-components.js?v=20"></script>
     <link rel="stylesheet" href="/portal-skin.css">
     <style>
         .tx-kpis {
@@ -352,7 +352,7 @@
                 return;
             }
 
-            const effSize = rowsPerPage === 'all' ? list.length : Number(rowsPerPage || 25);
+            const effSize = rowsPerPage === 'all' ? list.length : Number(rowsPerPage || 500);
             const totalPages = Math.max(1, Math.ceil(list.length / effSize));
             if (currentPage > totalPages) currentPage = totalPages;
             const start = (currentPage - 1) * effSize;

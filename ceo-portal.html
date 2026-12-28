@@ -1476,7 +1476,7 @@
     <script src="telemetry-guard.js"></script>
     <script src="instant-nav.js"></script>
     <script src="/layout.js"></script>
-    <script src="/ui-components.js"></script>
+    <script src="/ui-components.js?v=20"></script>
     <link rel="stylesheet" href="/portal-skin.css">
     <style id="ceo-face">
         .kpi-icon, .kpi-sub i { display: none !important; }
@@ -2221,6 +2221,7 @@
                         <option value="25">25</option>
                         <option value="50">50</option>
                         <option value="100">100</option>
+                        <option value="500" selected>500</option>
                         <option value="all">All</option>
                     </select>
                     <span id="posPageInfo" style="font-size: 13px; color: #666;">Page 1 of 1</span>
@@ -2359,6 +2360,7 @@
                         <option value="25">25</option>
                         <option value="50">50</option>
                         <option value="100">100</option>
+                        <option value="500" selected>500</option>
                         <option value="all">All</option>
                     </select>
                     <span id="usersPageInfo" style="font-size: 13px; color: #666;">Page 1 of 1</span>
@@ -2497,6 +2499,7 @@
                         <option value="25">25</option>
                         <option value="50">50</option>
                         <option value="100">100</option>
+                        <option value="500" selected>500</option>
                         <option value="all">All</option>
                     </select>
                     <span id="auditPageInfo" style="font-size: 13px; color: #666;">Page 1 of 1</span>
@@ -2935,7 +2938,7 @@
         let allPortalUsers = [];
         let filteredPortalUsers = [];
         let usersCurrentPage = 1;
-        let usersRowsPerPage = 10;
+        let usersRowsPerPage = 500;
 
         let branchChartInstance = null;
         let trendChartInstance = null;
@@ -2968,12 +2971,12 @@
         let auditLogsData = [];
         let filteredAuditLogsData = [];
         let auditCurrentPage = 1;
-        let auditRowsPerPage = 10;
+        let auditRowsPerPage = 500;
 
         let opsBottlenecksPage = 1;
         let opsSuppliersPage = 1;
         let opsPOsPage = 1;
-        let opsPOsRowsPerPage = 10;
+        let opsPOsRowsPerPage = 500;
 
         let opsRevenueChartInstance = null;
         let opsTxnChartInstance = null;
@@ -3918,7 +3921,7 @@
 
         function changeUsersRowsPerPage() {
             const v = document.getElementById('usersRowsPerPage').value;
-            usersRowsPerPage = v === 'all' ? 100000 : (parseInt(v, 10) || 10);
+            usersRowsPerPage = v === 'all' ? 100000 : (parseInt(v, 10) || 500);
             usersCurrentPage = 1;
             renderUsersTable();
         }
@@ -4111,7 +4114,7 @@
 
         function changeAuditRowsPerPage() {
             const v = document.getElementById('auditRowsPerPage').value;
-            auditRowsPerPage = v === 'all' ? 100000 : (parseInt(v, 10) || 10);
+            auditRowsPerPage = v === 'all' ? 100000 : (parseInt(v, 10) || 500);
             auditCurrentPage = 1;
             renderAuditTable();
         }
@@ -4842,7 +4845,7 @@
 
         function changeOpsPOsRowsPerPage() {
             const v = document.getElementById('opsPOsRowsPerPage').value;
-            opsPOsRowsPerPage = v === 'all' ? 100000 : (parseInt(v, 10) || 10);
+            opsPOsRowsPerPage = v === 'all' ? 100000 : (parseInt(v, 10) || 500);
             opsPOsPage = 1;
             renderOpsPOsTable();
         }
