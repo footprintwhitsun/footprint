@@ -646,7 +646,11 @@
         const bTot = rd.brands_totals || { total_qty: 0, grand_total: 0 };
         const rangeLabel = `( ${fmtD(win.start_time)} - ${fmtD(win.end_time || new Date().toISOString())} )`;
 
-        const kvRow = (lbl, val, bold = false) => `<tr><td style="padding:${isMini ? '3px 2px' : '5px 8px'};border-bottom:1px solid ${isMini ? '#cbd5e1' : '#e2e8f0'};${bold ? 'font-weight:800;' : ''}">${escapeHtml(lbl)}</td><td style="padding:${isMini ? '3px 2px' : '5px 8px'};border-bottom:1px solid ${isMini ? '#cbd5e1' : '#e2e8f0'};text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap;${bold ? 'font-weight:800;' : 'font-weight:600;'}">${escapeHtml(fmtC(val))}</td></tr>`;
+        const kvRow = (lbl, val, tone = '') => {
+            const bg = tone === 'green' ? 'background:#dff0d8;' : (tone === 'cream' ? 'background:#fcf8e3;' : '');
+            const fw = tone ? 'font-weight:700;' : '';
+            return `<tr style="${bg}"><td style="padding:${isMini ? '4px 3px' : '6px 8px'};border-bottom:1px solid ${isMini ? '#cbd5e1' : '#e2e8f0'};${fw}">${escapeHtml(lbl)}</td><td style="padding:${isMini ? '4px 3px' : '6px 8px'};border-bottom:1px solid ${isMini ? '#cbd5e1' : '#e2e8f0'};text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap;${tone ? 'font-weight:800;' : 'font-weight:600;'}">${escapeHtml(fmtC(val))}</td></tr>`;
+        };
 
         const sectionsHtml = `
             <div class="sec">
@@ -657,7 +661,7 @@
                     ${kvRow('(+) Cash Received (Due Payment):', cd.cash_due_payments)}
                     ${kvRow('(-) Cash Refunds:', cd.cash_refunds)}
                     ${kvRow('(-) Cash Expenses:', cd.cash_expenses)}
-                    ${kvRow('Expected Cash in Drawer:', cd.expected_cash, true)}
+                    ${kvRow('Expected Cash in Drawer:', cd.expected_cash, 'green')}
                 </table>
             </div>
             <div class="sec">
@@ -665,12 +669,12 @@
                 <table>
                     ${kvRow('Gross Sales (Total Invoiced):', ss.gross_sales)}
                     ${kvRow('(-) Total Refund:', ss.total_refund)}
-                    ${kvRow('Net Sales:', ss.net_sales, true)}
+                    ${kvRow('Net Sales:', ss.net_sales, 'green')}
                 </table>
             </div>
             <div class="sec">
                 <h3>Payments Collected</h3>
-                ${pays.length ? `<table>${pays.map(p => kvRow(String(p.method || '').replace(/_/g, ' ').toUpperCase() + ':', p.amount)).join('')}</table>` : `<div class="muted">No data</div>`}
+                ${pays.length ? `<table>${pays.map(p => kvRow(String(p.method || '').replace(/_/g, ' ').toUpperCase() + ':', p.amount)).join('')}</table>` : `<div class="muted" style="text-align:center;">No data</div>`}
             </div>
             <div class="sec">
                 <h3>Outstanding Receivables</h3>
@@ -678,7 +682,7 @@
                     ${kvRow('Gross Sales (Total Invoiced):', rec.gross_sales)}
                     ${kvRow('(-) Total Collected:', rec.total_collected)}
                     ${kvRow("(-) Due Collected (for this register's sales):", rec.due_collected_for_register)}
-                    ${kvRow('Pending from Customers:', rec.pending_from_customers, true)}
+                    ${kvRow('Pending from Customers:', rec.pending_from_customers, 'cream')}
                 </table>
             </div>`;
 
@@ -722,11 +726,11 @@
                 .hdr .title { display: inline-block; margin-top: 6px; padding: 2px 10px; border: 1.5px solid #0f172a; font-weight: 800; font-size: ${isMini ? '11px' : '12.5px'}; letter-spacing: 0.04em; }
                 .range { text-align: center; font-weight: 700; font-size: ${isMini ? '10.5px' : '12.5px'}; margin: 6px 0 10px; }
                 .sec { margin-bottom: ${isMini ? '8px' : '14px'}; page-break-inside: avoid; }
-                .sec h3 { margin: 0 0 4px; font-size: ${isMini ? '11px' : '13px'}; font-weight: 800; color: ${isMini ? '#000' : '#273990'}; border-bottom: ${isMini ? '1px solid #000' : '1px solid #cbd5e1'}; padding-bottom: 2px; }
+                .sec h3 { margin: 0 0 4px; font-size: ${isMini ? '11px' : '13px'}; font-weight: 800; color: ${isMini ? '#000' : '#1e1b4b'}; border-bottom: ${isMini ? '1px solid #000' : '2px solid #1e1b4b'}; padding-bottom: 3px; }
                 table { width: 100%; border-collapse: collapse; }
-                table.grid th, table.grid td { border: 1px solid #cbd5e1; padding: 5px 7px; text-align: left; }
-                table.grid th { background: #f1f5f9; font-weight: 700; }
-                table.grid tfoot td { background: #f8fafc; font-weight: 800; }
+                table.grid th, table.grid td { border: 1px solid #e2e8f0; padding: 6px 8px; text-align: left; }
+                table.grid th { background: #f8fafc; font-weight: 700; }
+                table.grid tfoot td { background: #dff0d8; font-weight: 700; }
                 .num { text-align: right !important; font-variant-numeric: tabular-nums; white-space: nowrap; }
                 .muted { color: #64748b; padding: 4px 0; font-size: 11px; }
                 .meta { margin-top: 12px; padding-top: 8px; border-top: ${isMini ? '1px dashed #000' : '1.5px solid #0f172a'}; font-size: ${isMini ? '10.5px' : '12px'}; line-height: 1.6; }

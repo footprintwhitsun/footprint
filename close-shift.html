@@ -12,8 +12,8 @@
     <script src="/telemetry-guard.js"></script>
     <script src="/instant-nav.js"></script>
     <script src="/layout.js"></script>
-    <script src="/ui-components.js?v=32"></script>
-    <link rel="stylesheet" href="/portal-skin.css?v=30">
+    <script src="/ui-components.js?v=33"></script>
+    <link rel="stylesheet" href="/portal-skin.css?v=33">
     <style>
         .cs-wrap { max-width: 1240px; display: flex; flex-direction: column; gap: 18px; }
         .cs-kpis {
@@ -179,60 +179,77 @@
         </div>
 
         <div id="csMain" class="cs-wrap">
-            <section class="cs-kpis">
+            <section class="cs-kpis" style="display:none;">
                 <div class="cs-kpi">
                     <div class="cs-kpi-lbl">Starting Cash</div>
-                    <div id="startCash" class="cs-kpi-val"><span class="okw-sk-bar" style="width:90px;height:20px;"></span></div>
+                    <div id="startCash" class="cs-kpi-val">0.00</div>
                 </div>
                 <div class="cs-kpi">
                     <div class="cs-kpi-lbl">Cash Sales</div>
-                    <div id="cashSales" class="cs-kpi-val"><span class="okw-sk-bar" style="width:90px;height:20px;"></span></div>
+                    <div id="cashSales" class="cs-kpi-val">0.00</div>
                 </div>
                 <div class="cs-kpi highlight">
                     <div class="cs-kpi-lbl">Expected Cash</div>
-                    <div id="expectedCash" class="cs-kpi-val"><span class="okw-sk-bar" style="width:96px;height:20px;"></span></div>
+                    <div id="expectedCash" class="cs-kpi-val">0.00</div>
                 </div>
                 <div class="cs-kpi">
                     <div class="cs-kpi-lbl">Mobile Money</div>
-                    <div id="momoTotal" class="cs-kpi-val"><span class="okw-sk-bar" style="width:90px;height:20px;"></span></div>
+                    <div id="momoTotal" class="cs-kpi-val">0.00</div>
                 </div>
                 <div class="cs-kpi">
                     <div class="cs-kpi-lbl">Card Payments</div>
-                    <div id="cardTotal" class="cs-kpi-val"><span class="okw-sk-bar" style="width:90px;height:20px;"></span></div>
+                    <div id="cardTotal" class="cs-kpi-val">0.00</div>
                 </div>
             </section>
 
-            <section class="cs-card">
-                <form id="closeShiftForm" novalidate>
-                    <div class="cs-grid">
-                        <div class="cs-field">
-                            <label for="actualCash">Actual Cash Counted</label>
-                            <div class="cs-cash-row">
-                                <input type="number" id="actualCash" class="cs-cash-input" step="0.01" min="0" placeholder="0.00" required>
-                                <button type="button" id="btnMatchExpected" class="okw-btn okw-btn-outline" style="height:54px;white-space:nowrap;">Match Expected</button>
+            <form id="closeShiftForm" novalidate class="reg-sheet">
+                <div class="reg-sheet-hdr">
+                    <h2 id="csRegTitle">Current Register</h2>
+                    <a href="/pos" class="reg-sheet-close" title="Back to POS" aria-label="Close">&times;</a>
+                </div>
+                <div class="reg-sheet-body">
+                    <div id="csRegisterDetails">
+                        <div style="color:var(--muted,#64748b);font-size:13px;padding:12px 0;">Loading Current Register...</div>
+                    </div>
+
+                    <hr class="reg-divider">
+                    <div class="reg-close-inputs">
+                        <div class="reg-field">
+                            <label for="actualCash">Total Cash:*</label>
+                            <div style="display:flex;gap:6px;align-items:center;">
+                                <input type="number" id="actualCash" step="0.01" min="0" value="0.00" placeholder="0.00" required>
+                                <button type="button" id="btnMatchExpected" class="okw-btn okw-btn-outline" style="height:33px;padding:0 9px;font-size:11.5px;white-space:nowrap;" title="Fill with Expected Cash">Match</button>
                             </div>
-                            <div id="diffDisplay" class="cs-diff">
+                            <div id="diffDisplay" class="cs-diff" style="margin-top:6px;padding:4px 8px;font-size:11.5px;">
                                 <span>Variance</span>
                                 <span>—</span>
                             </div>
                         </div>
-
-                        <div class="cs-field">
-                            <label for="notes">Closing Notes (Optional)</label>
-                            <textarea id="notes" class="cs-textarea" placeholder="Explain any cash overage, shortage, or handover notes..."></textarea>
+                        <div class="reg-field">
+                            <label for="totalCardSlips">Total Card Slips:* <span class="reg-info" title="Number of card payment slips collected during this shift">i</span></label>
+                            <input type="number" id="totalCardSlips" min="0" step="1" value="0">
+                        </div>
+                        <div class="reg-field">
+                            <label for="totalCheques">Total cheques:* <span class="reg-info" title="Number of cheques collected during this shift">i</span></label>
+                            <input type="number" id="totalCheques" min="0" step="1" value="0">
                         </div>
                     </div>
 
-                    <div class="cs-actions">
-                        <a href="/pos" class="okw-btn okw-btn-outline" style="text-decoration:none;">Cancel</a>
-                        <button type="submit" id="btnSubmitClose" class="okw-btn okw-btn-primary" style="height:44px;padding:0 24px;font-size:14.5px;"><i class="fas fa-lock"></i> Submit &amp; Close Shift</button>
-                    </div>
-                </form>
-            </section>
+                    <h3 class="reg-denom-title">Cash Denominations</h3>
+                    <p class="reg-denom-help">Add denominations in Settings -&gt; Business Settings -&gt; POS -&gt; Cash Denominations</p>
 
-            <section id="csRegisterDetails" class="cs-card">
-                <div style="color:var(--muted,#64748b);font-size:13px;">Loading Register Details...</div>
-            </section>
+                    <div class="reg-field">
+                        <label for="notes">Closing Note:</label>
+                        <textarea id="notes" placeholder="Closing Note"></textarea>
+                    </div>
+
+                    <div class="reg-meta" id="csRegMeta"></div>
+                </div>
+                <div class="reg-sheet-foot">
+                    <a href="/pos" class="reg-btn-dark">Cancel</a>
+                    <button type="submit" id="btnSubmitClose" class="reg-btn-indigo">Close Register</button>
+                </div>
+            </form>
         </div>
     </main>
 
@@ -309,73 +326,70 @@
                         const cd = rd.cash_drawer || {}, ss = rd.sales_summary || {}, rec = rd.receivables || {}, meta = rd.meta || {};
                         const pays = rd.payments_collected || [], prods = rd.products_sold || [], brands = rd.brands_sold || [];
                         const pTot = rd.products_totals || { total_qty: 0, grand_total: 0 }, bTot = rd.brands_totals || { total_qty: 0, grand_total: 0 };
-                        const rw = (l, v, b = false) => `<tr><td style="padding:5px 8px;border-bottom:1px solid #f1f5f9;${b ? 'font-weight:700;' : ''}">${l}</td><td style="padding:5px 8px;border-bottom:1px solid #f1f5f9;text-align:right;font-variant-numeric:tabular-nums;${b ? 'font-weight:800;' : 'font-weight:600;'}">${money(v)}</td></tr>`;
+                        const rw = (l, v, cls = '') => `<tr${cls ? ` class="${cls}"` : ''}><td>${l}</td><td class="num">${money(v)}</td></tr>`;
+                        const csTitleEl = document.getElementById('csRegTitle');
+                        if (csTitleEl) csTitleEl.textContent = `Current Register ( ${fmtD(rd.window?.start_time)} - ${fmtD(rd.window?.end_time || new Date().toISOString())} )`;
                         const csRegEl = document.getElementById('csRegisterDetails');
                         csRegEl.innerHTML = `
-                            <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;margin-bottom:14px;">
-                                <h2 style="margin:0;font-size:16px;font-weight:800;">Register Details ( ${esc(fmtD(rd.window?.start_time))} - ${esc(fmtD(rd.window?.end_time || new Date().toISOString()))} )</h2>
-                                <div style="display:flex;gap:8px;flex-wrap:wrap;">
-                                    <button type="button" class="okw-btn okw-btn-outline" id="csPrintMini" style="height:30px;font-size:12px;"><i class="fas fa-receipt"></i> Print Mini (Thermal)</button>
-                                    <button type="button" class="okw-btn okw-btn-primary" id="csPrintDetailed" style="height:30px;font-size:12px;"><i class="fas fa-file-alt"></i> Print Detailed (Statement)</button>
-                                </div>
+                            <div class="reg-sec">
+                                <h3 class="reg-sec-title">Cash Drawer Summary</h3>
+                                <table class="reg-tbl" data-no-table-tools="1" data-no-pagination="1">
+                                    ${rw('Opening Balance:', cd.opening_balance)}
+                                    ${rw('(+) Cash Received (Sales):', cd.cash_sales)}
+                                    ${rw('(+) Cash Received (Due Payment):', cd.cash_due_payments)}
+                                    ${rw('(-) Cash Refunds:', cd.cash_refunds)}
+                                    ${rw('(-) Cash Expenses:', cd.cash_expenses)}
+                                    ${rw('Expected Cash in Drawer:', cd.expected_cash, 'reg-row-green')}
+                                </table>
                             </div>
-                            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:14px;margin-bottom:14px;">
-                                <div style="border:1px solid var(--edge,#e2e8f0);border-radius:10px;padding:12px;">
-                                    <h3 style="margin:0 0 8px;font-size:13.5px;color:#273990;">Cash Drawer Summary</h3>
-                                    <table style="width:100%;border-collapse:collapse;font-size:12.5px;" data-no-table-tools="1" data-no-pagination="1">
-                                        ${rw('Opening Balance:', cd.opening_balance)}
-                                        ${rw('(+) Cash Received (Sales):', cd.cash_sales)}
-                                        ${rw('(+) Cash Received (Due Payment):', cd.cash_due_payments)}
-                                        ${rw('(-) Cash Refunds:', cd.cash_refunds)}
-                                        ${rw('(-) Cash Expenses:', cd.cash_expenses)}
-                                        ${rw('Expected Cash in Drawer:', cd.expected_cash, true)}
-                                    </table>
-                                </div>
-                                <div style="border:1px solid var(--edge,#e2e8f0);border-radius:10px;padding:12px;">
-                                    <h3 style="margin:0 0 8px;font-size:13.5px;color:#273990;">Sales Summary</h3>
-                                    <table style="width:100%;border-collapse:collapse;font-size:12.5px;" data-no-table-tools="1" data-no-pagination="1">
-                                        ${rw('Gross Sales (Total Invoiced):', ss.gross_sales)}
-                                        ${rw('(-) Total Refund:', ss.total_refund)}
-                                        ${rw('Net Sales:', ss.net_sales, true)}
-                                    </table>
-                                    <h3 style="margin:12px 0 6px;font-size:13.5px;color:#273990;">Payments Collected</h3>
-                                    ${pays.length ? `<table style="width:100%;border-collapse:collapse;font-size:12.5px;" data-no-table-tools="1" data-no-pagination="1">${pays.map(p => rw(esc(String(p.method || '').replace(/_/g, ' ').toUpperCase()) + ':', p.amount)).join('')}</table>` : `<div style="font-size:12.5px;color:#64748b;">No data</div>`}
-                                </div>
-                                <div style="border:1px solid var(--edge,#e2e8f0);border-radius:10px;padding:12px;">
-                                    <h3 style="margin:0 0 8px;font-size:13.5px;color:#273990;">Outstanding Receivables</h3>
-                                    <table style="width:100%;border-collapse:collapse;font-size:12.5px;" data-no-table-tools="1" data-no-pagination="1">
-                                        ${rw('Gross Sales (Total Invoiced):', rec.gross_sales)}
-                                        ${rw('(-) Total Collected:', rec.total_collected)}
-                                        ${rw("(-) Due Collected (for this register's sales):", rec.due_collected_for_register)}
-                                        ${rw('Pending from Customers:', rec.pending_from_customers, true)}
-                                    </table>
-                                </div>
+                            <div class="reg-sec">
+                                <h3 class="reg-sec-title">Sales Summary</h3>
+                                <table class="reg-tbl" data-no-table-tools="1" data-no-pagination="1">
+                                    ${rw('Gross Sales (Total Invoiced):', ss.gross_sales)}
+                                    ${rw('(-) Total Refund:', ss.total_refund)}
+                                    ${rw('Net Sales:', ss.net_sales, 'reg-row-green')}
+                                </table>
                             </div>
-                            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:14px;">
-                                <div style="border:1px solid var(--edge,#e2e8f0);border-radius:10px;overflow-x:auto;">
-                                    <div style="padding:9px 12px;font-size:13px;font-weight:700;border-bottom:1px solid var(--edge,#e2e8f0);">Details of products sold</div>
-                                    <table style="width:100%;border-collapse:collapse;font-size:12.5px;" data-no-table-tools="1" data-no-pagination="1">
-                                        <thead><tr style="background:#f8fafc;"><th style="padding:6px 8px;text-align:left;">#</th><th style="padding:6px 8px;text-align:left;">SKU</th><th style="padding:6px 8px;text-align:left;">Product</th><th style="padding:6px 8px;text-align:right;">Quantity</th><th style="padding:6px 8px;text-align:right;">Total amount</th></tr></thead>
-                                        <tbody>${prods.map((p, i) => `<tr><td style="padding:5px 8px;">${i + 1}</td><td style="padding:5px 8px;">${esc(p.sku || '—')}</td><td style="padding:5px 8px;">${esc(p.name)}</td><td style="padding:5px 8px;text-align:right;">${Number(p.quantity || 0)}</td><td style="padding:5px 8px;text-align:right;">${money(p.total_amount)}</td></tr>`).join('')}</tbody>
-                                        <tfoot><tr style="background:#f8fafc;font-weight:700;"><td style="padding:6px 8px;">#</td><td></td><td></td><td style="padding:6px 8px;text-align:right;">${Number(pTot.total_qty || 0)}</td><td style="padding:6px 8px;text-align:right;">Grand Total: ${money(pTot.grand_total)}</td></tr></tfoot>
-                                    </table>
-                                </div>
-                                <div style="border:1px solid var(--edge,#e2e8f0);border-radius:10px;overflow-x:auto;">
-                                    <div style="padding:9px 12px;font-size:13px;font-weight:700;border-bottom:1px solid var(--edge,#e2e8f0);">Details of products sold (By Brand)</div>
-                                    <table style="width:100%;border-collapse:collapse;font-size:12.5px;" data-no-table-tools="1" data-no-pagination="1">
-                                        <thead><tr style="background:#f8fafc;"><th style="padding:6px 8px;text-align:left;">#</th><th style="padding:6px 8px;text-align:left;">Brands</th><th style="padding:6px 8px;text-align:right;">Quantity</th><th style="padding:6px 8px;text-align:right;">Total amount</th></tr></thead>
-                                        <tbody>${brands.map((b, i) => `<tr><td style="padding:6px 8px;">${i + 1}</td><td style="padding:6px 8px;">${esc(b.brand)}</td><td style="padding:6px 8px;text-align:right;">${Number(b.quantity || 0)}</td><td style="padding:6px 8px;text-align:right;">${money(b.total_amount)}</td></tr>`).join('')}</tbody>
-                                        <tfoot><tr style="background:#f8fafc;font-weight:700;"><td style="padding:6px 8px;">#</td><td></td><td style="padding:6px 8px;text-align:right;">${Number(bTot.total_qty || 0)}</td><td style="padding:6px 8px;text-align:right;">Grand Total: ${money(bTot.grand_total)}</td></tr></tfoot>
-                                    </table>
-                                </div>
+                            <div class="reg-sec">
+                                <h3 class="reg-sec-title">Payments Collected</h3>
+                                ${pays.length
+                                    ? `<table class="reg-tbl" data-no-table-tools="1" data-no-pagination="1">${pays.map(p => rw(esc(String(p.method || '').replace(/_/g, ' ').toUpperCase()) + ':', p.amount)).join('')}</table>`
+                                    : `<div class="reg-no-data">No data</div>`}
                             </div>
-                            <div style="margin-top:14px;padding:12px 14px;border-top:1px solid var(--edge,#e2e8f0);background:#f8fafc;border-radius:8px;font-size:12.5px;line-height:1.7;color:#0f172a;">
+                            <div class="reg-sec">
+                                <h3 class="reg-sec-title">Outstanding Receivables</h3>
+                                <table class="reg-tbl" data-no-table-tools="1" data-no-pagination="1">
+                                    ${rw('Gross Sales (Total Invoiced):', rec.gross_sales)}
+                                    ${rw('(-) Total Collected:', rec.total_collected)}
+                                    ${rw("(-) Due Collected (for this register's sales):", rec.due_collected_for_register)}
+                                    ${rw('Pending from Customers:', rec.pending_from_customers, 'reg-row-cream')}
+                                </table>
+                            </div>
+                            <hr class="reg-divider">
+                            <h3 class="reg-sub-title">Details of products sold</h3>
+                            <div class="reg-grid-wrap">
+                                <table class="reg-grid-tbl" data-no-table-tools="1" data-no-pagination="1">
+                                    <thead><tr><th style="width:42px;">#</th><th>SKU</th><th>Product</th><th class="num">Quantity</th><th class="num">Total amount</th></tr></thead>
+                                    <tbody>${prods.map((p, i) => `<tr><td>${i + 1}</td><td>${esc(p.sku || '—')}</td><td>${esc(p.name)}</td><td class="num">${Number(p.quantity || 0)}</td><td class="num">${money(p.total_amount)}</td></tr>`).join('')}</tbody>
+                                    <tfoot><tr><td>#</td><td></td><td></td><td class="num">${Number(pTot.total_qty || 0)}</td><td class="num">Grand Total: ${money(pTot.grand_total)}</td></tr></tfoot>
+                                </table>
+                            </div>
+                            <hr class="reg-divider">
+                            <h3 class="reg-sub-title">Details of products sold (By Brand)</h3>
+                            <div class="reg-grid-wrap">
+                                <table class="reg-grid-tbl" data-no-table-tools="1" data-no-pagination="1">
+                                    <thead><tr><th style="width:42px;">#</th><th>Brands</th><th class="num">Quantity</th><th class="num">Total amount</th></tr></thead>
+                                    <tbody>${brands.map((b, i) => `<tr><td>${i + 1}</td><td>${esc(b.brand)}</td><td class="num">${Number(b.quantity || 0)}</td><td class="num">${money(b.total_amount)}</td></tr>`).join('')}</tbody>
+                                    <tfoot><tr><td>#</td><td></td><td class="num">${Number(bTot.total_qty || 0)}</td><td class="num">Grand Total: ${money(bTot.grand_total)}</td></tr></tfoot>
+                                </table>
+                            </div>`;
+                        const csMetaEl = document.getElementById('csRegMeta');
+                        if (csMetaEl) {
+                            csMetaEl.innerHTML = `
                                 <div><strong>User:</strong> ${esc(meta.user_name || 'Staff')}</div>
                                 <div><strong>Email:</strong> ${esc(meta.email || '—')}</div>
-                                <div><strong>Business Location:</strong> ${esc(meta.business_location || '—')}</div>
-                            </div>`;
-                        csRegEl.querySelector('#csPrintMini')?.addEventListener('click', () => window.OkwUI && OkwUI.printRegisterDetails(rd, 'mini'));
-                        csRegEl.querySelector('#csPrintDetailed')?.addEventListener('click', () => window.OkwUI && OkwUI.printRegisterDetails(rd, 'detailed'));
+                                <div><strong>Business Location:</strong> ${esc(meta.business_location || '—')}</div>`;
+                        }
                         expectedCash = Number(cd.expected_cash ?? expectedCash);
                         document.getElementById('expectedCash').textContent = money(expectedCash);
                         calculateDifference();
@@ -404,7 +418,13 @@
             submitting = true;
             const btn = document.getElementById('btnSubmitClose');
             btn.disabled = true;
-            const notes = document.getElementById('notes').value.trim();
+            const rawNotes = document.getElementById('notes').value.trim();
+            const cardSlips = Number(document.getElementById('totalCardSlips')?.value || 0);
+            const cheques = Number(document.getElementById('totalCheques')?.value || 0);
+            const extraParts = [];
+            if (cardSlips > 0) extraParts.push(`Card Slips: ${cardSlips}`);
+            if (cheques > 0) extraParts.push(`Cheques: ${cheques}`);
+            const notes = [rawNotes, extraParts.join(' | ')].filter(Boolean).join('\n');
             try {
                 const res = await fetch('/api/shifts/close', {
                     method: 'POST',

@@ -12,8 +12,8 @@
     <script src="/telemetry-guard.js"></script>
     <script src="/instant-nav.js"></script>
     <script src="/layout.js"></script>
-    <script src="/ui-components.js?v=32"></script>
-    <link rel="stylesheet" href="/portal-skin.css?v=30">
+    <script src="/ui-components.js?v=33"></script>
+    <link rel="stylesheet" href="/portal-skin.css?v=33">
     <style>
         .tx-kpis {
             display: grid;
@@ -498,73 +498,85 @@
             const brands = Array.isArray(d.brands_sold) ? d.brands_sold : [];
             const pTot = d.products_totals || { total_qty: 0, grand_total: 0 };
             const bTot = d.brands_totals || { total_qty: 0, grand_total: 0 };
-            const row = (lbl, val, bold = false) => `<tr><td style="padding:6px 8px;border-bottom:1px solid #f1f5f9;${bold ? 'font-weight:700;color:#0f172a;' : 'color:#334155;'}">${lbl}</td><td style="padding:6px 8px;border-bottom:1px solid #f1f5f9;text-align:right;font-variant-numeric:tabular-nums;${bold ? 'font-weight:800;color:#0f172a;' : 'font-weight:600;'}">${money(val)}</td></tr>`;
+            const row = (lbl, val, cls = '') => `<tr${cls ? ` class="${cls}"` : ''}><td>${lbl}</td><td class="num">${money(val)}</td></tr>`;
+            host.style.padding = '0';
             host.innerHTML = `
-                <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;margin-bottom:14px;">
-                    <h2 style="margin:0;font-size:16px;font-weight:800;color:#0f172a;">Register Details ( ${esc(fmtRegDate(win.start_time))} - ${esc(fmtRegDate(win.end_time || new Date().toISOString()))} )</h2>
-                    <div style="display:flex;gap:8px;flex-wrap:wrap;">
-                        <button type="button" class="okw-btn okw-btn-outline" id="regCardPrintMini" style="height:30px;font-size:12px;"><i class="fas fa-receipt"></i> Print Mini (Thermal)</button>
-                        <button type="button" class="okw-btn okw-btn-primary" id="regCardPrintDetailed" style="height:30px;font-size:12px;"><i class="fas fa-file-alt"></i> Print Detailed (Statement)</button>
+                <div class="reg-sheet" style="border:0;box-shadow:none;">
+                    <div class="reg-sheet-hdr">
+                        <h2>Register Details ( ${esc(fmtRegDate(win.start_time))} - ${esc(fmtRegDate(win.end_time || new Date().toISOString()))} )</h2>
+                        <a href="/pos" class="reg-sheet-close" title="Back to POS" aria-label="Close">&times;</a>
                     </div>
-                </div>
-                <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px;margin-bottom:16px;">
-                    <div style="border:1px solid var(--edge,#e2e8f0);border-radius:10px;padding:12px;">
-                        <h3 style="margin:0 0 8px;font-size:13.5px;font-weight:700;color:#273990;">Cash Drawer Summary</h3>
-                        <table style="width:100%;border-collapse:collapse;font-size:12.5px;" data-no-table-tools="1" data-no-pagination="1">
-                            ${row('Opening Balance:', cd.opening_balance)}
-                            ${row('(+) Cash Received (Sales):', cd.cash_sales)}
-                            ${row('(+) Cash Received (Due Payment):', cd.cash_due_payments)}
-                            ${row('(-) Cash Refunds:', cd.cash_refunds)}
-                            ${row('(-) Cash Expenses:', cd.cash_expenses)}
-                            ${row('Expected Cash in Drawer:', cd.expected_cash, true)}
-                        </table>
+                    <div class="reg-sheet-body">
+                        <div class="reg-sec">
+                            <h3 class="reg-sec-title">Cash Drawer Summary</h3>
+                            <table class="reg-tbl" data-no-table-tools="1" data-no-pagination="1">
+                                ${row('Opening Balance:', cd.opening_balance)}
+                                ${row('(+) Cash Received (Sales):', cd.cash_sales)}
+                                ${row('(+) Cash Received (Due Payment):', cd.cash_due_payments)}
+                                ${row('(-) Cash Refunds:', cd.cash_refunds)}
+                                ${row('(-) Cash Expenses:', cd.cash_expenses)}
+                                ${row('Expected Cash in Drawer:', cd.expected_cash, 'reg-row-green')}
+                            </table>
+                        </div>
+                        <div class="reg-sec">
+                            <h3 class="reg-sec-title">Sales Summary</h3>
+                            <table class="reg-tbl" data-no-table-tools="1" data-no-pagination="1">
+                                ${row('Gross Sales (Total Invoiced):', ss.gross_sales)}
+                                ${row('(-) Total Refund:', ss.total_refund)}
+                                ${row('Net Sales:', ss.net_sales, 'reg-row-green')}
+                            </table>
+                        </div>
+                        <div class="reg-sec">
+                            <h3 class="reg-sec-title">Payments Collected</h3>
+                            ${pays.length
+                                ? `<table class="reg-tbl" data-no-table-tools="1" data-no-pagination="1">${pays.map(p => row(esc(String(p.method || '').replace(/_/g, ' ').toUpperCase()) + ':', p.amount)).join('')}</table>`
+                                : `<div class="reg-no-data">No data</div>`}
+                        </div>
+                        <div class="reg-sec">
+                            <h3 class="reg-sec-title">Outstanding Receivables</h3>
+                            <table class="reg-tbl" data-no-table-tools="1" data-no-pagination="1">
+                                ${row('Gross Sales (Total Invoiced):', rec.gross_sales)}
+                                ${row('(-) Total Collected:', rec.total_collected)}
+                                ${row("(-) Due Collected (for this register's sales):", rec.due_collected_for_register)}
+                                ${row('Pending from Customers:', rec.pending_from_customers, 'reg-row-cream')}
+                            </table>
+                        </div>
+
+                        <hr class="reg-divider">
+                        <h3 class="reg-sub-title">Details of products sold</h3>
+                        <div class="reg-grid-wrap">
+                            <table class="reg-grid-tbl" data-no-table-tools="1" data-no-pagination="1">
+                                <thead><tr><th style="width:42px;">#</th><th>SKU</th><th>Product</th><th class="num">Quantity</th><th class="num">Total amount</th></tr></thead>
+                                <tbody>
+                                    ${prods.length ? prods.map((p, i) => `<tr><td>${i + 1}</td><td>${esc(p.sku || '—')}</td><td>${esc(p.name)}</td><td class="num">${Number(p.quantity || 0)}</td><td class="num">${money(p.total_amount)}</td></tr>`).join('') : ''}
+                                </tbody>
+                                <tfoot><tr><td>#</td><td></td><td></td><td class="num">${Number(pTot.total_qty || 0)}</td><td class="num">Grand Total: ${money(pTot.grand_total)}</td></tr></tfoot>
+                            </table>
+                        </div>
+
+                        <hr class="reg-divider">
+                        <h3 class="reg-sub-title">Details of products sold (By Brand)</h3>
+                        <div class="reg-grid-wrap">
+                            <table class="reg-grid-tbl" data-no-table-tools="1" data-no-pagination="1">
+                                <thead><tr><th style="width:42px;">#</th><th>Brands</th><th class="num">Quantity</th><th class="num">Total amount</th></tr></thead>
+                                <tbody>
+                                    ${brands.length ? brands.map((b, i) => `<tr><td>${i + 1}</td><td>${esc(b.brand)}</td><td class="num">${Number(b.quantity || 0)}</td><td class="num">${money(b.total_amount)}</td></tr>`).join('') : ''}
+                                </tbody>
+                                <tfoot><tr><td>#</td><td></td><td class="num">${Number(bTot.total_qty || 0)}</td><td class="num">Grand Total: ${money(bTot.grand_total)}</td></tr></tfoot>
+                            </table>
+                        </div>
+
+                        <div class="reg-meta">
+                            <div><strong>User:</strong> ${esc(meta.user_name || 'Staff')}</div>
+                            <div><strong>Email:</strong> ${esc(meta.email || '—')}</div>
+                            <div><strong>Business Location:</strong> ${esc(meta.business_location || '—')}</div>
+                        </div>
                     </div>
-                    <div style="border:1px solid var(--edge,#e2e8f0);border-radius:10px;padding:12px;">
-                        <h3 style="margin:0 0 8px;font-size:13.5px;font-weight:700;color:#273990;">Sales Summary</h3>
-                        <table style="width:100%;border-collapse:collapse;font-size:12.5px;" data-no-table-tools="1" data-no-pagination="1">
-                            ${row('Gross Sales (Total Invoiced):', ss.gross_sales)}
-                            ${row('(-) Total Refund:', ss.total_refund)}
-                            ${row('Net Sales:', ss.net_sales, true)}
-                        </table>
-                        <h3 style="margin:14px 0 6px;font-size:13.5px;font-weight:700;color:#273990;">Payments Collected</h3>
-                        ${pays.length ? `<table style="width:100%;border-collapse:collapse;font-size:12.5px;" data-no-table-tools="1" data-no-pagination="1">${pays.map(p => row(esc(String(p.method || '').replace(/_/g, ' ').toUpperCase()) + ':', p.amount)).join('')}</table>` : `<div style="font-size:12.5px;color:#64748b;padding:4px 0;">No data</div>`}
+                    <div class="reg-sheet-foot">
+                        <button type="button" class="reg-btn-indigo" id="regCardPrintMini"><i class="fas fa-print"></i> Print Mini</button>
+                        <button type="button" class="reg-btn-indigo" id="regCardPrintDetailed"><i class="fas fa-print"></i> Print Detailed</button>
+                        <a href="/pos" class="reg-btn-dark">Cancel</a>
                     </div>
-                    <div style="border:1px solid var(--edge,#e2e8f0);border-radius:10px;padding:12px;">
-                        <h3 style="margin:0 0 8px;font-size:13.5px;font-weight:700;color:#273990;">Outstanding Receivables</h3>
-                        <table style="width:100%;border-collapse:collapse;font-size:12.5px;" data-no-table-tools="1" data-no-pagination="1">
-                            ${row('Gross Sales (Total Invoiced):', rec.gross_sales)}
-                            ${row('(-) Total Collected:', rec.total_collected)}
-                            ${row("(-) Due Collected (for this register's sales):", rec.due_collected_for_register)}
-                            ${row('Pending from Customers:', rec.pending_from_customers, true)}
-                        </table>
-                    </div>
-                </div>
-                <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px;">
-                    <div style="border:1px solid var(--edge,#e2e8f0);border-radius:10px;overflow-x:auto;">
-                        <div style="padding:10px 12px;font-size:13.5px;font-weight:700;color:#0f172a;border-bottom:1px solid var(--edge,#e2e8f0);">Details of products sold</div>
-                        <table style="width:100%;border-collapse:collapse;font-size:12.5px;" data-no-table-tools="1" data-no-pagination="1">
-                            <thead><tr style="background:#f8fafc;"><th style="padding:7px 8px;text-align:left;">#</th><th style="padding:7px 8px;text-align:left;">SKU</th><th style="padding:7px 8px;text-align:left;">Product</th><th style="padding:7px 8px;text-align:right;">Quantity</th><th style="padding:7px 8px;text-align:right;">Total amount</th></tr></thead>
-                            <tbody>
-                                ${prods.length ? prods.map((p, i) => `<tr><td style="padding:6px 8px;">${i + 1}</td><td style="padding:6px 8px;font-family:ui-monospace,monospace;">${esc(p.sku || '—')}</td><td style="padding:6px 8px;">${esc(p.name)}</td><td style="padding:6px 8px;text-align:right;">${Number(p.quantity || 0)}</td><td style="padding:6px 8px;text-align:right;">${money(p.total_amount)}</td></tr>`).join('') : ''}
-                            </tbody>
-                            <tfoot><tr style="background:#f8fafc;font-weight:700;"><td style="padding:7px 8px;">#</td><td></td><td></td><td style="padding:7px 8px;text-align:right;">${Number(pTot.total_qty || 0)}</td><td style="padding:7px 8px;text-align:right;">Grand Total: ${money(pTot.grand_total)}</td></tr></tfoot>
-                        </table>
-                    </div>
-                    <div style="border:1px solid var(--edge,#e2e8f0);border-radius:10px;overflow-x:auto;">
-                        <div style="padding:10px 12px;font-size:13.5px;font-weight:700;color:#0f172a;border-bottom:1px solid var(--edge,#e2e8f0);">Details of products sold (By Brand)</div>
-                        <table style="width:100%;border-collapse:collapse;font-size:12.5px;" data-no-table-tools="1" data-no-pagination="1">
-                            <thead><tr style="background:#f8fafc;"><th style="padding:7px 8px;text-align:left;">#</th><th style="padding:7px 8px;text-align:left;">Brands</th><th style="padding:7px 8px;text-align:right;">Quantity</th><th style="padding:7px 8px;text-align:right;">Total amount</th></tr></thead>
-                            <tbody>
-                                ${brands.length ? brands.map((b, i) => `<tr><td style="padding:6px 8px;">${i + 1}</td><td style="padding:6px 8px;">${esc(b.brand)}</td><td style="padding:6px 8px;text-align:right;">${Number(b.quantity || 0)}</td><td style="padding:6px 8px;text-align:right;">${money(b.total_amount)}</td></tr>`).join('') : ''}
-                            </tbody>
-                            <tfoot><tr style="background:#f8fafc;font-weight:700;"><td style="padding:7px 8px;">#</td><td></td><td style="padding:7px 8px;text-align:right;">${Number(bTot.total_qty || 0)}</td><td style="padding:7px 8px;text-align:right;">Grand Total: ${money(bTot.grand_total)}</td></tr></tfoot>
-                        </table>
-                    </div>
-                </div>
-                <div style="margin-top:14px;padding:12px 14px;border-top:1px solid var(--edge,#e2e8f0);background:#f8fafc;border-radius:8px;font-size:12.5px;line-height:1.7;color:#0f172a;">
-                    <div><strong>User:</strong> ${esc(meta.user_name || 'Staff')}</div>
-                    <div><strong>Email:</strong> ${esc(meta.email || '—')}</div>
-                    <div><strong>Business Location:</strong> ${esc(meta.business_location || '—')}</div>
                 </div>`;
             host.querySelector('#regCardPrintMini')?.addEventListener('click', () => OkwUI.printRegisterDetails(lastRegisterDetails, 'mini'));
             host.querySelector('#regCardPrintDetailed')?.addEventListener('click', () => OkwUI.printRegisterDetails(lastRegisterDetails, 'detailed'));
