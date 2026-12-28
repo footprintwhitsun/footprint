@@ -5289,3 +5289,13 @@ details.okw-cfilter.okw-cfilter-bar .okw-filter-actions {
     .reg-close-inputs { grid-template-columns: 1fr; }
     .reg-sheet-hdr, .reg-sheet-body, .reg-sheet-foot { padding-left: 14px; padding-right: 14px; }
 }
+/* Register Details / Close Register: a compact icon pair in the top bar */
+.okw-reg-btns { display: inline-flex; align-items: center; gap: 2px; }
+.okw-topbar-right .okw-reg-btn {
+    width: 32px !important;
+    min-width: 32px !important;
+    padding: 0 !important;
+    justify-content: center;
+}
+.okw-topbar-right .okw-reg-btn svg { width: 18px; height: 18px; }
+.okw-topbar-right .okw-reg-btn-close:hover { color: #dc2626 !important; }
