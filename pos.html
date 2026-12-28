@@ -2564,6 +2564,14 @@
         </nav>
 
         <div class="user-menu">
+            <a href="/transactions" title="Register Details" aria-label="Register Details"
+                style="display:inline-flex; align-items:center; justify-content:center; width:34px; height:34px; border-radius:8px; background:var(--sheet, #ffffff); color:#273990; text-decoration:none; border:1px solid var(--edge-strong, #cbd5e1);">
+                <i class="fas fa-cash-register" style="font-size:14px;"></i>
+            </a>
+            <a href="/close-shift" title="Close Register" aria-label="Close Register"
+                style="display:inline-flex; align-items:center; justify-content:center; width:34px; height:34px; border-radius:8px; background:var(--sheet, #ffffff); color:#b91c1c; text-decoration:none; border:1px solid var(--edge-strong, #cbd5e1);">
+                <i class="fas fa-lock" style="font-size:14px;"></i>
+            </a>
             <a href="/dashboard" id="posBackToPortalBtn" title="Back to Dashboard"
                 style="display:none; align-items:center; gap:6px; padding:5px 11px; border-radius:8px; background:var(--sheet, #ffffff); color:var(--ink, #1e293b); text-decoration:none; font-size:12.5px; font-weight:600; white-space:nowrap; border:1px solid var(--edge-strong, #cbd5e1);">
                 <i class="fas fa-arrow-left" style="font-size:11px;"></i>
@@ -2607,7 +2615,8 @@
                 <a href="/dashboard" id="posManagerPortalLink" style="display:none;"><i class="fas fa-th-large"></i>
                     Manager Portal</a>
                 <a href="profile"><i class="fas fa-user-cog"></i> Profile</a>
-                <a href="transactions"><i class="fas fa-history"></i> Sales History</a>
+                <a href="/pos-transactions"><i class="fas fa-receipt"></i> POS Transactions</a>
+                <a href="transactions"><i class="fas fa-cash-register"></i> Register Details</a>
                 <a href="#" data-onclick="openCustomerDisplay(); return false"><i class="fas fa-desktop"></i> Customer
                     Display</a>
                 <a href="close-shift"><i class="fas fa-door-closed"></i> Close Shift</a>

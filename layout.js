@@ -115,7 +115,8 @@
         { label: 'Open Shift', url: '/open-shift', roles: ['admin', 'manager', 'store_manager', 'cashier', 'teller'], group: 'Till', icon: 'clock' },
         { label: 'Close Shift', url: '/close-shift', roles: ['admin', 'manager', 'store_manager', 'cashier', 'teller'], group: 'Till', icon: 'logOut' },
         { label: 'Daily Close', url: '/daily-close', roles: ['admin', 'manager', 'store_manager'], group: 'Till', icon: 'fileCheck' },
-        { label: 'Transactions', url: '/transactions', roles: ['admin', 'manager', 'store_manager', 'cashier', 'teller'], group: 'Till', icon: 'receipt' },
+        { label: 'Register Details', url: '/transactions', roles: ['admin', 'manager', 'store_manager', 'cashier', 'teller'], group: 'Till', icon: 'clipboardCheck' },
+        { label: 'POS Transactions', url: '/pos-transactions', roles: ['admin', 'manager', 'store_manager', 'cashier', 'teller'], group: 'Till', icon: 'receipt' },
 
         // Stock Transfers (immediately under Till)
         { label: 'List Stock Transfers', url: '/stock-transfers?tab=list', roles: ['ceo', 'admin', 'manager', 'store_manager'], group: 'Stock Transfers', icon: 'truck' },
@@ -691,7 +692,8 @@
         '/open-shift': 'Start your cash register shift and record opening float.',
         '/close-shift': 'Count drawer cash and reconcile your shift.',
         '/daily-close': 'End-of-day sales summary and cash reconciliation.',
-        '/transactions': 'Review completed sales, receipts, and payment methods.',
+        '/transactions': 'Cash drawer summary, sales breakdown, receivables, and shift receipts.',
+        '/pos-transactions': 'All POS sales, Due/Partial credit payments, and receipts.',
         '/promotions': 'Configure active discounts and promotional campaigns.',
         '/inventory': 'Manage stock items, purchase orders, receiving, batches, and transfers.',
         '/negative-stock': 'Analyze products sold without stock and reconcile inventory debt.',
@@ -866,6 +868,8 @@
                 </button>
             </div>
             <div class="okw-topbar-right">
+                <a href="/transactions" class="okw-icon-btn" id="okw-reg-details-btn" title="Register Details" aria-label="Register Details" style="text-decoration:none;">${ICONS.clipboardCheck}</a>
+                <a href="/close-shift" class="okw-icon-btn" id="okw-close-reg-btn" title="Close Register" aria-label="Close Register" style="text-decoration:none;">${ICONS.logOut}</a>
                 <div class="okw-plus-wrap" style="position:relative;">
                     <button type="button" class="okw-icon-btn" id="okw-plus-btn" title="Quick Tools (Calendar, To Do, Tour)" aria-label="Quick Tools" aria-haspopup="true" aria-expanded="false" style="font-size:18px;font-weight:700;padding:0 11px;">+</button>
                     <div id="okw-plus-dropdown" class="okw-menu-list" style="display:none;min-width:190px;top:40px;right:0;z-index:10050;">
@@ -1370,7 +1374,7 @@
             };
             const isCashierMenu = effectiveRole === 'cashier' || effectiveRole === 'teller';
             if (isCashierMenu) {
-                const CASHIER_ORDER = ['/pos', '/open-shift', '/close-shift', '/transactions', '/customers'];
+                const CASHIER_ORDER = ['/pos', '/pos-transactions', '/open-shift', '/close-shift', '/transactions', '/customers'];
                 const byUrl = new Map(allowed.map(m => [m.url, m]));
                 const ordered = CASHIER_ORDER.map(u => byUrl.get(u)).filter(Boolean);
                 nav.innerHTML = ordered.map(m => {

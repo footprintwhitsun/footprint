@@ -131,6 +131,7 @@
         '/negative-stock': ROLES.MANAGERS,
         '/promotions': ROLES.MANAGERS,
         '/transactions': ROLES.STAFF_ALL,
+        '/pos-transactions': ROLES.STAFF_ALL,
         '/credit-customers': ROLES.MANAGERS,
         '/pos-register': ROLES.MANAGERS,
 

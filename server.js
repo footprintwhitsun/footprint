@@ -1886,6 +1886,7 @@ app.get('/operations', guardPageRoute(PAGE_ROLES.STAFF_ALL, 'operations.html'));
 app.get('/negative-stock', directPage('negative-stock.html', PAGE_ROLES.MANAGERS));
 app.get('/promotions', directPage('promotions.html', PAGE_ROLES.MANAGERS));
 app.get('/transactions', directPage('transactions.html', PAGE_ROLES.STAFF_ALL));
+app.get('/pos-transactions', directPage('pos-transactions.html', PAGE_ROLES.STAFF_ALL));
 app.get('/credit-customers', directPage('credit-customers.html', PAGE_ROLES.MANAGERS));
 app.get('/purchase-orders', guardPageRoute(PAGE_ROLES.MANAGERS, 'purchase-orders.html'));
 app.get('/suppliers', guardPageRoute(PAGE_ROLES.MANAGERS, 'suppliers.html'));

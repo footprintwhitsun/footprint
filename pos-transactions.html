@@ -1,0 +1,342 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>POS Transactions - OKWESIWA CO LTD</title>
+    <link rel="icon" type="image/svg+xml" href="/okwesiwa-logo.svg">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet" media="print" data-media-swap>
+    <link rel="stylesheet" href="/sidebar.css">
+    <script src="/auth-guard.js"></script>
+    <script src="/currency.js"></script>
+    <script src="/telemetry-guard.js"></script>
+    <script src="/instant-nav.js"></script>
+    <script src="/layout.js"></script>
+    <script src="/ui-components.js?v=20"></script>
+    <link rel="stylesheet" href="/portal-skin.css">
+    <script src="/okw-events.js"></script>
+    <style>
+        .pt-kpis {
+            display: grid;
+            grid-template-columns: repeat(4, minmax(0, 1fr));
+            gap: 12px;
+            margin-bottom: 14px;
+        }
+        .pt-kpi {
+            background: var(--sheet, #fff);
+            border: 1px solid var(--edge, #e2e8f0);
+            border-radius: 10px;
+            padding: 12px 14px;
+        }
+        .pt-kpi-lbl {
+            font-size: 10.5px;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+            color: var(--muted, #64748b);
+        }
+        .pt-kpi-val {
+            font-size: 19px;
+            font-weight: 800;
+            color: var(--ink, #0f172a);
+            margin-top: 4px;
+            font-variant-numeric: tabular-nums;
+        }
+        .pt-toolbar {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 8px;
+            margin-bottom: 12px;
+        }
+        .pt-toolbar .okw-input {
+            flex: 1 1 220px;
+            min-width: 180px;
+        }
+        @media (max-width: 900px) {
+            .pt-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        }
+        @media (max-width: 480px) {
+            .pt-kpis { grid-template-columns: 1fr; }
+        }
+    </style>
+</head>
+<body>
+    <button class="mobile-menu-btn" data-onclick="toggleSidebar()"><i class="fas fa-bars"></i></button>
+    <div class="overlay" data-onclick="toggleSidebar()"></div>
+
+    <div class="sidebar">
+        <div class="brand"><img src="/okwesiwa-logo.svg" alt="OKWESIWA CO LTD"></div>
+        <div class="nav-links"></div>
+        <div class="user-profile">
+            <div class="user-profile-row">
+                <div class="user-avatar"><i class="fas fa-user"></i></div>
+                <div class="user-info">
+                    <div id="userName"></div>
+                    <div id="userRole"></div>
+                </div>
+            </div>
+            <button class="sidebar-logout-btn" data-onclick="logout()" title="Logout" aria-label="Logout"><i class="fas fa-sign-out-alt"></i></button>
+        </div>
+    </div>
+
+    <main class="main-content">
+        <div class="okw-page-header">
+            <div class="okw-page-header-text">
+                <h1 class="okw-page-title">POS Transactions</h1>
+                <p class="okw-page-subtitle">View all POS sales, track Due / Partial credit sales, collect payments, and reprint receipts.</p>
+            </div>
+            <div class="okw-page-header-actions">
+                <button type="button" id="ptRefresh" class="okw-btn okw-btn-outline"><i class="fas fa-sync-alt"></i> Refresh</button>
+                <a href="/transactions" class="okw-btn okw-btn-outline" style="text-decoration:none;"><i class="fas fa-cash-register"></i> Register Details</a>
+                <a href="/pos" class="okw-btn okw-btn-primary" style="text-decoration:none;"><i class="fas fa-plus"></i> Open POS</a>
+            </div>
+        </div>
+
+        <section class="pt-kpis">
+            <div class="pt-kpi">
+                <div class="pt-kpi-lbl">Total Sales</div>
+                <div id="ptTotal" class="pt-kpi-val" style="color:var(--brand,#273990);">GH₵ 0.00</div>
+            </div>
+            <div class="pt-kpi">
+                <div class="pt-kpi-lbl">Total Paid</div>
+                <div id="ptPaid" class="pt-kpi-val" style="color:#15803d;">GH₵ 0.00</div>
+            </div>
+            <div class="pt-kpi">
+                <div class="pt-kpi-lbl">Total Due (Credit)</div>
+                <div id="ptDue" class="pt-kpi-val" style="color:#b91c1c;">GH₵ 0.00</div>
+            </div>
+            <div class="pt-kpi">
+                <div class="pt-kpi-lbl">Transactions</div>
+                <div id="ptCount" class="pt-kpi-val">0</div>
+            </div>
+        </section>
+
+        <div class="pt-toolbar">
+            <input type="search" id="ptSearch" class="okw-input" placeholder="Search receipt #, customer, item, or cashier...">
+            <select id="ptStatus" class="okw-select" aria-label="Payment Status">
+                <option value="all">All Statuses</option>
+                <option value="paid">Paid</option>
+                <option value="due">Due</option>
+                <option value="partial">Partial</option>
+            </select>
+            <select id="ptMethod" class="okw-select" aria-label="Payment Method">
+                <option value="">All Methods</option>
+                <option value="cash">Cash</option>
+                <option value="momo">Mobile Money</option>
+                <option value="card">Card</option>
+                <option value="credit">Credit</option>
+                <option value="split">Multiple / Split</option>
+            </select>
+            <div id="pt-date-picker"></div>
+        </div>
+
+        <div id="ptTableHost"></div>
+    </main>
+
+    <script>
+    (function () {
+        const money = (n) => (typeof formatCurrency === 'function' ? formatCurrency(Number(n) || 0) : 'GH₵ ' + (Number(n) || 0).toFixed(2));
+        const esc = (v) => (window.OkwUI && OkwUI.escapeHtml) ? OkwUI.escapeHtml(v) : String(v ?? '').replace(/[&<>"']/g, s => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[s]));
+        function authHeaders(json = false) {
+            const t = localStorage.getItem('authToken') || localStorage.getItem('token') || sessionStorage.getItem('token');
+            const h = {};
+            if (json) h['Content-Type'] = 'application/json';
+            if (t && t !== 'null' && t !== 'undefined') h['Authorization'] = `Bearer ${t}`;
+            return h;
+        }
+
+        let allRows = [];
+        let dateRange = { from: '', to: '', preset: 'all' };
+
+        function inRange(iso) {
+            if (!iso || dateRange.preset === 'all') return true;
+            const d = new Date(iso);
+            if (isNaN(d)) return true;
+            const ds = d.toLocaleDateString('en-CA', { timeZone: 'Africa/Accra' });
+            if (dateRange.from && ds < dateRange.from) return false;
+            if (dateRange.to && ds > dateRange.to) return false;
+            return true;
+        }
+
+        function mapRow(t) {
+            const total = Number(t.total_amount || 0);
+            const rawPaid = Number(t.paid_amount || 0);
+            const rawDue = Number(t.balance_due || 0);
+            const isCompletedPaid = String(t.status || '').toLowerCase() === 'completed' && !t.is_return && rawDue <= 0.005;
+            const paid = (rawPaid <= 0 && isCompletedPaid && total > 0) ? total : rawPaid;
+            const due = isCompletedPaid ? 0 : Math.max(0, t.balance_due != null ? rawDue : Math.max(0, total - paid));
+            const payStatus = due <= 0.005 ? 'Paid' : (paid > 0.005 ? 'Partial' : 'Due');
+            const items = Array.isArray(t.items) ? t.items : (typeof t.items === 'string' ? (() => { try { return JSON.parse(t.items || '[]'); } catch (_) { return []; } })() : []);
+            const itemCount = items.reduce((s, it) => s + Number(it.qty ?? it.quantity ?? 1), 0);
+            return {
+                id: t.id,
+                created_at: t.created_at,
+                date: t.created_at ? new Date(t.created_at).toLocaleString('en-GB', { timeZone: 'Africa/Accra', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—',
+                receipt_number: t.receipt_number || (`#${t.id}`),
+                customer: t.customer_name || 'Walk-in',
+                location: t.store_location || '—',
+                method: String(t.payment_method || 'cash').toLowerCase(),
+                method_label: String(t.payment_method || 'Cash').replace(/_/g, ' ').toUpperCase(),
+                payment_status: payStatus,
+                total,
+                paid,
+                due,
+                change: Number(t.change_amount || 0),
+                items_count: Number(itemCount.toFixed(2)),
+                cashier: t.added_by_name || (t.cashier_name ? String(t.cashier_name).split(' (@')[0] : 'Staff'),
+                search_blob: `${t.receipt_number || ''} ${t.customer_name || ''} ${t.payment_method || ''} ${items.map(i => i.name || '').join(' ')}`.toLowerCase()
+            };
+        }
+
+        function openPayModal(row) {
+            const backdrop = document.createElement('div');
+            backdrop.className = 'okw-modal-backdrop';
+            backdrop.innerHTML = `
+                <div class="okw-card" style="width:100%;max-width:420px;padding:18px 20px;box-sizing:border-box;">
+                    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;border-bottom:1px solid var(--edge,#e2e8f0);padding-bottom:8px;">
+                        <h3 style="margin:0;font-size:15.5px;">Add Payment — ${esc(row.receipt_number)}</h3>
+                        <button type="button" id="ptp-close" class="okw-btn okw-btn-outline" style="height:28px;padding:0 10px;">Close</button>
+                    </div>
+                    <div style="display:flex;justify-content:space-between;font-size:13px;margin-bottom:12px;">
+                        <span>Customer: <strong>${esc(row.customer)}</strong></span>
+                        <span>Due: <strong style="color:#b91c1c;">${money(row.due)}</strong></span>
+                    </div>
+                    <div style="display:flex;flex-direction:column;gap:10px;">
+                        <label style="font-size:12.5px;font-weight:600;">Amount Paid
+                            <input type="number" id="ptp-amt" class="okw-input" step="0.01" min="0.01" max="${row.due.toFixed(2)}" value="${row.due.toFixed(2)}" style="width:100%;margin-top:4px;box-sizing:border-box;">
+                        </label>
+                        <label style="font-size:12.5px;font-weight:600;">Payment Method
+                            <select id="ptp-method" class="okw-select" style="width:100%;margin-top:4px;box-sizing:border-box;">
+                                <option value="cash">Cash</option>
+                                <option value="momo">Mobile Money</option>
+                                <option value="card">Card</option>
+                                <option value="bank_transfer">Bank Transfer</option>
+                            </select>
+                        </label>
+                        <label style="font-size:12.5px;font-weight:600;">Reference / Note (Optional)
+                            <input type="text" id="ptp-note" class="okw-input" placeholder="e.g. MoMo Ref / handover note" style="width:100%;margin-top:4px;box-sizing:border-box;">
+                        </label>
+                    </div>
+                    <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:16px;">
+                        <button type="button" id="ptp-cancel" class="okw-btn okw-btn-outline">Cancel</button>
+                        <button type="button" id="ptp-save" class="okw-btn okw-btn-primary">Save Payment</button>
+                    </div>
+                </div>`;
+            document.body.appendChild(backdrop);
+            const close = () => backdrop.remove();
+            backdrop.querySelector('#ptp-close').onclick = close;
+            backdrop.querySelector('#ptp-cancel').onclick = close;
+            backdrop.addEventListener('click', (e) => { if (e.target === backdrop) close(); });
+            backdrop.querySelector('#ptp-save').onclick = async () => {
+                const amount = parseFloat(backdrop.querySelector('#ptp-amt').value || '0');
+                const payment_method = backdrop.querySelector('#ptp-method').value;
+                const notes = backdrop.querySelector('#ptp-note').value.trim();
+                if (!Number.isFinite(amount) || amount <= 0) return OkwUI.toast('Enter a valid payment amount', 'warning');
+                const btn = backdrop.querySelector('#ptp-save');
+                btn.disabled = true;
+                btn.textContent = 'Saving...';
+                try {
+                    const res = await fetch(`/api/transactions/${encodeURIComponent(row.id)}/pay`, {
+                        method: 'POST',
+                        headers: authHeaders(true),
+                        credentials: 'include',
+                        body: JSON.stringify({ amount, payment_method, notes })
+                    });
+                    const d = await res.json().catch(() => ({}));
+                    if (!res.ok) throw new Error(d.message || 'Could not record payment');
+                    OkwUI.toast(`Payment saved (${money(amount)}) — Status: ${d.payment_status}`, 'success');
+                    close();
+                    load();
+                } catch (err) {
+                    OkwUI.toast(err.message || 'Could not record payment', 'danger');
+                    btn.disabled = false;
+                    btn.textContent = 'Save Payment';
+                }
+            };
+        }
+
+        function render() {
+            const q = (document.getElementById('ptSearch').value || '').trim().toLowerCase();
+            const st = (document.getElementById('ptStatus').value || 'all').toLowerCase();
+            const pm = (document.getElementById('ptMethod').value || '').toLowerCase();
+
+            const filtered = allRows.filter(r => {
+                if (!inRange(r.created_at)) return false;
+                if (st !== 'all' && r.payment_status.toLowerCase() !== st) return false;
+                if (pm && !r.method.includes(pm)) return false;
+                if (q && !r.search_blob.includes(q)) return false;
+                return true;
+            });
+
+            document.getElementById('ptTotal').textContent = money(filtered.reduce((s, r) => s + r.total, 0));
+            document.getElementById('ptPaid').textContent = money(filtered.reduce((s, r) => s + r.paid, 0));
+            document.getElementById('ptDue').textContent = money(filtered.reduce((s, r) => s + r.due, 0));
+            document.getElementById('ptCount').textContent = String(filtered.length);
+
+            OkwUI.dataTable('#ptTableHost', {
+                columns: [
+                    {
+                        key: 'id',
+                        label: 'Action',
+                        render: (id, r) => `
+                            <div style="display:inline-flex;gap:5px;align-items:center;">
+                                ${r.due > 0.009 ? `<button type="button" class="okw-btn okw-btn-primary" data-pt-pay="${id}" style="height:26px;padding:0 9px;font-size:11.5px;">Pay</button>` : ''}
+                                <a href="/receipt?id=${encodeURIComponent(id)}&print=1" target="_blank" rel="noopener" class="okw-btn okw-btn-outline" style="height:26px;padding:0 9px;font-size:11.5px;text-decoration:none;display:inline-flex;align-items:center;">Receipt</a>
+                            </div>`
+                    },
+                    { key: 'date', label: 'Date & Time' },
+                    { key: 'receipt_number', label: 'Receipt #', render: v => `<strong class="mono">${esc(v)}</strong>` },
+                    { key: 'customer', label: 'Customer' },
+                    { key: 'payment_status', label: 'Payment Status', render: v => OkwUI.badge(v, v === 'Paid' ? 'success' : (v === 'Partial' ? 'warning' : 'danger')) },
+                    { key: 'method_label', label: 'Method' },
+                    { key: 'items_count', label: 'Items', numeric: true },
+                    { key: 'total', label: 'Total', numeric: true, render: money },
+                    { key: 'paid', label: 'Paid', numeric: true, render: money },
+                    { key: 'due', label: 'Balance Due', numeric: true, render: v => `<strong style="color:${v > 0.009 ? '#b91c1c' : '#15803d'};">${money(v)}</strong>` },
+                    { key: 'change', label: 'Change', numeric: true, render: money },
+                    { key: 'cashier', label: 'Cashier' }
+                ],
+                rows: filtered,
+                pageSize: 500,
+                exportFilename: 'okwesiwa-pos-transactions.xlsx',
+                printTitle: 'OKWESIWA CO LTD — POS Transactions'
+            });
+
+            document.getElementById('ptTableHost').querySelectorAll('[data-pt-pay]').forEach(btn => {
+                btn.onclick = (e) => {
+                    e.stopPropagation();
+                    const row = filtered.find(x => String(x.id) === String(btn.dataset.ptPay));
+                    if (row) openPayModal(row);
+                };
+            });
+        }
+
+        async function load() {
+            try {
+                const res = await fetch('/api/transactions', { headers: authHeaders(), credentials: 'include' });
+                if (res.status === 401) {
+                    (window.top || window).location.href = '/login';
+                    return;
+                }
+                const data = await res.json().catch(() => []);
+                allRows = (Array.isArray(data) ? data : []).map(mapRow);
+                render();
+            } catch (_) {
+                OkwUI.toast('Failed to load POS transactions', 'danger');
+            }
+        }
+
+        if (window.OkwUI && typeof OkwUI.dateRangePicker === 'function') {
+            OkwUI.dateRangePicker('#pt-date-picker', (r) => { dateRange = r; render(); }, { defaultPreset: 'all' });
+        }
+        document.getElementById('ptSearch').addEventListener('input', render);
+        document.getElementById('ptStatus').addEventListener('change', render);
+        document.getElementById('ptMethod').addEventListener('change', render);
+        document.getElementById('ptRefresh').addEventListener('click', load);
+
+        load();
+    })();
+    </script>
+</body>
+</html>
