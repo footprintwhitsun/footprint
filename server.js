@@ -1378,6 +1378,8 @@ async function initDb() {
 
         // Ensure branch-scoped reporting columns exist on delivery_notes at startup
         await pool.query(`ALTER TABLE delivery_notes ADD COLUMN IF NOT EXISTS store_location VARCHAR(120) DEFAULT '';`).catch(() => { });
+        // Register Details filters sales with deleted_at; older databases never had that column.
+        await (adminPool || pool).query(`ALTER TABLE transactions ADD COLUMN IF NOT EXISTS deleted_at TIMESTAMP;`).catch((e) => console.error('[startup] transactions.deleted_at:', e.message));
 
         // Apply the migrations that are safe to re-run (all guarded with IF NOT EXISTS), so a database set up
         // without `npm run migrate` still gets fractional stock columns, POS controls and per-tenant reorder

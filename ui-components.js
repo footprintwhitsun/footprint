@@ -619,6 +619,271 @@
      * Opens a clean, branded printable detail modal for any clicked item/record
      * (Purchase Order, Draft, Sale, Quotation, or any table row).
      */
+    /**
+     * Register Details / Close Register as a pop-up window over the current page
+     * (opened from the top-bar icons, the Till menu and any link to /transactions or /close-shift).
+     * mode: 'details' (read-only, Print Mini / Print Detailed) or 'close' (count cash and close the shift).
+     */
+    let regModalOpen = false;
+    function openRegisterModal(mode = 'details') {
+        const isClose = String(mode) === 'close';
+        if (regModalOpen) return;
+        regModalOpen = true;
+        const esc = (v) => String(v == null ? '' : v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+        const money = (n) => (typeof window.formatCurrency === 'function' ? window.formatCurrency(Number(n) || 0) : 'GH₵ ' + (Number(n) || 0).toFixed(2));
+        const hdrs = (json = false) => {
+            const t = localStorage.getItem('authToken') || localStorage.getItem('token') || sessionStorage.getItem('token');
+            const h = {};
+            if (json) h['Content-Type'] = 'application/json';
+            if (t && t !== 'null' && t !== 'undefined') h.Authorization = `Bearer ${t}`;
+            return h;
+        };
+        const fmtD = (iso) => {
+            if (!iso) return '—';
+            const dt = new Date(iso);
+            if (isNaN(dt)) return '—';
+            const day = Number(dt.toLocaleString('en-GB', { timeZone: 'Africa/Accra', day: 'numeric' }));
+            const suf = (day % 10 === 1 && day !== 11) ? 'st' : (day % 10 === 2 && day !== 12) ? 'nd' : (day % 10 === 3 && day !== 13) ? 'rd' : 'th';
+            return `${day}${suf} ${dt.toLocaleString('en-GB', { timeZone: 'Africa/Accra', month: 'short', year: 'numeric' })} ${dt.toLocaleString('en-US', { timeZone: 'Africa/Accra', hour: '2-digit', minute: '2-digit', hour12: true })}`;
+        };
+
+        if (!document.getElementById('okw-reg-modal-style')) {
+            const st = document.createElement('style');
+            st.id = 'okw-reg-modal-style';
+            st.textContent = `
+                #okw-reg-modal { position: fixed; inset: 0; z-index: 10070; background: rgba(15, 23, 42, 0.55); overflow-y: auto; padding: 28px 12px; box-sizing: border-box; }
+                #okw-reg-modal .reg-sheet { max-width: 900px; margin: 0 auto; box-shadow: 0 24px 60px rgba(0, 0, 0, 0.3); }
+                #okw-reg-modal .reg-sheet-close { font-size: 26px; }
+                #okw-reg-modal .reg-tbl td, #okw-reg-modal .reg-grid-tbl td, #okw-reg-modal .reg-grid-tbl th {
+                    font-size: 13.5px !important; padding: 8px 6px !important; line-height: 1.4 !important; font-weight: inherit;
+                    border-left: 0 !important; border-right: 0 !important; border-top: 0 !important; text-transform: none !important; letter-spacing: 0 !important;
+                    vertical-align: middle !important; color: #1e293b !important; background-color: transparent;
+                }
+                #okw-reg-modal .reg-tbl td { border-bottom: 1px solid #f1f5f9 !important; }
+                #okw-reg-modal .reg-grid-tbl th { font-weight: 700 !important; color: #0f172a !important; border-bottom: 1px solid #e2e8f0 !important; background: transparent !important; }
+                #okw-reg-modal tr.reg-row-green td, #okw-reg-modal .reg-grid-tbl tfoot td { background: #dff0d8 !important; font-weight: 700 !important; color: #0f172a !important; }
+                #okw-reg-modal tr.reg-row-cream td { background: #fcf8e3 !important; font-weight: 700 !important; color: #0f172a !important; }
+                #okw-reg-modal tbody tr, #okw-reg-modal tbody tr:hover { background: transparent !important; }
+                #okw-reg-modal .reg-foot-link { margin-right: auto; font-size: 12.5px; color: #475569; text-decoration: underline; }
+                #okw-reg-modal .reg-variance { margin-top: 6px; display: flex; justify-content: space-between; font-size: 11.5px; padding: 4px 8px; border-radius: 5px; background: #f1f5f9; color: #334155; }
+                #okw-reg-modal .reg-variance.over { background: #e0f2fe; color: #075985; }
+                #okw-reg-modal .reg-variance.short { background: #fee2e2; color: #991b1b; }
+                #okw-reg-modal .reg-variance.balanced { background: #dcfce7; color: #166534; }
+                body.okw-reg-modal-open { overflow: hidden; }
+                @media (max-width: 720px) { #okw-reg-modal { padding: 10px 6px; } }`;
+            document.head.appendChild(st);
+        }
+
+        const overlay = document.createElement('div');
+        overlay.id = 'okw-reg-modal';
+        overlay.setAttribute('role', 'dialog');
+        overlay.setAttribute('aria-modal', 'true');
+        overlay.innerHTML = `
+            <div class="reg-sheet">
+                <div class="reg-sheet-hdr">
+                    <h2 id="okwRegTitle">${isClose ? 'Current Register' : 'Register Details'}</h2>
+                    <button type="button" class="reg-sheet-close" data-reg-close aria-label="Close">&times;</button>
+                </div>
+                <div class="reg-sheet-body" id="okwRegBody"><div style="color:#64748b;font-size:13px;padding:12px 0;">Loading...</div></div>
+                <div class="reg-sheet-foot" id="okwRegFoot"><button type="button" class="reg-btn-dark" data-reg-close>Cancel</button></div>
+            </div>`;
+        document.body.appendChild(overlay);
+        document.body.classList.add('okw-reg-modal-open');
+        const prevFocus = document.activeElement;
+        let busy = false;
+        const close = () => {
+            if (busy) return;
+            overlay.remove();
+            document.body.classList.remove('okw-reg-modal-open');
+            document.removeEventListener('keydown', onKey, true);
+            regModalOpen = false;
+            if (prevFocus && typeof prevFocus.focus === 'function') prevFocus.focus();
+        };
+        const onKey = (e) => { if (e.key === 'Escape') { e.stopPropagation(); close(); } };
+        document.addEventListener('keydown', onKey, true);
+        overlay.addEventListener('click', (e) => {
+            if (e.target === overlay || e.target.closest('[data-reg-close]')) close();
+        });
+        overlay.querySelector('.reg-sheet-close').focus();
+
+        const body = overlay.querySelector('#okwRegBody');
+        const foot = overlay.querySelector('#okwRegFoot');
+        const title = overlay.querySelector('#okwRegTitle');
+
+        const sectionsHtml = (rd) => {
+            const cd = rd.cash_drawer || {}, ss = rd.sales_summary || {}, rec = rd.receivables || {};
+            const pays = Array.isArray(rd.payments_collected) ? rd.payments_collected : [];
+            const prods = Array.isArray(rd.products_sold) ? rd.products_sold : [];
+            const brands = Array.isArray(rd.brands_sold) ? rd.brands_sold : [];
+            const pTot = rd.products_totals || { total_qty: 0, grand_total: 0 };
+            const bTot = rd.brands_totals || { total_qty: 0, grand_total: 0 };
+            const rw = (l, v, cls = '') => `<tr${cls ? ` class="${cls}"` : ''}><td>${l}</td><td class="num">${money(v)}</td></tr>`;
+            const T = 'class="reg-tbl" data-no-table-tools="1" data-no-pagination="1"';
+            const G = 'class="reg-grid-tbl" data-no-table-tools="1" data-no-pagination="1"';
+            return `
+                <div class="reg-sec"><h3 class="reg-sec-title">Cash Drawer Summary</h3><table ${T}>
+                    ${rw('Opening Balance:', cd.opening_balance)}
+                    ${rw('(+) Cash Received (Sales):', cd.cash_sales)}
+                    ${rw('(+) Cash Received (Due Payment):', cd.cash_due_payments)}
+                    ${rw('(-) Cash Refunds:', cd.cash_refunds)}
+                    ${rw('(-) Cash Expenses:', cd.cash_expenses)}
+                    ${rw('Expected Cash in Drawer:', cd.expected_cash, 'reg-row-green')}
+                </table></div>
+                <div class="reg-sec"><h3 class="reg-sec-title">Sales Summary</h3><table ${T}>
+                    ${rw('Gross Sales (Total Invoiced):', ss.gross_sales)}
+                    ${rw('(-) Total Refund:', ss.total_refund)}
+                    ${rw('Net Sales:', ss.net_sales, 'reg-row-green')}
+                </table></div>
+                <div class="reg-sec"><h3 class="reg-sec-title">Payments Collected</h3>
+                    ${pays.length ? `<table ${T}>${pays.map(p => rw(esc(String(p.method || '').replace(/_/g, ' ').toUpperCase()) + ':', p.amount)).join('')}</table>` : '<div class="reg-no-data">No data</div>'}
+                </div>
+                <div class="reg-sec"><h3 class="reg-sec-title">Outstanding Receivables</h3><table ${T}>
+                    ${rw('Gross Sales (Total Invoiced):', rec.gross_sales)}
+                    ${rw('(-) Total Collected:', rec.total_collected)}
+                    ${rw("(-) Due Collected (for this register's sales):", rec.due_collected_for_register)}
+                    ${rw('Pending from Customers:', rec.pending_from_customers, 'reg-row-cream')}
+                </table></div>
+                <hr class="reg-divider">
+                <h3 class="reg-sub-title">Details of products sold</h3>
+                <div class="reg-grid-wrap"><table ${G}>
+                    <thead><tr><th style="width:42px;">#</th><th>SKU</th><th>Product</th><th class="num">Quantity</th><th class="num">Total amount</th></tr></thead>
+                    <tbody>${prods.map((p, i) => `<tr><td>${i + 1}</td><td>${esc(p.sku || '—')}</td><td>${esc(p.name)}</td><td class="num">${Number(p.quantity || 0)}</td><td class="num">${money(p.total_amount)}</td></tr>`).join('')}</tbody>
+                    <tfoot><tr><td>#</td><td></td><td></td><td class="num">${Number(pTot.total_qty || 0)}</td><td class="num">Grand Total: ${money(pTot.grand_total)}</td></tr></tfoot>
+                </table></div>
+                <hr class="reg-divider">
+                <h3 class="reg-sub-title">Details of products sold (By Brand)</h3>
+                <div class="reg-grid-wrap"><table ${G}>
+                    <thead><tr><th style="width:42px;">#</th><th>Brands</th><th class="num">Quantity</th><th class="num">Total amount</th></tr></thead>
+                    <tbody>${brands.map((b, i) => `<tr><td>${i + 1}</td><td>${esc(b.brand)}</td><td class="num">${Number(b.quantity || 0)}</td><td class="num">${money(b.total_amount)}</td></tr>`).join('')}</tbody>
+                    <tfoot><tr><td>#</td><td></td><td class="num">${Number(bTot.total_qty || 0)}</td><td class="num">Grand Total: ${money(bTot.grand_total)}</td></tr></tfoot>
+                </table></div>`;
+        };
+        const metaHtml = (rd) => {
+            const meta = rd.meta || {};
+            return `<div class="reg-meta">
+                <div><strong>User:</strong> ${esc(meta.user_name || 'Staff')}</div>
+                <div><strong>Email:</strong> ${esc(meta.email || '—')}</div>
+                <div><strong>Business Location:</strong> ${esc(meta.business_location || '—')}</div>
+            </div>`;
+        };
+        const noShift = () => {
+            title.textContent = isClose ? 'Close Register' : 'Register Details';
+            body.innerHTML = `<div style="text-align:center;padding:28px 10px;">
+                <h3 style="margin:0 0 6px;font-size:17px;color:#0f172a;">No Active Shift Found</h3>
+                <p style="margin:0;font-size:13.5px;color:#64748b;">You do not have an open register right now.</p></div>`;
+            foot.innerHTML = `<a href="/open-shift" class="reg-btn-indigo">Open New Shift</a><button type="button" class="reg-btn-dark" data-reg-close>Cancel</button>`;
+        };
+
+        (async () => {
+            try {
+                const res = await fetch('/api/shifts/register-details', { headers: hdrs(), credentials: 'include' });
+                if (res.status === 401) { (window.top || window).location.href = '/login'; return; }
+                if (!res.ok) { noShift(); return; }
+                const rd = await res.json();
+                const win = rd.window || {};
+                if (isClose) {
+                    const sumRes = await fetch('/api/shifts/summary', { headers: hdrs(), credentials: 'include' });
+                    if (!sumRes.ok) { noShift(); return; }
+                }
+                title.textContent = `${isClose ? 'Current Register' : 'Register Details'} ( ${fmtD(win.start_time)} - ${fmtD(win.end_time || new Date().toISOString())} )`;
+                if (!isClose) {
+                    body.innerHTML = sectionsHtml(rd) + '<hr class="reg-divider" style="margin-bottom:0;">' + metaHtml(rd);
+                    foot.innerHTML = `
+                        <a href="/transactions" class="reg-foot-link" data-okw-full-page>Shift receipts</a>
+                        <button type="button" class="reg-btn-indigo" data-reg-print="mini"><i class="fas fa-print"></i> Print Mini</button>
+                        <button type="button" class="reg-btn-indigo" data-reg-print="detailed"><i class="fas fa-print"></i> Print Detailed</button>
+                        <button type="button" class="reg-btn-dark" data-reg-close>Cancel</button>`;
+                    foot.querySelectorAll('[data-reg-print]').forEach(b => b.addEventListener('click', () => printRegisterDetails(rd, b.getAttribute('data-reg-print'))));
+                    return;
+                }
+                const expected = Number((rd.cash_drawer || {}).expected_cash || 0);
+                body.innerHTML = sectionsHtml(rd) + `
+                    <hr class="reg-divider">
+                    <div class="reg-close-inputs">
+                        <div class="reg-field">
+                            <label for="okwRegCash">Total Cash:*</label>
+                            <div style="display:flex;gap:6px;align-items:center;">
+                                <input type="number" id="okwRegCash" step="0.01" min="0" value="0.00" required>
+                                <button type="button" id="okwRegMatch" class="okw-btn okw-btn-outline" style="height:33px;padding:0 9px;font-size:11.5px;white-space:nowrap;" title="Fill with Expected Cash">Match</button>
+                            </div>
+                            <div id="okwRegVar" class="reg-variance"><span>Variance</span><span>—</span></div>
+                        </div>
+                        <div class="reg-field">
+                            <label for="okwRegSlips">Total Card Slips:* <span class="reg-info" title="Number of card payment slips collected during this shift">i</span></label>
+                            <input type="number" id="okwRegSlips" min="0" step="1" value="0">
+                        </div>
+                        <div class="reg-field">
+                            <label for="okwRegCheques">Total cheques:* <span class="reg-info" title="Number of cheques collected during this shift">i</span></label>
+                            <input type="number" id="okwRegCheques" min="0" step="1" value="0">
+                        </div>
+                    </div>
+                    <h3 class="reg-denom-title">Cash Denominations</h3>
+                    <p class="reg-denom-help">Add denominations in Settings -&gt; Business Settings -&gt; POS -&gt; Cash Denominations</p>
+                    <div class="reg-field">
+                        <label for="okwRegNote">Closing Note:</label>
+                        <textarea id="okwRegNote" placeholder="Closing Note"></textarea>
+                    </div>` + metaHtml(rd);
+                foot.innerHTML = `
+                    <button type="button" class="reg-btn-dark" data-reg-close>Cancel</button>
+                    <button type="button" class="reg-btn-indigo" id="okwRegSubmit">Close Register</button>`;
+                const cashEl = body.querySelector('#okwRegCash');
+                const varEl = body.querySelector('#okwRegVar');
+                const calc = () => {
+                    const actual = cashEl.value === '' ? 0 : (parseFloat(cashEl.value) || 0);
+                    const diff = Number((actual - expected).toFixed(2));
+                    let status = 'Balanced', cls = 'balanced';
+                    if (diff > 0.004) { status = 'Overage'; cls = 'over'; } else if (diff < -0.004) { status = 'Shortage'; cls = 'short'; }
+                    varEl.className = `reg-variance ${cls}`;
+                    varEl.innerHTML = `<span>${status}</span><span>${diff > 0 ? '+' : ''}${money(diff)}</span>`;
+                };
+                cashEl.addEventListener('input', calc);
+                body.querySelector('#okwRegMatch').addEventListener('click', () => { cashEl.value = expected.toFixed(2); calc(); });
+                calc();
+                setTimeout(() => { cashEl.focus(); cashEl.select(); }, 30);
+                const submitBtn = foot.querySelector('#okwRegSubmit');
+                submitBtn.addEventListener('click', async () => {
+                    if (busy) return;
+                    const endCash = cashEl.value;
+                    if (endCash === '' || Number.isNaN(parseFloat(endCash))) { toast('Enter the actual cash counted', 'warning'); cashEl.focus(); return; }
+                    if (!confirm('Close this register now? You will be signed out after closing.')) return;
+                    busy = true;
+                    submitBtn.disabled = true;
+                    submitBtn.textContent = 'Closing...';
+                    const rawNotes = body.querySelector('#okwRegNote').value.trim();
+                    const slips = Number(body.querySelector('#okwRegSlips').value || 0);
+                    const cheques = Number(body.querySelector('#okwRegCheques').value || 0);
+                    const extra = [];
+                    if (slips > 0) extra.push(`Card Slips: ${slips}`);
+                    if (cheques > 0) extra.push(`Cheques: ${cheques}`);
+                    const notes = [rawNotes, extra.join(' | ')].filter(Boolean).join('\n');
+                    try {
+                        const r = await fetch('/api/shifts/close', { method: 'POST', headers: hdrs(true), credentials: 'include', body: JSON.stringify({ endCash, notes }) });
+                        if (!r.ok) { const er = await r.json().catch(() => ({})); throw new Error(er.message || 'Error closing shift'); }
+                        try { new BroadcastChannel('footprint_customer_display').postMessage({ type: 'CLOSE' }); } catch (_) { }
+                        body.innerHTML = `<div style="text-align:center;padding:36px 10px;">
+                            <div style="font-size:52px;color:#15803d;margin-bottom:10px;"><i class="fas fa-check-circle"></i></div>
+                            <h3 style="margin:0 0 6px;font-size:20px;color:#0f172a;">Shift Closed</h3>
+                            <p style="margin:0;font-size:13.5px;color:#64748b;">Your register has been closed. Signing you out...</p></div>`;
+                        foot.innerHTML = '';
+                        if (window.authGuard && typeof window.authGuard.logout === 'function') {
+                            setTimeout(() => window.authGuard.logout(), 1800);
+                        } else {
+                            await fetch('/api/logout', { method: 'POST', headers: hdrs(), credentials: 'include' }).catch(() => { });
+                            setTimeout(() => { localStorage.clear(); sessionStorage.clear(); (window.top || window).location.replace('/login?logout=true'); }, 1800);
+                        }
+                    } catch (err) {
+                        toast(err.message || 'Error closing shift', 'danger');
+                        busy = false;
+                        submitBtn.disabled = false;
+                        submitBtn.textContent = 'Close Register';
+                    }
+                });
+            } catch (e) {
+                body.innerHTML = '<div style="color:#dc2626;font-size:13px;padding:12px 0;">Could not load the register. Check your connection and try again.</div>';
+            }
+        })();
+    }
+
     function printRegisterDetails(rd, mode = 'detailed') {
         if (!rd) return;
         const isMini = String(mode || '').toLowerCase() === 'mini';
@@ -3047,6 +3312,7 @@
         dateRangePicker,
         directPrint,
         printRegisterDetails,
+        openRegisterModal,
         filterDropdown,
         getCompanyProfile,
         getCompanyProfileAsync,

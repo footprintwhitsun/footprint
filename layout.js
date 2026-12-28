@@ -2056,6 +2056,29 @@
         }).observe(document.body, { childList: true, subtree: true });
     }
 
+    // Register Details (/transactions) and Close Register (/close-shift) open as a pop-up window over the
+    // current page, like the till's register screens. Ctrl/Cmd/middle-click still opens the full page,
+    // and the pop-up's "Shift receipts" link (data-okw-full-page) goes to the page with the receipts list.
+    function initRegisterPopups() {
+        if (window.__okwRegPopups) return;
+        window.__okwRegPopups = true;
+        document.addEventListener('click', (e) => {
+            if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+            const a = e.target.closest && e.target.closest('a[href]');
+            if (!a || a.hasAttribute('data-okw-full-page') || (a.target && a.target !== '_self')) return;
+            let url;
+            try { url = new URL(a.getAttribute('href'), window.location.href); } catch (_) { return; }
+            if (url.origin !== window.location.origin) return;
+            const path = url.pathname.replace(/\.html$/, '').replace(/\/+$/, '');
+            const mode = path === '/transactions' ? 'details' : (path === '/close-shift' ? 'close' : null);
+            if (!mode || !window.OkwUI || typeof window.OkwUI.openRegisterModal !== 'function') return;
+            e.preventDefault();
+            e.stopPropagation();
+            try { if (typeof closeMobileSidebar === 'function') closeMobileSidebar(); } catch (_) { }
+            window.OkwUI.openRegisterModal(mode);
+        }, true);
+    }
+
     function bootLayout() {
         const safeRun = (fn) => { try { fn(); } catch (e) { console.error('OkwLayout error:', e); } };
         if (IS_PUBLIC_PAGE) { safeRun(labelOrphans); return; }
@@ -2084,6 +2107,7 @@
         safeRun(ensureFooter);
         safeRun(initBranchScopeObserver);
         safeRun(initPagerPlacement);
+        safeRun(initRegisterPopups);
         setTimeout(() => safeRun(labelOrphans), 1500);
         setTimeout(() => safeRun(ensureStructure), 1500);
         setTimeout(() => safeRun(enforceBranchManagerScope), 800);
