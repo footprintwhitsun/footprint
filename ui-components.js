@@ -1233,16 +1233,27 @@
         else if (d.refund_total !== undefined) parts.push(`Refund ${fmtC(d.refund_total)}`);
         else if (d.amount !== undefined) parts.push(fmtC(d.amount));
 
-        if (Array.isArray(d.items) && d.items.length) {
-            const preview = d.items.slice(0, 2).map(it => {
+        const fmtItemList = (arr, limit = 10) => {
+            const shown = arr.slice(0, limit).map(it => {
                 const nm = it.name || it.product_name || it.barcode || 'Item';
+                const unit = it.unit_name ? ` ${it.unit_name}` : '';
                 if (it.old_qty !== undefined && it.new_qty !== undefined) {
                     const v = Number(it.variance ?? (Number(it.new_qty) - Number(it.old_qty)));
-                    return `${nm} (${it.old_qty} → ${it.new_qty}, ${v >= 0 ? '+' : ''}${v})`;
+                    return `${nm} (${it.old_qty} → ${it.new_qty}${unit}, ${v >= 0 ? '+' : ''}${v})`;
                 }
-                return `${nm} ×${it.qty ?? it.quantity ?? 1}`;
+                const qty = it.returned_qty ?? it.qty ?? it.quantity ?? 1;
+                return `${nm} ×${qty}${unit}`;
             }).join(', ');
-            parts.push(`${d.items.length} item${d.items.length === 1 ? '' : 's'} (${preview}${d.items.length > 2 ? ', …' : ''})`);
+            return `${shown}${arr.length > limit ? `, +${arr.length - limit} more` : ''}`;
+        };
+
+        const actUp = String(action || '').toUpperCase();
+        if (Array.isArray(d.items) && d.items.length) {
+            const lbl = /RETURN/.test(actUp) ? 'Returned'
+                : (/SALE|CHECKOUT/.test(actUp) ? 'Sold'
+                : (/STOCK_TAKE|ADJUST/.test(actUp) ? 'Qty changed'
+                : (/ADD|CREATE/.test(actUp) ? 'Added' : 'Items')));
+            parts.push(`${lbl} (${d.items.length}): ${fmtItemList(d.items)}`);
         } else if (d.product || d.product_name) {
             const nm = d.product || d.product_name;
             if (d.previousQty !== undefined && d.newQty !== undefined) {
@@ -1253,20 +1264,43 @@
                 parts.push(nm);
             }
         }
+        if (Array.isArray(d.items_added) && d.items_added.length) {
+            parts.push(`Added (${d.items_added.length}): ${fmtItemList(d.items_added)}`);
+        }
+        if (Array.isArray(d.items_changed) && d.items_changed.length) {
+            parts.push(`Qty changed (${d.items_changed.length}): ${fmtItemList(d.items_changed)}`);
+        }
+        if (Array.isArray(d.items_updated) && d.items_updated.length) {
+            parts.push(`Updated (${d.items_updated.length}): ${fmtItemList(d.items_updated)}`);
+        }
+        if (Array.isArray(d.return_items) && d.return_items.length) {
+            parts.push(`Returned (${d.return_items.length}): ${fmtItemList(d.return_items)}`);
+        }
         if (Array.isArray(d.items_removed) && d.items_removed.length) {
-            const preview = d.items_removed.slice(0, 2).map(it => `${it.name || it.barcode} ×${it.qty}`).join(', ');
-            parts.push(`Removed ${d.items_removed.length} (${preview}${d.items_removed.length > 2 ? ', …' : ''})`);
+            const rLbl = /RETURN/.test(actUp) ? 'Returned' : 'Removed';
+            parts.push(`${rLbl} (${d.items_removed.length}): ${fmtItemList(d.items_removed)}`);
         }
         if (d.changes && typeof d.changes === 'object' && Object.keys(d.changes).length) {
-            const diffStr = Object.entries(d.changes).slice(0, 3).map(([k, v]) => `${k.replace(/_/g, ' ')}: ${v.from} → ${v.to}`).join(', ');
+            const diffStr = Object.entries(d.changes).slice(0, 6).map(([k, v]) => `${k.replace(/_/g, ' ')}: ${v.from} → ${v.to}`).join(', ');
             parts.push(`Amended (${diffStr})`);
         }
         if (d.quantity_adjusted !== undefined && !(Array.isArray(d.items) && d.items.length)) {
             parts.push(`${d.product_name || d.product_barcode || ''} (${Number(d.quantity_adjusted) >= 0 ? '+' : ''}${d.quantity_adjusted})`);
         }
+        if (Array.isArray(d.itemsAdded) && d.itemsAdded.length) {
+            parts.push(`Added (${d.itemsAdded.length}): ${fmtItemList(d.itemsAdded)}`);
+        }
+        if (Array.isArray(d.itemsChanged) && d.itemsChanged.length) {
+            parts.push(`Qty changed (${d.itemsChanged.length}): ${fmtItemList(d.itemsChanged)}`);
+        }
+        if (Array.isArray(d.stockCredited) && d.stockCredited.length) {
+            parts.push(`Reduced/Returned (${d.stockCredited.length}): ${fmtItemList(d.stockCredited)}`);
+        }
+        if (d.oldTotal !== undefined && d.newTotal !== undefined && Number(d.oldTotal) !== Number(d.newTotal)) {
+            parts.push(`Total: ${fmtC(d.oldTotal)} → ${fmtC(d.newTotal)}`);
+        }
         if (Array.isArray(d.stock_changes) && d.stock_changes.length) {
-            const sc = d.stock_changes.slice(0, 2).map(c => `${c.name || c.barcode} (${c.old_qty} → ${c.new_qty}, ${Number(c.variance) >= 0 ? '+' : ''}${c.variance})`).join(', ');
-            parts.push(`Stock adjusted: ${sc}${d.stock_changes.length > 2 ? ', …' : ''}`);
+            parts.push(`Stock adjusted (${d.stock_changes.length}): ${fmtItemList(d.stock_changes)}`);
         }
         if (d.reason) parts.push(`Reason: ${d.reason}`);
 
@@ -1889,7 +1923,8 @@
             }
             return { kind: 'str', val: s.toLowerCase() };
         };
-        ths.forEach((th, colIdx) => {
+        let activeSortTh = null;
+        ths.forEach((th) => {
             if (th.querySelector('input[type="checkbox"]')) return;
             const labelText = (th.textContent || '').replace(/[▲▼]/g, '').trim();
             if (!labelText || /^(action|actions|inspect)$/i.test(labelText)) return;
@@ -1898,9 +1933,14 @@
             th.title = 'Click to sort';
             th.addEventListener('click', (e) => {
                 if (e.target.closest('input, button, select, a')) return;
-                if (activeSortCol === colIdx) activeSortDir *= -1;
-                else { activeSortCol = colIdx; activeSortDir = 1; }
-                ths.forEach((h, i) => {
+                // Compute live DOM index so reordered Action columns never mis-sort
+                const headerRow = th.parentElement;
+                const liveColIdx = headerRow ? Array.from(headerRow.children).indexOf(th) : -1;
+                if (liveColIdx < 0) return;
+                if (activeSortTh === th) activeSortDir *= -1;
+                else { activeSortTh = th; activeSortDir = 1; }
+                activeSortCol = liveColIdx;
+                (headerRow ? Array.from(headerRow.children) : ths).forEach((h) => {
                     let ind = h.querySelector('.okw-sort-ind');
                     if (!ind) {
                         ind = document.createElement('span');
@@ -1908,7 +1948,7 @@
                         ind.style.cssText = 'margin-left:4px;font-size:10px;opacity:0.65;';
                         h.appendChild(ind);
                     }
-                    ind.textContent = i === activeSortCol ? (activeSortDir === 1 ? '▲' : '▼') : '';
+                    ind.textContent = h === activeSortTh ? (activeSortDir === 1 ? '▲' : '▼') : '';
                 });
                 tbody.querySelectorAll('tr.okw-row-expand-detail').forEach(d => d.remove());
                 tbody.querySelectorAll('tr.okw-row-expanded').forEach(r => r.classList.remove('okw-row-expanded'));
@@ -1918,8 +1958,8 @@
                     return cells.length > 1 || (cells.length === 1 && Number(cells[0].getAttribute('colspan') || 1) <= 1);
                 });
                 trs.sort((ra, rb) => {
-                    const a = parseCellVal(ra.cells[colIdx]);
-                    const b = parseCellVal(rb.cells[colIdx]);
+                    const a = parseCellVal(ra.cells[liveColIdx]);
+                    const b = parseCellVal(rb.cells[liveColIdx]);
                     if (a.kind === 'empty' && b.kind !== 'empty') return 1;
                     if (b.kind === 'empty' && a.kind !== 'empty') return -1;
                     if (a.kind === 'num' && b.kind === 'num') return (a.val - b.val) * activeSortDir;
@@ -1935,6 +1975,8 @@
         const thead = table.querySelector('thead');
         const tbody = table.querySelector('tbody');
         if (!thead || !tbody) return;
+        // Move trailing Action/Actions column left BEFORE reading th indices so Columns & Filters match visible headers
+        try { moveTrailingActionColumnsLeft(table.parentElement || document); } catch (_) { }
         const ths = Array.from(thead.querySelectorAll('th'));
         if (ths.length < 2) return;
         if (table.closest('#okw-today-profit-modal, #okw-cmd-modal, .modal, .modal-content')) return;
@@ -2937,19 +2979,25 @@
             }
             const totalCols = hRow.cells.length;
             const lastTh = hRow.cells[totalCols - 1];
-            const lastTxt = String(lastTh.textContent || '').trim().toLowerCase();
+            const cleanTxt = (el) => String((el && el.textContent) || '').replace(/[▲▼]/g, '').trim().toLowerCase();
+            const lastTxt = cleanTxt(lastTh);
+            const hasLeadingCheck = !!hRow.cells[0].querySelector('input[type="checkbox"]');
+            const expectedInsertIdx = hasLeadingCheck ? 1 : 0;
+            // Skip tables where Action/Actions is ALREADY at the left in HTML (never shift rows out of alignment)
+            if (tbl.dataset.okwActionLeft === '1' && !tbl.dataset.okwActionCols) return;
             const alreadyMoved = tbl.dataset.okwActionLeft === '1';
             if (!alreadyMoved) {
+                if (cleanTxt(hRow.cells[expectedInsertIdx]) === 'action' || cleanTxt(hRow.cells[expectedInsertIdx]) === 'actions') {
+                    tbl.dataset.okwActionLeft = '1';
+                    return;
+                }
                 if (lastTxt !== 'action' && lastTxt !== 'actions') return;
-                // Keep leading checkbox column at index 0 if present
-                const hasLeadingCheck = !!hRow.cells[0].querySelector('input[type="checkbox"]');
-                const insertIdx = hasLeadingCheck ? 1 : 0;
                 tbl.dataset.okwActionLeft = '1';
                 tbl.dataset.okwActionCols = String(totalCols);
-                tbl.dataset.okwActionInsertIdx = String(insertIdx);
+                tbl.dataset.okwActionInsertIdx = String(expectedInsertIdx);
                 lastTh.style.textAlign = 'left';
                 lastTh.style.whiteSpace = 'nowrap';
-                hRow.insertBefore(lastTh, hRow.cells[insertIdx]);
+                hRow.insertBefore(lastTh, hRow.cells[expectedInsertIdx]);
             }
             const expectedCols = parseInt(tbl.dataset.okwActionCols || '0', 10);
             const insertIdx = parseInt(tbl.dataset.okwActionInsertIdx || '0', 10);
