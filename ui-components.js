@@ -1014,31 +1014,31 @@
 
         const sharedDocStyles = `
             * { box-sizing: border-box; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
-            .pr-banner { display:flex; justify-content:space-between; align-items:flex-start; gap:18px; border-bottom:3px solid #1F3A60; padding-bottom:12px; margin-bottom:16px; position:relative; }
-            .pr-banner::after { content:""; position:absolute; left:0; bottom:-3px; width:130px; height:3px; background:#F9A51A; }
+            .pr-banner { display:flex; justify-content:space-between; align-items:flex-start; gap:18px; border-bottom:3px solid var(--brand, #1F3A60); padding-bottom:12px; margin-bottom:16px; position:relative; }
+            .pr-banner::after { content:""; position:absolute; left:0; bottom:-3px; width:130px; height:3px; background:var(--brick, #F9A51A); }
             .pr-brand { display:flex; flex-direction:column; align-items:flex-start; gap:3px; text-align:left; }
             .pr-brand img { height:46px; max-width:150px; object-fit:contain; margin-bottom:4px; }
-            .pr-company { font-size:16px; font-weight:800; color:#1F3A60; text-transform:uppercase; letter-spacing:0.02em; line-height:1.25; }
-            .pr-company-sub { font-size:11px; color:#334155; margin-top:2px; line-height:1.45; }
+            .pr-company { font-size:16px; font-weight:800; color:var(--brand, #1F3A60); text-transform:uppercase; letter-spacing:0.02em; line-height:1.25; }
+            .pr-company-sub { font-size:11px; color:var(--ink-2, #334155); margin-top:2px; line-height:1.45; }
             .pr-doc-right { text-align:right; display:flex; flex-direction:column; align-items:flex-end; gap:5px; }
-            .pr-doc-title { font-size:17px; font-weight:800; color:#1F3A60; text-transform:uppercase; letter-spacing:0.03em; }
-            .pr-ref-pill { display:inline-block; padding:3px 10px; border-radius:4px; background:#EFF4FB; border:1px solid #BFDBFE; color:#1F3A60; font-size:11.5px; font-weight:700; }
-            .pr-date-pill { display:inline-block; padding:3px 10px; border-radius:4px; background:#F8FAFC; border:1px solid #CBD5E1; color:#334155; font-size:11px; font-weight:600; }
-            .pr-section-bar { background:#1F3A60; color:#FFFFFF; font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:0.06em; padding:6px 10px; border-radius:4px 4px 0 0; }
-            .pr-col-tbl, .pr-meta-tbl, .pr-items-tbl { width:100%; border-collapse:collapse; font-size:12.5px; border:1px solid #CBD5E1; }
-            .pr-col-tbl thead th { background:#EFF4FB; color:#1F3A60; font-weight:700; font-size:10.5px; text-transform:uppercase; letter-spacing:0.04em; padding:7px 10px; border:1px solid #CBD5E1; text-align:left; }
-            .pr-col-tbl tbody td { background:#FFFFFF; color:#0f172a; font-weight:600; padding:8px 10px; border:1px solid #CBD5E1; vertical-align:top; word-break:break-word; }
-            .pr-meta-lbl { background:#EFF4FB; color:#1F3A60; font-weight:700; font-size:11px; text-transform:uppercase; letter-spacing:0.03em; padding:7px 10px; border:1px solid #CBD5E1; width:18%; }
-            .pr-meta-val { background:#FFFFFF; color:#0f172a; font-weight:600; padding:7px 10px; border:1px solid #CBD5E1; width:32%; }
-            .pr-items-tbl thead th { background:#273990; color:#FFFFFF; font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:0.04em; padding:8px 9px; border:1px solid #273990; text-align:left; }
-            .pr-items-tbl tbody td { padding:7px 9px; border:1px solid #E2E8F0; background:#FFFFFF; color:#0f172a; }
-            .pr-items-tbl tbody tr:nth-child(even) td { background:#F4F7FC; }
+            .pr-doc-title { font-size:17px; font-weight:800; color:var(--brand, #1F3A60); text-transform:uppercase; letter-spacing:0.03em; }
+            .pr-ref-pill { display:inline-block; padding:3px 10px; border-radius:4px; background:var(--frame-active, #EFF4FB); border:1px solid var(--edge-strong, #BFDBFE); color:var(--brand, #1F3A60); font-size:11.5px; font-weight:700; }
+            .pr-date-pill { display:inline-block; padding:3px 10px; border-radius:4px; background:var(--sheet-2, #F8FAFC); border:1px solid var(--edge-strong, #CBD5E1); color:var(--ink-2, #334155); font-size:11px; font-weight:600; }
+            .pr-section-bar { background:var(--brand, #1F3A60); color:#FFFFFF; font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:0.06em; padding:6px 10px; border-radius:4px 4px 0 0; }
+            .pr-col-tbl, .pr-meta-tbl, .pr-items-tbl { width:100%; border-collapse:collapse; font-size:12.5px; border:1px solid var(--edge-strong, #CBD5E1); }
+            .pr-col-tbl thead th { background:var(--sheet-2, #EFF4FB); color:var(--brand, #1F3A60); font-weight:700; font-size:10.5px; text-transform:uppercase; letter-spacing:0.04em; padding:7px 10px; border:1px solid var(--edge-strong, #CBD5E1); text-align:left; }
+            .pr-col-tbl tbody td { background:var(--sheet, #FFFFFF); color:var(--ink, #0f172a); font-weight:600; padding:8px 10px; border:1px solid var(--edge-strong, #CBD5E1); vertical-align:top; word-break:break-word; }
+            .pr-meta-lbl { background:var(--sheet-2, #EFF4FB); color:var(--brand, #1F3A60); font-weight:700; font-size:11px; text-transform:uppercase; letter-spacing:0.03em; padding:7px 10px; border:1px solid var(--edge-strong, #CBD5E1); width:18%; }
+            .pr-meta-val { background:var(--sheet, #FFFFFF); color:var(--ink, #0f172a); font-weight:600; padding:7px 10px; border:1px solid var(--edge-strong, #CBD5E1); width:32%; }
+            .pr-items-tbl thead th { background:var(--brand, #273990); color:#FFFFFF; font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:0.04em; padding:8px 9px; border:1px solid var(--brand, #273990); text-align:left; }
+            .pr-items-tbl tbody td { padding:7px 9px; border:1px solid var(--edge, #E2E8F0); background:var(--sheet, #FFFFFF); color:var(--ink, #0f172a); }
+            .pr-items-tbl tbody tr:nth-child(even) td { background:var(--frame, #F4F7FC); }
             .okw-num { text-align:right !important; }
-            .pr-totals-tbl { min-width:300px; border-collapse:collapse; border:1px solid #CBD5E1; font-size:12.5px; }
-            .pr-tot-lbl { background:#EFF4FB; color:#1F3A60; font-weight:600; padding:7px 12px; border:1px solid #CBD5E1; }
-            .pr-tot-val { background:#FFFFFF; color:#0f172a; font-weight:700; text-align:right; padding:7px 12px; border:1px solid #CBD5E1; }
-            .pr-net-row .pr-tot-lbl, .pr-net-row .pr-tot-val { background:#1F3A60 !important; color:#FFFFFF !important; font-size:14px; font-weight:800; border-color:#1F3A60; }
-            .pr-notes-box { margin-top:14px; padding:10px 12px; border:1px solid #BFD0E6; background:#EFF4FB; color:#0f172a; font-size:12px; border-radius:6px; }
+            .pr-totals-tbl { min-width:300px; border-collapse:collapse; border:1px solid var(--edge-strong, #CBD5E1); font-size:12.5px; }
+            .pr-tot-lbl { background:var(--sheet-2, #EFF4FB); color:var(--brand, #1F3A60); font-weight:600; padding:7px 12px; border:1px solid var(--edge-strong, #CBD5E1); }
+            .pr-tot-val { background:var(--sheet, #FFFFFF); color:var(--ink, #0f172a); font-weight:700; text-align:right; padding:7px 12px; border:1px solid var(--edge-strong, #CBD5E1); }
+            .pr-net-row .pr-tot-lbl, .pr-net-row .pr-tot-val { background:var(--brand, #1F3A60) !important; color:#FFFFFF !important; font-size:14px; font-weight:800; border-color:var(--brand, #1F3A60); }
+            .pr-notes-box { margin-top:14px; padding:10px 12px; border:1px solid var(--edge-strong, #BFD0E6); background:var(--sheet-2, #EFF4FB); color:var(--ink, #0f172a); font-size:12px; border-radius:6px; }
         `;
 
         const detailsStackedHtml = formatCompanyDetailsStackedHtml(profile);
@@ -1069,9 +1069,9 @@
         backdrop.setAttribute('aria-label', title);
         backdrop.style.cssText = 'position:fixed;inset:0;background:rgba(11,16,23,0.62);z-index:10060;display:flex;align-items:center;justify-content:center;padding:16px;';
         backdrop.innerHTML = `
-            <div class="okw-card" style="width:min(1380px, calc(100vw - 24px));max-width:1380px;max-height:92vh;overflow-y:auto;padding:22px 26px;box-shadow:0 20px 50px rgba(0,0,0,0.3);background:#fff;color:#0f172a;">
+            <div class="okw-card" style="width:min(1380px, calc(100vw - 24px));max-width:1380px;max-height:92vh;overflow-y:auto;padding:22px 26px;box-shadow:0 20px 50px rgba(0,0,0,0.3);background:var(--sheet, #fff);color:var(--ink, #0f172a);border:1px solid var(--edge, #e2e8f0);">
                 <style>${sharedDocStyles}</style>
-                ${Array.isArray(opts.actions) && opts.actions.length ? '<div id="okw-pr-extra-actions" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:16px;padding-bottom:12px;border-bottom:1px solid #e2e8f0;"></div>' : ''}
+                ${Array.isArray(opts.actions) && opts.actions.length ? '<div id="okw-pr-extra-actions" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:16px;padding-bottom:12px;border-bottom:1px solid var(--edge, #e2e8f0);"></div>' : ''}
                 <div id="okw-print-record-body">${bodyHtml}</div>
                 <div style="display:flex;justify-content:flex-end;gap:10px;margin-top:18px;padding-top:14px;border-top:1px solid #e2e8f0;">
                     <button type="button" class="okw-btn okw-btn-outline" id="okw-pr-close">Close</button>
@@ -1433,17 +1433,17 @@
         st.id = 'okw-row-expand-styles';
         st.textContent = `
             table tbody tr.okw-expandable-row { cursor: pointer; transition: background-color 0.14s ease; }
-            table tbody tr.okw-expandable-row:hover td { background: rgba(39, 57, 144, 0.045) !important; }
-            table tbody tr.okw-row-expanded td { background: #EFF4FB !important; border-bottom-color: #BFDBFE !important; }
-            table tbody tr.okw-row-expand-detail td { padding: 0 !important; background: #F8FAFC !important; border-bottom: 2px solid #273990 !important; }
-            .okw-expand-card { padding: 14px 18px; border-left: 4px solid #273990; background: #F8FAFC; }
-            .okw-expand-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 12px; padding-bottom: 8px; border-bottom: 1px solid #E2E8F0; }
-            .okw-expand-title { font-size: 12.5px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.04em; color: #1F3A60; }
+            table tbody tr.okw-expandable-row:hover td { background: var(--frame-hover, rgba(39, 57, 144, 0.045)) !important; }
+            table tbody tr.okw-row-expanded td { background: var(--frame-active, #EFF4FB) !important; border-bottom-color: var(--brand, #273990) !important; }
+            table tbody tr.okw-row-expand-detail td { padding: 0 !important; background: var(--frame, #F8FAFC) !important; border-bottom: 2px solid var(--brand, #273990) !important; }
+            .okw-expand-card { padding: 14px 18px; border-left: 4px solid var(--brand, #273990); background: var(--frame, #F8FAFC); }
+            .okw-expand-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 12px; padding-bottom: 8px; border-bottom: 1px solid var(--edge, #E2E8F0); }
+            .okw-expand-title { font-size: 12.5px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.04em; color: var(--brand, #1F3A60); }
             .okw-expand-actions { display: inline-flex; gap: 8px; align-items: center; }
-            .okw-expand-btn { padding: 4px 10px; border-radius: 6px; font-size: 11.5px; font-weight: 600; cursor: pointer; border: 1px solid #CBD5E1; background: #FFFFFF; color: #1F3A60; }
-            .okw-expand-btn:hover { border-color: #273990; background: #EFF4FB; }
-            .okw-expand-btn-primary { background: #1F3A60; border-color: #1F3A60; color: #FFFFFF; }
-            .okw-expand-btn-primary:hover { background: #273990; color: #FFFFFF; }
+            .okw-expand-btn { padding: 4px 10px; border-radius: 6px; font-size: 11.5px; font-weight: 600; cursor: pointer; border: 1px solid var(--edge-strong, #CBD5E1); background: var(--sheet, #FFFFFF); color: var(--brand, #1F3A60); }
+            .okw-expand-btn:hover { border-color: var(--brand, #273990); background: var(--frame-active, #EFF4FB); }
+            .okw-expand-btn-primary { background: var(--brand, #1F3A60); border-color: var(--brand, #1F3A60); color: #FFFFFF; }
+            .okw-expand-btn-primary:hover { background: var(--brand-hover, var(--brand, #273990)); border-color: var(--brand-hover, var(--brand, #273990)); color: #FFFFFF; }
             .okw-expand-table-wrap { width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; background: var(--sheet, #FFFFFF); border: 1px solid var(--edge, #E2E8F0); border-radius: 8px; }
             .okw-expand-table { width: 100%; border-collapse: collapse; font-size: 12.5px; display: table !important; }
             .okw-expand-table th { text-align: left; padding: 8px 12px; font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted, #64748B); background: var(--sheet-2, #F1F5F9) !important; border-bottom: 1px solid var(--edge, #E2E8F0); border-right: 1px solid var(--edge, #E2E8F0); white-space: nowrap; }
@@ -2559,7 +2559,7 @@
                 <div data-ta-idx="${idx}" style="padding:8px 12px;cursor:pointer;border-bottom:1px solid var(--color-border,#e2e8f0);background:${idx === activeIdx ? 'var(--color-primary-soft,#eef2ff)' : 'transparent'};">
                     <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
                         <strong style="font-size:13px;">${escapeHtml(p.name)}</strong>
-                        <span style="font-size:12px;font-weight:700;color:#273990;white-space:nowrap;">GH₵ ${Number(p.price || 0).toFixed(2)}</span>
+                        <span style="font-size:12px;font-weight:700;color:var(--brand, #273990);white-space:nowrap;">GH₵ ${Number(p.price || 0).toFixed(2)}</span>
                     </div>
                     <div style="font-size:11.5px;color:var(--color-text-muted,#64748b);margin-top:2px;">
                         Barcode: ${escapeHtml(p.barcode)} &bull; Stock: ${Number(p.stock || 0)} ${escapeHtml(p.selling_unit || 'Unit')}

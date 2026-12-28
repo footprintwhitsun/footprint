@@ -2598,7 +2598,7 @@ body>.container:not(:has(.pos-layout)) .back-btn {
 
 .goal-card,
 .goal-tracker-card {
-    background: #273990 !important;
+    background: var(--brand, #273990) !important;
     color: #fff !important;
 }
 
@@ -4439,8 +4439,8 @@ input[data-okw-fp-hidden="1"],
 }
 
 .okw-cal-day.is-today {
-    border-color: #273990;
-    background: rgba(39, 57, 144, 0.08);
+    border-color: var(--brand, #273990);
+    background: var(--frame-active, rgba(39, 57, 144, 0.08));
 }
 
 .okw-cal-num {
@@ -4451,7 +4451,7 @@ input[data-okw-fp-hidden="1"],
 
 .okw-cal-day.is-today .okw-cal-num {
     font-weight: 800;
-    color: #273990;
+    color: var(--brand, #273990);
 }
 
 .okw-cal-badge {
@@ -4833,7 +4833,7 @@ details.okw-cfilter {
     border-radius: 9px;
     margin-bottom: 12px;
     overflow: visible;
-    box-shadow: 0 2px 6px rgba(39, 57, 144, 0.14);
+    box-shadow: 0 2px 6px rgba(15, 23, 42, 0.10);
 }
 
 details.okw-cfilter > summary.okw-cfilter-sum {
@@ -4851,11 +4851,12 @@ details.okw-cfilter > summary.okw-cfilter-sum {
     background: var(--brand, #273990);
     color: #ffffff;
     border-radius: 7.5px;
-    transition: background 0.15s ease;
+    transition: background 0.15s ease, filter 0.15s ease;
 }
 
 details.okw-cfilter > summary.okw-cfilter-sum:hover {
-    background: #1e2d75;
+    background: var(--brand-hover, var(--brand, #1C2B70));
+    filter: brightness(0.96);
 }
 
 details.okw-cfilter > summary.okw-cfilter-sum::-webkit-details-marker {

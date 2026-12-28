@@ -1,5 +1,32 @@
-/* Keep the user's chosen look when the app clears storage on logout / session expiry */
+/* Keep the user's chosen look when the app clears storage on logout / session expiry,
+   and apply it synchronously BEFORE first paint to eliminate any default-blue flash. */
 (function () {
+    try {
+        var uid = '';
+        try {
+            var rawUser = localStorage.getItem('user') || localStorage.getItem('currentUser') || '';
+            if (rawUser) {
+                var parsed = JSON.parse(rawUser);
+                if (parsed && parsed.id) uid = String(parsed.id);
+            }
+        } catch (e) {}
+        var t = (uid && localStorage.getItem('okwesiwa_theme_' + uid)) || localStorage.getItem('okwesiwa_theme') || 'light';
+        var cs = (uid && localStorage.getItem('okwesiwa_color_scheme_' + uid)) || localStorage.getItem('okwesiwa_color_scheme') || 'navy';
+        var validSchemes = { navy: 1, emerald: 1, slate: 1, plum: 1, amber: 1, pink: 1, wine: 1, purple: 1 };
+        if (!validSchemes[cs]) cs = 'navy';
+        var root = document.documentElement;
+        if (root) {
+            root.setAttribute('data-theme', t === 'dark' ? 'dark' : 'light');
+            root.setAttribute('data-color-scheme', cs);
+        }
+        if (t === 'dark' && document.head && !document.getElementById('okw-dark-fixes')) {
+            var lk = document.createElement('link');
+            lk.id = 'okw-dark-fixes';
+            lk.rel = 'stylesheet';
+            lk.href = '/dark-fixes.css';
+            document.head.appendChild(lk);
+        }
+    } catch (e) {}
     try {
         if (Storage.prototype.__okwKeepTheme) return;
         var origClear = Storage.prototype.clear;

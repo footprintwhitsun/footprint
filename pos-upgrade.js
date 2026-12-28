@@ -278,6 +278,7 @@
                         <div id="okw-cust-chip" style="display:inline-flex;align-items:center;padding:0 10px;height:38px;border-radius:8px;background:var(--sheet-2, #f8fafc);color:var(--ink, #0f172a);border:1px solid var(--edge, #e2e8f0);font-size:12.5px;white-space:nowrap;"></div>
                     </div>
                     <div id="okw-cust-results" style="display:none;position:absolute;top:42px;left:0;right:0;z-index:1200;max-height:180px;overflow-y:auto;border:1px solid var(--edge-strong, #cbd5e1);border-radius:8px;background:var(--sheet, #ffffff);color:var(--ink, #0f172a);box-shadow:0 8px 20px rgba(15,23,42,0.2);"></div>
+                    <div id="okw-cust-arrears-banner" role="alert" style="display:none;align-items:center;justify-content:space-between;gap:10px;padding:8px 12px;border-radius:8px;background:#fef2f2;border:1.5px solid #dc2626;color:#991b1b;font-size:12.5px;font-weight:700;box-shadow:0 2px 8px rgba(220,38,38,0.12);"></div>
                 </div>
             </div>
 
@@ -384,19 +385,38 @@
         const t = activeTab();
         window.selectedPosCustomer = t.customer || null;
         const chip = document.getElementById('okw-cust-chip');
+        const banner = document.getElementById('okw-cust-arrears-banner');
         if (!chip) return;
         if (!t.customer) {
+            chip.style.background = 'var(--sheet-2, #f8fafc)';
+            chip.style.borderColor = 'var(--edge, #e2e8f0)';
             chip.innerHTML = `<span style="color:#475569;">Customer: <strong style="color:#0f172a;">Walk-in</strong></span>`;
+            if (banner) { banner.style.display = 'none'; banner.innerHTML = ''; }
             return;
         }
         const c = t.customer;
         const dueAmt = Math.max(Number(c.due_amount || 0), Number(c.current_balance || 0));
-        const dueBadge = dueAmt > 0.009
-            ? `<a href="/pos-transactions" title="Customer owes ${OkwUI.escapeHtml(fmtMoney(dueAmt))} — click to collect payment" style="display:inline-flex;align-items:center;padding:2px 7px;border-radius:999px;font-size:10.5px;font-weight:800;background:#fee2e2;color:#b91c1c;border:1px solid #fca5a5;text-decoration:none;white-space:nowrap;">Owes ${OkwUI.escapeHtml(fmtMoney(dueAmt))}</a>`
+        const openCnt = Number(c.open_due_count || 0);
+        const hasArrears = dueAmt > 0.009;
+        chip.style.background = hasArrears ? '#fef2f2' : 'var(--sheet-2, #f8fafc)';
+        chip.style.borderColor = hasArrears ? '#dc2626' : 'var(--edge, #e2e8f0)';
+        const dueBadge = hasArrears
+            ? `<a href="/pos-transactions" title="Customer owes ${OkwUI.escapeHtml(fmtMoney(dueAmt))} — click to collect payment" style="display:inline-flex;align-items:center;padding:2px 7px;border-radius:999px;font-size:10.5px;font-weight:800;background:#dc2626;color:#ffffff;text-decoration:none;white-space:nowrap;">&#9888; Owes ${OkwUI.escapeHtml(fmtMoney(dueAmt))}</a>`
             : '';
+        if (banner) {
+            if (hasArrears) {
+                banner.style.display = 'flex';
+                banner.innerHTML = `
+                    <span>&#9888; ARREARS ALERT: <u>${OkwUI.escapeHtml(c.name)}</u> owes <strong>${OkwUI.escapeHtml(fmtMoney(dueAmt))}</strong>${openCnt > 0 ? ` (${openCnt} unpaid credit sale${openCnt === 1 ? '' : 's'})` : ''}.</span>
+                    <a href="/pos-transactions" style="flex-shrink:0;padding:4px 10px;border-radius:6px;background:#dc2626;color:#ffffff;font-size:11.5px;font-weight:700;text-decoration:none;white-space:nowrap;">Collect Due</a>`;
+            } else {
+                banner.style.display = 'none';
+                banner.innerHTML = '';
+            }
+        }
         chip.innerHTML = `
             <div style="display:inline-flex;align-items:center;gap:6px;">
-                <strong style="color:#273990;">${OkwUI.escapeHtml(c.name)}</strong>
+                <strong style="color:${hasArrears ? '#991b1b' : '#273990'};">${OkwUI.escapeHtml(c.name)}</strong>
                 <span class="okw-badge okw-badge-info" style="font-size:10.5px;padding:1px 6px;">${OkwUI.escapeHtml(c.customer_type || 'Client')}</span>
                 ${dueBadge}
                 <button type="button" class="okw-btn okw-btn-outline" id="okw-btn-buy-again" style="padding:2px 7px;min-height:24px;font-size:11px;" title="Repeat earlier order">History</button>
@@ -410,6 +430,46 @@
             renderAll();
         };
         chip.querySelector('#okw-btn-buy-again').onclick = () => openBuyAgainModal(c.id);
+    }
+
+    function showCustomerArrearsAlert(c) {
+        if (!c) return;
+        const dueAmt = Math.max(Number(c.due_amount || 0), Number(c.current_balance || 0));
+        if (dueAmt <= 0.009) return;
+        const openCnt = Number(c.open_due_count || 0);
+        const msg = `${c.name} has arrears of ${fmtMoney(dueAmt)}${openCnt > 0 ? ` (${openCnt} unpaid credit sale${openCnt === 1 ? '' : 's'})` : ''}.`;
+        if (window.OkwUI && typeof OkwUI.toast === 'function') {
+            OkwUI.toast(`⚠ Arrears Alert: ${msg}`, 'warning', 7000);
+        }
+        // Also display a clear dismissible alert dialog so cashier cannot miss it
+        const prev = document.getElementById('okw-arrears-modal');
+        if (prev) prev.remove();
+        const ov = document.createElement('div');
+        ov.id = 'okw-arrears-modal';
+        ov.setAttribute('role', 'alertdialog');
+        ov.setAttribute('aria-modal', 'true');
+        ov.style.cssText = 'position:fixed;inset:0;background:rgba(15,23,42,0.52);z-index:10100;display:flex;align-items:center;justify-content:center;padding:16px;';
+        ov.innerHTML = `
+            <div style="background:#ffffff;border:2px solid #dc2626;border-radius:14px;max-width:410px;width:100%;padding:22px;box-shadow:0 22px 50px rgba(15,23,42,0.3);text-align:center;">
+                <div style="width:48px;height:48px;border-radius:999px;background:#fee2e2;color:#dc2626;display:inline-flex;align-items:center;justify-content:center;font-size:24px;font-weight:800;margin-bottom:10px;">&#9888;</div>
+                <h3 style="margin:0 0 6px;font-size:18px;font-weight:800;color:#991b1b;">Customer Has Arrears</h3>
+                <p style="margin:0 0 12px;font-size:14px;color:#1e293b;line-height:1.5;">
+                    <strong>${OkwUI.escapeHtml(c.name)}</strong> currently owes:
+                </p>
+                <div style="padding:10px 14px;border-radius:10px;background:#fef2f2;border:1px solid #fecaca;font-size:26px;font-weight:800;color:#dc2626;margin-bottom:8px;">
+                    ${OkwUI.escapeHtml(fmtMoney(dueAmt))}
+                </div>
+                ${openCnt > 0 ? `<div style="font-size:12.5px;color:#64748b;margin-bottom:16px;">${openCnt} unpaid credit sale${openCnt === 1 ? '' : 's'}</div>` : '<div style="margin-bottom:14px;"></div>'}
+                <div style="display:flex;gap:8px;justify-content:center;">
+                    <a href="/pos-transactions" style="flex:1;height:40px;display:inline-flex;align-items:center;justify-content:center;border-radius:8px;background:#ffffff;border:1.5px solid #dc2626;color:#dc2626;font-weight:700;font-size:13px;text-decoration:none;">Collect Due</a>
+                    <button type="button" id="okw-arrears-ok" style="flex:1;height:40px;border-radius:8px;background:#dc2626;border:0;color:#ffffff;font-weight:700;font-size:13px;cursor:pointer;">OK, Continue</button>
+                </div>
+            </div>`;
+        const close = () => ov.remove();
+        ov.querySelector('#okw-arrears-ok').addEventListener('click', close);
+        ov.addEventListener('click', (e) => { if (e.target === ov) close(); });
+        document.body.appendChild(ov);
+        setTimeout(() => ov.querySelector('#okw-arrears-ok')?.focus(), 40);
     }
 
     function renderCart() {
@@ -640,6 +700,7 @@
                     box.style.display = 'none';
                     document.getElementById('okw-cust-search').value = '';
                     renderAll();
+                    showCustomerArrearsAlert(c);
                 }
             };
         });

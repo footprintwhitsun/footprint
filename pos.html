@@ -23,8 +23,8 @@
     <script src="offline-queue.js"></script>
     <script src="auth-guard.js"></script>
     <link rel="stylesheet" href="/tokens.css">
-    <script src="/ui-components.js?v=34"></script>
-    <script src="/pos-upgrade.js?v=28"></script>
+    <script src="/ui-components.js?v=37"></script>
+    <script src="/pos-upgrade.js?v=35"></script>
     <script>
         (function () {
             if ('serviceWorker' in navigator) {
@@ -1569,7 +1569,7 @@
     </style>
     <link rel="stylesheet" href="sidebar.css">
     <script src="/layout.js"></script>
-    <link rel="stylesheet" href="/portal-skin.css?v=30">
+    <link rel="stylesheet" href="/portal-skin.css?v=36">
     <style id="pos-face">
         /* the total is the loudest thing on the till; Cash is the primary action */
         .cart-summary .summary-row.total {
@@ -5328,6 +5328,21 @@
             document.getElementById('ccAvailable').textContent = formatCurrency(available);
 
             document.getElementById('selectedCustomerCard').style.display = 'block';
+
+            let arrearsWarn = document.getElementById('ccArrearsAlert');
+            if (debt > 0.009) {
+                if (!arrearsWarn) {
+                    arrearsWarn = document.createElement('div');
+                    arrearsWarn.id = 'ccArrearsAlert';
+                    arrearsWarn.style.cssText = 'margin-top:8px;padding:8px 10px;border-radius:8px;background:#fef2f2;border:1.5px solid #dc2626;color:#991b1b;font-size:12.5px;font-weight:700;';
+                    document.getElementById('selectedCustomerCard').appendChild(arrearsWarn);
+                }
+                arrearsWarn.textContent = `⚠ Arrears Alert: ${selectedCreditCustomer.name} currently owes ${formatCurrency(debt)}.`;
+                arrearsWarn.style.display = 'block';
+                if (typeof notify === 'function') notify(`Arrears Alert: ${selectedCreditCustomer.name} owes ${formatCurrency(debt)}`, 'warning');
+            } else if (arrearsWarn) {
+                arrearsWarn.style.display = 'none';
+            }
 
             // Credit limits removed: always allow proceeding directly
             const btn = document.getElementById('btnConfirmCredit');
