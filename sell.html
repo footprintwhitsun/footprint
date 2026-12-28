@@ -10,7 +10,7 @@
     <script data-lazy-src="/vendor/xlsx-0.20.2.full.min.js"></script>
     <script src="/auth-guard.js"></script>
     <script src="/layout.js"></script>
-    <script src="/ui-components.js?v=28"></script>
+    <script src="/ui-components.js?v=30"></script>
     <style>
         .app-shell { display: flex; min-height: 100vh; }
         .main-content { flex: 1; margin-left: var(--sidebar-width); min-width: 0; display: flex; flex-direction: column; }
@@ -52,7 +52,7 @@
         @media (max-width: 1040px) { .as-grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
         @media (max-width: 760px) { .as-grid-4, .as-grid-3, .as-grid-2 { grid-template-columns: 1fr; } }
     </style>
-    <link rel="stylesheet" href="/portal-skin.css?v=28">
+    <link rel="stylesheet" href="/portal-skin.css?v=30">
 </head>
 <body>
 <div class="app-shell">
@@ -63,13 +63,13 @@
 
     <main class="main-content">
         <div class="page-wrap">
+            <div id="sell-cfilter-host"></div>
             <div class="okw-kpi-row" id="sell-kpis" style="display:none;"></div>
             <div class="okw-action-bar">
                 <div id="sell-filter-host"></div>
                 <button type="button" class="okw-btn okw-btn-primary" id="sell-quick-add" style="display:none;">+ Add</button>
                 <a href="/pos" id="sell-open-pos-btn" class="okw-btn okw-btn-accent">Open POS Till</a>
             </div>
-            <div id="sell-cfilter-host"></div>
             <div id="sell-panel">
                 <div class="okw-sk-stack" aria-hidden="true">
                     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:12px;">

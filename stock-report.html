@@ -12,8 +12,8 @@
     <script src="/telemetry-guard.js"></script>
     <script src="/instant-nav.js"></script>
     <script src="/layout.js"></script>
-    <script src="/ui-components.js?v=28"></script>
-    <link rel="stylesheet" href="/portal-skin.css?v=28">
+    <script src="/ui-components.js?v=30"></script>
+    <link rel="stylesheet" href="/portal-skin.css?v=30">
     <style>
         .sr-kpis {
             display: grid; grid-template-columns: repeat(5, minmax(0, 1fr));
@@ -142,37 +142,61 @@
             </div>
         </div>
 
-        <div class="sr-filters">
-            <input type="search" id="srSearch" class="sr-input" placeholder="Search by SKU, product name, variation, or category...">
-            <select id="srLocation" class="sr-select" aria-label="Business Location">
-                <option value="">All Business Locations</option>
-            </select>
-            <select id="srCategory" class="sr-select" aria-label="Category">
-                <option value="">All Categories</option>
-            </select>
-            <select id="srBrand" class="sr-select" aria-label="Brand">
-                <option value="">All Brands</option>
-            </select>
-        </div>
-
-        <div class="sr-date-bar" aria-label="Stock movement date filter">
-            <span class="sr-date-lbl">Date Filter:</span>
-            <select id="srDatePreset" class="sr-select" aria-label="Date preset">
-                <option value="all">All Time</option>
-                <option value="today">Today</option>
-                <option value="yesterday">Yesterday</option>
-                <option value="7d">Last 7 Days</option>
-                <option value="30d">Last 30 Days</option>
-                <option value="month">This Month</option>
-                <option value="custom">Custom Range</option>
-            </select>
-            <span class="sr-date-lbl">From</span>
-            <input type="date" id="srFrom" class="sr-input" aria-label="From date">
-            <span class="sr-date-lbl">To</span>
-            <input type="date" id="srTo" class="sr-input" aria-label="To date">
-            <button type="button" id="srApplyDate" class="okw-btn okw-btn-primary" style="height:34px;padding:0 14px;font-size:13px;">Apply</button>
-            <button type="button" id="srResetDate" class="okw-btn okw-btn-outline" style="height:34px;padding:0 12px;font-size:13px;">Reset</button>
-            <span id="srDateNote" style="font-size:12px;color:var(--muted,#64748b);margin-left:auto;"></span>
+        <details class="okw-cfilter" id="sr-cfilter">
+            <summary class="okw-cfilter-sum">
+                <span class="okw-cfilter-left">&#9776; Filters</span>
+                <span class="okw-cfilter-chev">&#9662;</span>
+            </summary>
+            <div class="okw-cfilter-body">
+                <div class="okw-cfilter-grid">
+                    <div class="okw-cfilter-field">
+                        <label for="srLocation">Business Location:</label>
+                        <select id="srLocation" class="sr-select" aria-label="Business Location">
+                            <option value="">All Business Locations</option>
+                        </select>
+                    </div>
+                    <div class="okw-cfilter-field">
+                        <label for="srCategory">Category:</label>
+                        <select id="srCategory" class="sr-select" aria-label="Category">
+                            <option value="">All Categories</option>
+                        </select>
+                    </div>
+                    <div class="okw-cfilter-field">
+                        <label for="srBrand">Brand:</label>
+                        <select id="srBrand" class="sr-select" aria-label="Brand">
+                            <option value="">All Brands</option>
+                        </select>
+                    </div>
+                    <div class="okw-cfilter-field">
+                        <label for="srDatePreset">Date Range:</label>
+                        <select id="srDatePreset" class="sr-select" aria-label="Date preset">
+                            <option value="all">All Time</option>
+                            <option value="today">Today</option>
+                            <option value="yesterday">Yesterday</option>
+                            <option value="7d">Last 7 Days</option>
+                            <option value="30d">Last 30 Days</option>
+                            <option value="month">This Month</option>
+                            <option value="custom">Custom Range</option>
+                        </select>
+                    </div>
+                    <div class="okw-cfilter-field">
+                        <label for="srFrom">From:</label>
+                        <input type="date" id="srFrom" class="sr-input" aria-label="From date">
+                    </div>
+                    <div class="okw-cfilter-field">
+                        <label for="srTo">To:</label>
+                        <input type="date" id="srTo" class="sr-input" aria-label="To date">
+                    </div>
+                </div>
+                <div class="okw-cfilter-foot">
+                    <span id="srDateNote" style="font-size:12px;color:var(--muted,#64748b);margin-right:auto;"></span>
+                    <button type="button" id="srResetDate" class="okw-btn okw-btn-outline" style="height:30px;font-size:12px;">Reset</button>
+                    <button type="button" id="srApplyDate" class="okw-btn okw-btn-primary" style="height:30px;font-size:12px;">Apply</button>
+                </div>
+            </div>
+        </details>
+        <div style="margin-bottom:10px;">
+            <input type="search" id="srSearch" class="sr-input" placeholder="Search by SKU, product name, variation, or category..." style="width:100%;max-width:420px;">
         </div>
 
         <div class="sr-kpis">

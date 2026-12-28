@@ -8,7 +8,7 @@
     <link rel="stylesheet" href="/sidebar.css">
     <script src="/auth-guard.js"></script>
     <script src="/layout.js"></script>
-    <script src="/ui-components.js?v=28"></script>
+    <script src="/ui-components.js?v=30"></script>
     <style>
         .app-shell { display: flex; min-height: 100vh; }
         .main-content { flex: 1; margin-left: var(--sidebar-width); min-width: 0; display: flex; flex-direction: column; }
@@ -17,7 +17,7 @@
         .tabs-row { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
         @media (max-width: 900px) { .main-content { margin-left: 0; } }
     </style>
-    <link rel="stylesheet" href="/portal-skin.css?v=28">
+    <link rel="stylesheet" href="/portal-skin.css?v=30">
     <script src="/okw-events.js"></script>
 </head>
 <body>
@@ -227,18 +227,38 @@
     async function renderAccounts() {
         const host = document.getElementById('ex-host');
         host.innerHTML = `
-            <div class="okw-filter-bar" style="margin-bottom:14px;flex-wrap:wrap;">
-                <select id="acc-type-filter" class="okw-select">
-                    <option value="">All Account Types</option>
-                    <option value="Cash">Cash</option>
-                    <option value="Mobile Money">Mobile Money (MoMo)</option>
-                    <option value="Bank / Card">Bank / Card</option>
-                    <option value="Credit">Credit Receivable</option>
-                </select>
-                <input type="date" id="acc-from" class="okw-input">
-                <input type="date" id="acc-to" class="okw-input">
-                <button type="button" class="okw-btn okw-btn-outline" id="acc-filter-go">Apply Filter</button>
-                <span style="flex:1;"></span>
+            <details class="okw-cfilter" id="acc-cfilter">
+                <summary class="okw-cfilter-sum">
+                    <span class="okw-cfilter-left">&#9776; Filters</span>
+                    <span class="okw-cfilter-chev">&#9662;</span>
+                </summary>
+                <div class="okw-cfilter-body">
+                    <div class="okw-cfilter-grid">
+                        <div class="okw-cfilter-field">
+                            <label for="acc-type-filter">Account Type:</label>
+                            <select id="acc-type-filter" class="okw-select">
+                                <option value="">All Account Types</option>
+                                <option value="Cash">Cash</option>
+                                <option value="Mobile Money">Mobile Money (MoMo)</option>
+                                <option value="Bank / Card">Bank / Card</option>
+                                <option value="Credit">Credit Receivable</option>
+                            </select>
+                        </div>
+                        <div class="okw-cfilter-field">
+                            <label for="acc-from">From Date:</label>
+                            <input type="date" id="acc-from" class="okw-input">
+                        </div>
+                        <div class="okw-cfilter-field">
+                            <label for="acc-to">To Date:</label>
+                            <input type="date" id="acc-to" class="okw-input">
+                        </div>
+                    </div>
+                    <div class="okw-cfilter-foot">
+                        <button type="button" class="okw-btn okw-btn-primary" id="acc-filter-go" style="height:30px;font-size:12px;">Apply Filter</button>
+                    </div>
+                </div>
+            </details>
+            <div class="okw-filter-bar" style="margin-bottom:14px;flex-wrap:wrap;justify-content:flex-end;">
                 <input type="text" id="acc-new-name" class="okw-input" placeholder="New account name..." style="min-width:160px;">
                 <select id="acc-new-type" class="okw-select">
                     <option value="Cash">Cash</option>

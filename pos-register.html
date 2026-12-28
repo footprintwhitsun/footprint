@@ -15,8 +15,8 @@
     <script src="instant-nav.js"></script>
     <link rel="stylesheet" href="sidebar.css">
     <script src="/layout.js"></script>
-    <script src="/ui-components.js?v=28"></script>
-    <link rel="stylesheet" href="/portal-skin.css?v=28">
+    <script src="/ui-components.js?v=30"></script>
+    <link rel="stylesheet" href="/portal-skin.css?v=30">
     <style>
         :root {
             --primary-color: #273990;
@@ -222,31 +222,45 @@
                 </div>
             </div>
 
+            <details class="okw-cfilter" id="um-cfilter">
+                <summary class="okw-cfilter-sum">
+                    <span class="okw-cfilter-left">&#9776; Filters</span>
+                    <span class="okw-cfilter-chev">&#9662;</span>
+                </summary>
+                <div class="okw-cfilter-body">
+                    <div class="okw-cfilter-grid">
+                        <div class="okw-cfilter-field">
+                            <label for="roleFilter">Role:</label>
+                            <select id="roleFilter" class="um-select" aria-label="Filter by role" data-onchange="filterUsers()">
+                                <option value="">All Roles</option>
+                                <option value="cashier">Cashier</option>
+                                <option value="manager">Manager</option>
+                                <option value="store_manager">Store Manager</option>
+                                <option value="teller">Teller</option>
+                                <option value="storekeeper">Storekeeper</option>
+                                <option value="driver">Driver</option>
+                                <option value="company">Company</option>
+                                <option value="ceo">CEO</option>
+                                <option value="admin">Administrator</option>
+                                <option value="super_admin">Super Profile</option>
+                            </select>
+                        </div>
+                        <div class="okw-cfilter-field">
+                            <label for="statusFilter">Status:</label>
+                            <select id="statusFilter" class="um-select" aria-label="Filter by status" data-onchange="filterUsers()">
+                                <option value="">All Statuses</option>
+                                <option value="Active">Active</option>
+                                <option value="Suspended">Suspended</option>
+                                <option value="Inactive">Inactive</option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+            </details>
             <div class="um-toolbar">
                 <div class="um-search-wrap">
                     <i class="fas fa-search"></i>
                     <input type="text" id="userSearch" class="um-input" placeholder="Search name, username, email or ID..." data-onkeyup="filterUsers()">
-                </div>
-                <div class="um-filters">
-                    <select id="roleFilter" class="um-select" aria-label="Filter by role" data-onchange="filterUsers()">
-                        <option value="">All Roles</option>
-                        <option value="cashier">Cashier</option>
-                        <option value="manager">Manager</option>
-                        <option value="store_manager">Store Manager</option>
-                        <option value="teller">Teller</option>
-                        <option value="storekeeper">Storekeeper</option>
-                        <option value="driver">Driver</option>
-                        <option value="company">Company</option>
-                        <option value="ceo">CEO</option>
-                        <option value="admin">Administrator</option>
-                        <option value="super_admin">Super Profile</option>
-                    </select>
-                    <select id="statusFilter" class="um-select" aria-label="Filter by status" data-onchange="filterUsers()">
-                        <option value="">All Statuses</option>
-                        <option value="Active">Active</option>
-                        <option value="Suspended">Suspended</option>
-                        <option value="Inactive">Inactive</option>
-                    </select>
                 </div>
             </div>
 

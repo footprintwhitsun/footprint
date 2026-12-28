@@ -1313,6 +1313,28 @@
         }
     }
 
+    // Detects when a page/tab already renders its own collapsible Filters panel or custom filter bar,
+    // so dataTable() and attachTableTools() never inject a duplicate second Filters panel.
+    function hasExistingFilterPanel(node) {
+        if (!node || !node.closest) return false;
+        const localScope = node.closest('.okw-hub-panel, .tab-content, .view-section, section, .exp-card, .um-card') || node.closest('.page-wrap, main');
+        if (localScope && localScope.querySelector('details.okw-cfilter:not([data-auto-cfilter]):not([data-table-cfilter])')) return true;
+        if (localScope && localScope.querySelector('.exp-filters-grid, .sr-filters, .um-filters, #bp-filter-dd-btn, .stock-filter-bar, .returns-filter-bar, .filter-bar')) return true;
+        const pageScope = node.closest('.page-wrap, main');
+        if (pageScope) {
+            const hubBar = pageScope.querySelector('.okw-hub-bar');
+            if (hubBar && hubBar.querySelector('details.okw-cfilter')) return true;
+            // Direct page-level explicit collapsible panels (e.g. sell.html, pos-transactions.html, expenses.html, stock-report.html, pos-register.html)
+            const explicitPanels = pageScope.querySelectorAll('details.okw-cfilter:not([data-auto-cfilter]):not([data-table-cfilter])');
+            for (const p of explicitPanels) {
+                if (p.closest('.tab-content, .view-section, section') && p.closest('.tab-content, .view-section, section') !== node.closest('.tab-content, .view-section, section')) continue;
+                return true;
+            }
+            if (pageScope.querySelector('#sell-cfilter-host details.okw-cfilter, #sell-filter-panel details.okw-cfilter')) return true;
+        }
+        return false;
+    }
+
     function dataTable(container, opts) {
         const el = typeof container === 'string' ? document.querySelector(container) : container;
         if (!el) return;
@@ -1348,13 +1370,14 @@
         // Auto-detect collapsible filterable columns from real table metadata (skip when custom panel provided)
         const AUTO_FILTER_RX = /^(business location|location|branch|store|customer|customer name|supplier|supplier name|client|client name|payment status|status|payment method|method|user|added by|cashier|staff|sold by|shipping status|category|brand|role|type|tier|source|sources|subscription|subscriptions)$/i;
         const dateColObj = columns.find(c => /\b(date|created|time)\b/i.test(String(c.label || '')) && !/update|expiry|due/i.test(String(c.label || '')));
-        const autoFilterCols = opts.disableAutoFilter ? [] : columns.filter(c => {
+        const skipAutoFilter = Boolean(opts.disableAutoFilter) || hasExistingFilterPanel(el);
+        const autoFilterCols = skipAutoFilter ? [] : columns.filter(c => {
             const lbl = String(c.label || '').trim();
             if (!AUTO_FILTER_RX.test(lbl)) return false;
             const vals = new Set(rows.map(r => String(r[c.key] ?? '').trim()).filter(v => v && v !== '—' && v !== '-'));
             return vals.size >= 1 && vals.size <= 120;
         }).slice(0, 8);
-        const showAutoFilter = !opts.disableAutoFilter && (autoFilterCols.length > 0 || Boolean(dateColObj)) && rows.length > 0;
+        const showAutoFilter = !skipAutoFilter && (autoFilterCols.length > 0 || Boolean(dateColObj)) && rows.length > 0;
         const autoFilterHtml = showAutoFilter ? `
             <details class="okw-cfilter" data-auto-cfilter>
                 <summary class="okw-cfilter-sum">
@@ -1831,15 +1854,16 @@
         }
 
         // Attach a collapsed-by-default universal Filters panel above standard HTML tables
-        // (skips tables inside modals, receipts, or sections that already have a collapsible filter panel)
+        // (skips tables inside modals, receipts, or views that already have a collapsible/custom filter panel)
         const existingCf = (hostSection && hostSection.querySelector('details.okw-cfilter'))
-            || document.querySelector('#sell-cfilter-host details.okw-cfilter')
-            || document.querySelector('#sell-filter-panel details.okw-cfilter');
+            || hasExistingFilterPanel(table);
         if (hostSection && !existingCf && !table.closest('.modal, .modal-content, #registerDetailsCard, #csRegisterDetails, .receipt-container')) {
             const MATCH_RX = /^(business location|location|branch|store|customer|customer name|supplier|supplier name|client|client name|payment status|status|payment method|method|user|added by|cashier|staff|sold by|shipping status|category|brand|role|type|tier)$/i;
             const cleanHeaders = ths.map((th, idx) => ({ idx, label: String(th.textContent || '').replace(/[▲▼]/g, '').trim() }));
             const filterableIdxs = cleanHeaders.filter(c => MATCH_RX.test(c.label)).slice(0, 6);
-            const tcfDateCol = cleanHeaders.find(c => /\b(date|created|time)\b/i.test(c.label) && !/update|expiry|due/i.test(c.label));
+            const tcfScope = table.closest('.tab-content, .view-section, section, .page-wrap, main') || document;
+            const hasInlineDatePicker = Boolean(tcfScope.querySelector('#po-date-picker, #dash-date-picker'));
+            const tcfDateCol = hasInlineDatePicker ? null : cleanHeaders.find(c => /\b(date|created|time)\b/i.test(c.label) && !/update|expiry|due/i.test(c.label));
             if (filterableIdxs.length > 0 || tcfDateCol) {
                 const cf = document.createElement('details');
                 cf.className = 'okw-cfilter';

@@ -4829,10 +4829,11 @@ input[data-okw-fp-hidden="1"],
 /* Collapsible Filters Panel (always collapsed by default across all pages) */
 details.okw-cfilter {
     background: var(--sheet, #fff);
-    border: 1px solid var(--edge, #e2e8f0);
-    border-radius: 10px;
+    border: 1.5px solid var(--brand, #273990);
+    border-radius: 9px;
     margin-bottom: 12px;
     overflow: visible;
+    box-shadow: 0 2px 6px rgba(39, 57, 144, 0.14);
 }
 
 details.okw-cfilter > summary.okw-cfilter-sum {
@@ -4846,7 +4847,15 @@ details.okw-cfilter > summary.okw-cfilter-sum {
     user-select: none;
     font-size: 13px;
     font-weight: 700;
-    color: var(--brand, #273990);
+    letter-spacing: 0.01em;
+    background: var(--brand, #273990);
+    color: #ffffff;
+    border-radius: 7.5px;
+    transition: background 0.15s ease;
+}
+
+details.okw-cfilter > summary.okw-cfilter-sum:hover {
+    background: #1e2d75;
 }
 
 details.okw-cfilter > summary.okw-cfilter-sum::-webkit-details-marker {
@@ -4861,12 +4870,12 @@ details.okw-cfilter > summary.okw-cfilter-sum .okw-cfilter-left {
 
 details.okw-cfilter > summary.okw-cfilter-sum .okw-cfilter-badge {
     display: none;
-    padding: 1px 7px;
+    padding: 1px 8px;
     border-radius: 999px;
-    background: #273990;
-    color: #fff;
+    background: #f59e0b;
+    color: #0f172a;
     font-size: 10.5px;
-    font-weight: 700;
+    font-weight: 800;
 }
 
 details.okw-cfilter > summary.okw-cfilter-sum .okw-cfilter-badge.has-active {
@@ -4875,12 +4884,13 @@ details.okw-cfilter > summary.okw-cfilter-sum .okw-cfilter-badge.has-active {
 
 details.okw-cfilter > summary.okw-cfilter-sum .okw-cfilter-chev {
     font-size: 12px;
-    color: var(--muted, #64748b);
+    color: rgba(255, 255, 255, 0.92);
     transition: transform 0.16s ease;
 }
 
 details.okw-cfilter[open] > summary.okw-cfilter-sum {
-    border-bottom: 1px solid var(--edge, #e2e8f0);
+    border-radius: 7.5px 7.5px 0 0;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.18);
 }
 
 details.okw-cfilter[open] > summary.okw-cfilter-sum .okw-cfilter-chev {
