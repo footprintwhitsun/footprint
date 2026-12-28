@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Transactions - OKWESIWA CO LTD</title>
+    <title>Register Details - OKWESIWA CO LTD</title>
     <link rel="icon" type="image/svg+xml" href="/okwesiwa-logo.svg">
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet" media="print" data-media-swap>
     <link rel="stylesheet" href="/sidebar.css">
@@ -184,14 +184,19 @@
     <main class="main-content">
         <div class="okw-page-header">
             <div class="okw-page-header-text">
-                <h1 class="okw-page-title">Transactions</h1>
-                <p class="okw-page-subtitle">Review your shift receipts, filter by payment method, and reprint customer receipts.</p>
+                <h1 class="okw-page-title">Register Details</h1>
+                <p class="okw-page-subtitle">Cash drawer summary, sales breakdown, receivables, products &amp; brands sold, and shift receipts.</p>
             </div>
             <div class="okw-page-header-actions">
+                <button type="button" id="btnPrintReg" class="okw-btn okw-btn-outline"><i class="fas fa-print"></i> Print</button>
                 <button type="button" id="btnRefreshTx" class="okw-btn okw-btn-outline"><i class="fas fa-sync-alt"></i> Refresh</button>
                 <a href="/pos" class="okw-btn okw-btn-primary" style="text-decoration:none;"><i class="fas fa-cash-register"></i> Open POS</a>
             </div>
         </div>
+
+        <section id="registerDetailsCard" class="tx-card" style="padding:18px 20px;margin-bottom:16px;">
+            <div style="color:var(--muted,#64748b);font-size:13px;">Loading Register Details...</div>
+        </section>
 
         <div id="shiftPill" class="tx-shift-pill none" style="display:none;">
             <i class="fas fa-clock"></i>
@@ -464,9 +469,100 @@
 
         document.getElementById('txSearch').addEventListener('input', () => { currentPage = 1; renderTable(); });
         document.getElementById('txMethodFilter').addEventListener('change', () => { currentPage = 1; renderTable(); });
-        document.getElementById('btnRefreshTx').addEventListener('click', () => loadShiftInfo().then(loadHistory));
+        function fmtRegDate(iso) {
+            if (!iso) return '—';
+            const d = new Date(iso);
+            if (isNaN(d)) return '—';
+            const day = d.toLocaleString('en-GB', { timeZone: 'Africa/Accra', day: 'numeric' });
+            const n = Number(day);
+            const suf = (n % 10 === 1 && n !== 11) ? 'st' : (n % 10 === 2 && n !== 12) ? 'nd' : (n % 10 === 3 && n !== 13) ? 'rd' : 'th';
+            const monYr = d.toLocaleString('en-GB', { timeZone: 'Africa/Accra', month: 'short', year: 'numeric' });
+            const tm = d.toLocaleString('en-US', { timeZone: 'Africa/Accra', hour: '2-digit', minute: '2-digit', hour12: true });
+            return `${n}${suf} ${monYr} ${tm}`;
+        }
 
-        loadShiftInfo().then(loadHistory);
+        function renderRegisterDetails(d) {
+            const host = document.getElementById('registerDetailsCard');
+            if (!host) return;
+            const win = d.window || {};
+            const cd = d.cash_drawer || {};
+            const ss = d.sales_summary || {};
+            const rec = d.receivables || {};
+            const pays = Array.isArray(d.payments_collected) ? d.payments_collected : [];
+            const prods = Array.isArray(d.products_sold) ? d.products_sold : [];
+            const brands = Array.isArray(d.brands_sold) ? d.brands_sold : [];
+            const pTot = d.products_totals || { total_qty: 0, grand_total: 0 };
+            const bTot = d.brands_totals || { total_qty: 0, grand_total: 0 };
+            const row = (lbl, val, bold = false) => `<tr><td style="padding:6px 8px;border-bottom:1px solid #f1f5f9;${bold ? 'font-weight:700;color:#0f172a;' : 'color:#334155;'}">${lbl}</td><td style="padding:6px 8px;border-bottom:1px solid #f1f5f9;text-align:right;font-variant-numeric:tabular-nums;${bold ? 'font-weight:800;color:#0f172a;' : 'font-weight:600;'}">${money(val)}</td></tr>`;
+            host.innerHTML = `
+                <h2 style="margin:0 0 14px;font-size:16px;font-weight:800;color:#0f172a;">Register Details ( ${esc(fmtRegDate(win.start_time))} - ${esc(fmtRegDate(win.end_time || new Date().toISOString()))} )</h2>
+                <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px;margin-bottom:16px;">
+                    <div style="border:1px solid var(--edge,#e2e8f0);border-radius:10px;padding:12px;">
+                        <h3 style="margin:0 0 8px;font-size:13.5px;font-weight:700;color:#273990;">Cash Drawer Summary</h3>
+                        <table style="width:100%;border-collapse:collapse;font-size:12.5px;" data-no-table-tools="1" data-no-pagination="1">
+                            ${row('Opening Balance:', cd.opening_balance)}
+                            ${row('(+) Cash Received (Sales):', cd.cash_sales)}
+                            ${row('(+) Cash Received (Due Payment):', cd.cash_due_payments)}
+                            ${row('(-) Cash Refunds:', cd.cash_refunds)}
+                            ${row('(-) Cash Expenses:', cd.cash_expenses)}
+                            ${row('Expected Cash in Drawer:', cd.expected_cash, true)}
+                        </table>
+                    </div>
+                    <div style="border:1px solid var(--edge,#e2e8f0);border-radius:10px;padding:12px;">
+                        <h3 style="margin:0 0 8px;font-size:13.5px;font-weight:700;color:#273990;">Sales Summary</h3>
+                        <table style="width:100%;border-collapse:collapse;font-size:12.5px;" data-no-table-tools="1" data-no-pagination="1">
+                            ${row('Gross Sales (Total Invoiced):', ss.gross_sales)}
+                            ${row('(-) Total Refund:', ss.total_refund)}
+                            ${row('Net Sales:', ss.net_sales, true)}
+                        </table>
+                        <h3 style="margin:14px 0 6px;font-size:13.5px;font-weight:700;color:#273990;">Payments Collected</h3>
+                        ${pays.length ? `<table style="width:100%;border-collapse:collapse;font-size:12.5px;" data-no-table-tools="1" data-no-pagination="1">${pays.map(p => row(esc(String(p.method || '').replace(/_/g, ' ').toUpperCase()) + ':', p.amount)).join('')}</table>` : `<div style="font-size:12.5px;color:#64748b;padding:4px 0;">No data</div>`}
+                    </div>
+                    <div style="border:1px solid var(--edge,#e2e8f0);border-radius:10px;padding:12px;">
+                        <h3 style="margin:0 0 8px;font-size:13.5px;font-weight:700;color:#273990;">Outstanding Receivables</h3>
+                        <table style="width:100%;border-collapse:collapse;font-size:12.5px;" data-no-table-tools="1" data-no-pagination="1">
+                            ${row('Gross Sales (Total Invoiced):', rec.gross_sales)}
+                            ${row('(-) Total Collected:', rec.total_collected)}
+                            ${row("(-) Due Collected (for this register's sales):", rec.due_collected_for_register)}
+                            ${row('Pending from Customers:', rec.pending_from_customers, true)}
+                        </table>
+                    </div>
+                </div>
+                <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px;">
+                    <div style="border:1px solid var(--edge,#e2e8f0);border-radius:10px;overflow-x:auto;">
+                        <div style="padding:10px 12px;font-size:13.5px;font-weight:700;color:#0f172a;border-bottom:1px solid var(--edge,#e2e8f0);">Details of products sold</div>
+                        <table style="width:100%;border-collapse:collapse;font-size:12.5px;" data-no-table-tools="1" data-no-pagination="1">
+                            <thead><tr style="background:#f8fafc;"><th style="padding:7px 8px;text-align:left;">#</th><th style="padding:7px 8px;text-align:left;">SKU</th><th style="padding:7px 8px;text-align:left;">Product</th><th style="padding:7px 8px;text-align:right;">Quantity</th><th style="padding:7px 8px;text-align:right;">Total amount</th></tr></thead>
+                            <tbody>
+                                ${prods.length ? prods.map((p, i) => `<tr><td style="padding:6px 8px;">${i + 1}</td><td style="padding:6px 8px;font-family:ui-monospace,monospace;">${esc(p.sku || '—')}</td><td style="padding:6px 8px;">${esc(p.name)}</td><td style="padding:6px 8px;text-align:right;">${Number(p.quantity || 0)}</td><td style="padding:6px 8px;text-align:right;">${money(p.total_amount)}</td></tr>`).join('') : ''}
+                            </tbody>
+                            <tfoot><tr style="background:#f8fafc;font-weight:700;"><td style="padding:7px 8px;">#</td><td></td><td></td><td style="padding:7px 8px;text-align:right;">${Number(pTot.total_qty || 0)}</td><td style="padding:7px 8px;text-align:right;">Grand Total: ${money(pTot.grand_total)}</td></tr></tfoot>
+                        </table>
+                    </div>
+                    <div style="border:1px solid var(--edge,#e2e8f0);border-radius:10px;overflow-x:auto;">
+                        <div style="padding:10px 12px;font-size:13.5px;font-weight:700;color:#0f172a;border-bottom:1px solid var(--edge,#e2e8f0);">Details of products sold (By Brand)</div>
+                        <table style="width:100%;border-collapse:collapse;font-size:12.5px;" data-no-table-tools="1" data-no-pagination="1">
+                            <thead><tr style="background:#f8fafc;"><th style="padding:7px 8px;text-align:left;">#</th><th style="padding:7px 8px;text-align:left;">Brands</th><th style="padding:7px 8px;text-align:right;">Quantity</th><th style="padding:7px 8px;text-align:right;">Total amount</th></tr></thead>
+                            <tbody>
+                                ${brands.length ? brands.map((b, i) => `<tr><td style="padding:6px 8px;">${i + 1}</td><td style="padding:6px 8px;">${esc(b.brand)}</td><td style="padding:6px 8px;text-align:right;">${Number(b.quantity || 0)}</td><td style="padding:6px 8px;text-align:right;">${money(b.total_amount)}</td></tr>`).join('') : ''}
+                            </tbody>
+                            <tfoot><tr style="background:#f8fafc;font-weight:700;"><td style="padding:7px 8px;">#</td><td></td><td style="padding:7px 8px;text-align:right;">${Number(bTot.total_qty || 0)}</td><td style="padding:7px 8px;text-align:right;">Grand Total: ${money(bTot.grand_total)}</td></tr></tfoot>
+                        </table>
+                    </div>
+                </div>`;
+        }
+
+        async function loadRegisterDetails() {
+            try {
+                const res = await fetch('/api/shifts/register-details', { headers: authHeaders(), credentials: 'include' });
+                if (res.ok) renderRegisterDetails(await res.json());
+            } catch (_) {}
+        }
+
+        document.getElementById('btnPrintReg')?.addEventListener('click', () => window.print());
+        document.getElementById('btnRefreshTx').addEventListener('click', () => Promise.all([loadShiftInfo(), loadHistory(), loadRegisterDetails()]));
+
+        loadShiftInfo().then(() => Promise.all([loadHistory(), loadRegisterDetails()]));
     })();
     </script>
 </body>

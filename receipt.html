@@ -633,9 +633,14 @@
                     }
                 }
 
-                // 2. Fetch Transaction
-                const res = await fetch(`/transactions/receipt/${id}`, { headers: token ? { 'Authorization': `Bearer ${token}` } : {} });
-                if (!res.ok) throw new Error("Transaction not found");
+                // 2. Fetch Transaction OR Quotation (same thermal receipt layout & structure)
+                const qp = new URLSearchParams(location.search);
+                const quoteId = qp.get('quote');
+                const fetchUrl = quoteId
+                    ? `/api/pos/quotations/${encodeURIComponent(quoteId)}`
+                    : `/transactions/receipt/${id}`;
+                const res = await fetch(fetchUrl, { headers: token ? { 'Authorization': `Bearer ${token}` } : {} });
+                if (!res.ok) throw new Error(quoteId ? "Quotation not found" : "Transaction not found");
 
                 const data = await res.json();
 
@@ -648,7 +653,20 @@
                 document.getElementById('rCashier').textContent = cashierName;
 
                 const asParam = (new URLSearchParams(location.search).get('as') || '').toLowerCase();
-                if ((asParam === 'invoice' || (data.is_invoice && asParam !== 'receipt')) && data.type !== 'RETURN') {
+                const isQuotationDoc = Boolean(data.is_quotation || new URLSearchParams(location.search).get('quote'));
+                const isCreditSaleDoc = !isQuotationDoc && (String(data.payment_method || '').toLowerCase() === 'credit' || Number(data.balance_due || 0) > 0.009);
+                if (isQuotationDoc) {
+                    document.title = 'OKWESIWA CO LTD | Quotation';
+                    const lbl = document.querySelector('.txn-details .detail-label');
+                    if (lbl) lbl.textContent = 'Quote #:';
+                    const bl = document.querySelector('.barcode-label');
+                    if (bl) bl.textContent = 'Quote No.';
+                    const hdr = document.getElementById('rDocType');
+                    if (hdr) { hdr.style.display = 'block'; hdr.textContent = 'QUOTATION'; }
+                } else if (isCreditSaleDoc && asParam !== 'invoice' && data.type !== 'RETURN') {
+                    const hdr = document.getElementById('rDocType');
+                    if (hdr) { hdr.style.display = 'block'; hdr.textContent = 'CREDIT SALE'; }
+                } else if ((asParam === 'invoice' || (data.is_invoice && asParam !== 'receipt')) && data.type !== 'RETURN') {
                     document.title = 'OKWESIWA CO LTD | Invoice';
                     const lbl = document.querySelector('.txn-details .detail-label');
                     if (lbl) lbl.textContent = 'Invoice #:';
@@ -784,8 +802,9 @@
                 document.getElementById('rTotal').textContent = formatCurrency(calculatedTotal);
                 document.getElementById('rMethod').textContent = (data.payment_method || 'Cash').toUpperCase();
 
-                if (data.discount > 0) {
-                    document.getElementById('rDiscount').textContent = formatCurrency(Math.abs(parseFloat(data.discount)));
+                if (data.discount > 0 || Number(data.discount_amount || 0) > 0) {
+                    const discVal = data.discount > 0 ? data.discount : Number(data.discount_amount || 0);
+                    document.getElementById('rDiscount').textContent = formatCurrency(Math.abs(parseFloat(discVal)));
                     document.getElementById('rDiscountRow').style.display = 'flex';
                 }
 

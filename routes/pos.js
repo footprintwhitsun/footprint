@@ -730,6 +730,36 @@ router.post('/api/pos/quotations', authenticateToken, requirePermission('quotati
     }
 });
 
+router.get('/api/pos/quotations/:id', authenticateToken, async (req, res) => {
+    try {
+        await ensurePosPhase2Schema();
+        const tenantId = req.user.tenant_id || 1;
+        const qRes = await pool.query(
+            `SELECT q.*, COALESCE(u.name, u.username, 'Staff') AS cashier_name
+             FROM pos_quotations q
+             LEFT JOIN users u ON q.created_by = u.id
+             WHERE q.id = $1 AND COALESCE(q.tenant_id, 1) = $2`,
+            [req.params.id, tenantId]
+        );
+        if (!qRes.rows.length) return res.status(404).json({ message: 'Quotation not found' });
+        const q = qRes.rows[0];
+        let items = q.items;
+        if (typeof items === 'string') {
+            try { items = JSON.parse(items || '[]'); } catch (_) { items = []; }
+        }
+        res.json({
+            ...q,
+            items: Array.isArray(items) ? items : [],
+            receipt_number: q.quote_number || (`QT-${q.id}`),
+            is_quotation: true,
+            payment_method: 'QUOTATION'
+        });
+    } catch (err) {
+        console.error('GET /api/pos/quotations/:id error:', err);
+        res.status(500).json({ message: 'Failed to load quotation' });
+    }
+});
+
 router.post('/api/pos/quotations/:id/convert', authenticateToken, async (req, res) => {
     try {
         await ensurePosPhase2Schema();
@@ -879,7 +909,12 @@ router.post('/api/pos/checkout', authenticateToken, requirePermission('sales', '
                 return res.status(400).json({ message: `Product ${it.barcode} not found` });
             }
             const prod = pRes.rows[0];
-            const { unitPrice, factor, unitName } = computeServerUnitPrice(prod, price_group, it.unit_name, qty);
+            const computed = computeServerUnitPrice(prod, price_group, it.unit_name, qty);
+            const { factor, unitName } = computed;
+            // Super Admin can override unit price for this sale line ONLY (never modifies products.price)
+            const rawOverride = it.price_override !== undefined ? it.price_override : it.price;
+            const hasOverride = userRole === 'super_admin' && rawOverride !== undefined && rawOverride !== null && rawOverride !== '' && Number.isFinite(Number(rawOverride)) && Number(rawOverride) >= 0;
+            const unitPrice = hasOverride ? Number(Number(rawOverride).toFixed(4)) : computed.unitPrice;
             // each line is rounded to the pesewa as it is added, so rounding never drifts across a long sale
             itemsSubtotal = Math.round((itemsSubtotal + Math.round((unitPrice * qty + Number.EPSILON) * 100) / 100) * 100) / 100;
             const wDur = Number(it.warranty_duration !== undefined ? it.warranty_duration : (prod.warranty_duration || 0));
@@ -969,42 +1004,13 @@ router.post('/api/pos/checkout', authenticateToken, requirePermission('sales', '
         const storeCreditUsed = cleanPayments.filter(p => p.method === 'store_credit').reduce((s, p) => s + p.amount, 0);
         const totalCreditIncurred = creditSplitUsed + balanceDue;
 
-        // Customer credit & store credit checks (never allow walk-in part-paid or negative store credit)
+        // Customer credit & store credit checks (no manager auth code required — recorded as a Credit Sale / Due)
         let customerName = 'Walk-in';
         const parsedCustId = customer_id ? parseInt(customer_id, 10) : null;
-        const usesCreditAuth = totalCreditIncurred > 0.009 || storeCreditUsed > 0;
-        if (usesCreditAuth && !parsedCustId) {
+        const usesCredit = totalCreditIncurred > 0.009 || storeCreditUsed > 0;
+        if (usesCredit && !parsedCustId) {
             await client.query('ROLLBACK');
-            return res.status(400).json({ message: 'A customer account is required for credit, store credit, or part-paid sales' });
-        }
-        // Require Manager role or valid single-use credit authorization code token for any credit / store credit / part-paid split sale
-        if (usesCreditAuth && !MANAGER_ROLES.includes(userRole)) {
-            let creditAuth = null;
-            if (credit_approval_token && typeof credit_approval_token === 'string') {
-                const authRes = await client.query(
-                    `UPDATE pos_approval_tokens
-                     SET used_at = NOW()
-                     WHERE token = $1
-                       AND used_at IS NULL
-                       AND expires_at > NOW()
-                       AND COALESCE(tenant_id, 1) = $2
-                       AND (reason ILIKE '%credit%' OR reason = 'credit_authorization')
-                     RETURNING *`,
-                    [credit_approval_token, tenantId]
-                );
-                if (authRes.rows.length > 0) {
-                    creditAuth = authRes.rows[0];
-                    if (!approverId && creditAuth.approver_id) approverId = creditAuth.approver_id;
-                }
-            }
-            if (!creditAuth) {
-                await client.query('ROLLBACK');
-                return res.status(403).json({
-                    success: false,
-                    code: 'CREDIT_AUTH_REQUIRED',
-                    message: 'Credit authorization code required. Ask a manager for a code in Credit Management.'
-                });
-            }
+            return res.status(400).json({ message: 'Please select a customer for credit, store credit, or unpaid sales' });
         }
         if (parsedCustId) {
             const cRes = await client.query(
@@ -1085,10 +1091,12 @@ router.post('/api/pos/checkout', authenticateToken, requirePermission('sales', '
             );
         }
 
+        const actualCashAndNonCreditPaid = Number(Math.max(0, totalPaid - creditSplitUsed).toFixed(2));
+        const effectiveBalanceDue = Number(Math.max(balanceDue, Math.max(0, grandTotal - actualCashAndNonCreditPaid)).toFixed(2));
         const primaryMethod = cleanPayments.length > 1
             ? 'split'
-            : ((cleanPayments[0] && cleanPayments[0].method) || (balanceDue > 0 ? 'credit' : 'cash'));
-        const status = balanceDue > 0.009 ? 'part-paid' : 'completed';
+            : ((cleanPayments[0] && cleanPayments[0].method) || (effectiveBalanceDue > 0 ? 'credit' : 'cash'));
+        const status = effectiveBalanceDue > 0.009 ? 'part-paid' : 'completed';
         const tempReceipt = 'RCPT' + crypto.randomInt(100000, 999999);
 
         const trxRes = await client.query(
@@ -1100,7 +1108,7 @@ router.post('/api/pos/checkout', authenticateToken, requirePermission('sales', '
              RETURNING *`,
             [
                 tenantId, req.user.id || null, parsedCustId, customerName, storeLoc,
-                grandTotal, primaryMethod, JSON.stringify(cleanPayments), totalPaid, balanceDue, changeAmount,
+                grandTotal, primaryMethod, JSON.stringify(cleanPayments), actualCashAndNonCreditPaid, effectiveBalanceDue, changeAmount,
                 requestedDiscount, approverId, price_group,
                 delivery && delivery.enabled ? JSON.stringify(delivery) : null,
                 JSON.stringify(taxBreakdown), tempReceipt, JSON.stringify(verifiedItems), status
@@ -1109,6 +1117,22 @@ router.post('/api/pos/checkout', authenticateToken, requirePermission('sales', '
         const receiptNumber = 'RCP' + String(trxRes.rows[0].id).padStart(6, '0');
         await client.query('UPDATE transactions SET receipt_number = $1 WHERE id = $2', [receiptNumber, trxRes.rows[0].id]);
         trxRes.rows[0].receipt_number = receiptNumber;
+
+        if (effectiveBalanceDue > 0.009) {
+            const csStatus = actualCashAndNonCreditPaid > 0.009 ? 'Partial' : 'Due';
+            await runOptional(client, 'sp_credit_sale', () =>
+                client.query(
+                    `INSERT INTO credit_sales
+                        (tenant_id, transaction_id, receipt_number, customer_id, customer_name, store_location,
+                         total_amount, paid_amount, balance_due, payment_status, created_by)
+                     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
+                    [
+                        tenantId, trxRes.rows[0].id, receiptNumber, parsedCustId, customerName, storeLoc,
+                        grandTotal, actualCashAndNonCreditPaid, effectiveBalanceDue, csStatus, req.user.id || null
+                    ]
+                )
+            );
+        }
 
         if (scopedIdemKey) {
             await runOptional(client, 'sp_idem_upd', () =>

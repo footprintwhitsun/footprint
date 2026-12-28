@@ -812,12 +812,6 @@
             updateTotals();
         }
 
-        const callerRole = getUserRole();
-        const isManagerCaller = ['super_admin', 'ceo', 'admin', 'manager', 'store_manager'].includes(callerRole);
-        let creditApprovalToken = null;
-        let creditAuthVerified = false;
-        let lastAuthBoxMode = '';
-
         function getSplitCreditState() {
             const paid = splits.reduce((s, p) => s + Number(p.amount || 0), 0);
             const balance = Math.max(0, Number((grandTotal - paid).toFixed(2)));
@@ -825,50 +819,6 @@
             const storeCreditAmt = splits.filter(p => p.method === 'store_credit').reduce((s, p) => s + Number(p.amount || 0), 0);
             const needsCredit = creditAmt > 0.009 || storeCreditAmt > 0.009 || balance > 0.009;
             return { paid, balance, creditAmt, storeCreditAmt, needsCredit };
-        }
-
-        async function verifySplitCreditCode() {
-            const input = modal.querySelector('#sp-credit-code');
-            const statusEl = modal.querySelector('#sp-credit-status');
-            const verifyBtn = modal.querySelector('#sp-credit-verify');
-            const code = input ? input.value.trim() : '';
-            if (!code) {
-                if (statusEl) statusEl.innerHTML = '<span style="color:#b91c1c;font-weight:600;">Enter the Manager Authorization Code.</span>';
-                if (input) input.focus();
-                return false;
-            }
-            if (verifyBtn) { verifyBtn.disabled = true; verifyBtn.textContent = 'Checking...'; }
-            try {
-                const res = await fetch('/api/verify-auth-code', {
-                    method: 'POST',
-                    headers: authHeaders(),
-                    body: JSON.stringify({
-                        code,
-                        customer_id: t.customer ? t.customer.id : null,
-                        customer_name: t.customer ? t.customer.name : null,
-                        context: 'credit_split_sale'
-                    })
-                });
-                const data = await res.json().catch(() => ({}));
-                if (res.ok && data.success && data.approval_token) {
-                    creditApprovalToken = data.approval_token;
-                    creditAuthVerified = true;
-                    if (statusEl) statusEl.innerHTML = '<span style="color:#15803d;font-weight:700;">&#10003; Authorized — ready to complete credit split sale.</span>';
-                    if (input) { input.disabled = true; input.style.borderColor = '#16a34a'; }
-                    if (verifyBtn) { verifyBtn.style.display = 'none'; }
-                    return true;
-                }
-                creditApprovalToken = null;
-                creditAuthVerified = false;
-                if (statusEl) statusEl.innerHTML = `<span style="color:#b91c1c;font-weight:600;">${OkwUI.escapeHtml(data.message || 'Invalid Authorization Code')}</span>`;
-                if (input) { input.value = ''; input.focus(); }
-                return false;
-            } catch (_) {
-                if (statusEl) statusEl.innerHTML = '<span style="color:#b91c1c;font-weight:600;">Connection error verifying code.</span>';
-                return false;
-            } finally {
-                if (verifyBtn && !creditAuthVerified) { verifyBtn.disabled = false; verifyBtn.textContent = 'Verify Code'; }
-            }
         }
 
         function updateCreditAuthBox(st) {
@@ -879,50 +829,19 @@
                 return;
             }
             box.style.display = 'block';
+            box.style.background = '#eff6ff';
+            box.style.borderColor = '#93c5fd';
             const cust = t.customer;
-            const availCredit = cust ? Math.max(0, Number(cust.credit_limit || 0) - Number(cust.current_balance || 0)) : 0;
-            const storeCred = cust ? Number(cust.store_credit || 0) : 0;
             const totalCreditNeed = Number((st.creditAmt + st.balance).toFixed(2));
-            const custHtml = cust
-                ? `<div style="margin-bottom:6px;color:#0f172a;">
-                        <strong>Customer:</strong> ${OkwUI.escapeHtml(cust.name)}
-                        <span style="margin-left:8px;color:#475569;">Available Credit: <strong>${fmt(availCredit)}</strong></span>
-                        ${st.storeCreditAmt > 0 ? `<span style="margin-left:8px;color:#475569;">Store Credit: <strong>${fmt(storeCred)}</strong></span>` : ''}
-                        ${totalCreditNeed > availCredit + 0.009 ? `<div style="color:#b91c1c;font-weight:700;margin-top:2px;">Exceeds credit limit (need ${fmt(totalCreditNeed)}).</div>` : ''}
-                        ${st.storeCreditAmt > storeCred + 0.009 ? `<div style="color:#b91c1c;font-weight:700;margin-top:2px;">Insufficient store credit (need ${fmt(st.storeCreditAmt)}).</div>` : ''}
-                   </div>`
-                : `<div style="color:#b91c1c;font-weight:700;margin-bottom:4px;">Select a customer account on the POS screen before using Credit, Store Credit, or an unpaid balance.</div>`;
-
-            const mode = `${cust ? cust.id : 'none'}-${isManagerCaller ? 'mgr' : 'staff'}-${creditAuthVerified ? 'ok' : 'req'}`;
-            const custInfoEl = box.querySelector('#sp-credit-cust-info');
-            if (custInfoEl && lastAuthBoxMode === mode) {
-                custInfoEl.innerHTML = custHtml;
+            const statusLabel = (st.paid - st.creditAmt) > 0.009 ? 'Partial' : 'Due';
+            if (!cust) {
+                box.innerHTML = `<div style="color:#b91c1c;font-weight:700;">Select a customer account on the POS screen before recording a Credit Sale (Due / Partial).</div>`;
                 return;
             }
-            lastAuthBoxMode = mode;
-
-            let authHtml = '';
-            if (cust) {
-                if (isManagerCaller) {
-                    authHtml = `<div style="color:#15803d;font-weight:600;">&#10003; Authorized automatically (Manager role).</div>`;
-                } else if (creditAuthVerified) {
-                    authHtml = `<div id="sp-credit-status" style="color:#15803d;font-weight:700;">&#10003; Authorized — ready to complete credit split sale.</div>`;
-                } else {
-                    authHtml = `
-                        <div style="font-weight:700;color:#92400e;margin-bottom:6px;">Credit Authorization Required</div>
-                        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
-                            <input type="password" class="okw-input" id="sp-credit-code" placeholder="Enter Manager Auth Code" autocomplete="off" style="flex:1;min-width:180px;">
-                            <button type="button" class="okw-btn okw-btn-primary" id="sp-credit-verify" style="height:36px;padding:0 14px;">Verify Code</button>
-                        </div>
-                        <div id="sp-credit-status" style="margin-top:5px;min-height:16px;"></div>
-                    `;
-                }
-            }
-            box.innerHTML = `<div id="sp-credit-cust-info">${custHtml}</div>${authHtml}`;
-            const vBtn = box.querySelector('#sp-credit-verify');
-            const cInp = box.querySelector('#sp-credit-code');
-            if (vBtn) vBtn.onclick = verifySplitCreditCode;
-            if (cInp) cInp.onkeydown = (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); verifySplitCreditCode(); } };
+            box.innerHTML = `
+                <div style="color:#1e3a8a;font-weight:700;">Credit Sale — Payment Status: <span style="padding:1px 7px;border-radius:999px;background:#fee2e2;color:#b91c1c;font-size:11px;">${statusLabel}</span></div>
+                <div style="color:#334155;margin-top:3px;">Customer: <strong>${OkwUI.escapeHtml(cust.name)}</strong> · Balance Due: <strong>${fmt(totalCreditNeed)}</strong> (no manager code required).</div>
+            `;
         }
 
         function updateTotals() {
@@ -954,26 +873,9 @@
         modal.querySelector('#sp-complete').onclick = async () => {
             if (submitting) return;
             const st = getSplitCreditState();
-            if (st.needsCredit) {
-                if (!t.customer) {
-                    OkwUI.toast('Select a customer account on the POS screen before using Credit, Store Credit, or an unpaid balance.', 'warning');
-                    return;
-                }
-                if (!navigator.onLine) {
-                    OkwUI.toast('Credit split sales require an online connection for authorization.', 'warning');
-                    return;
-                }
-                if (!isManagerCaller && !creditAuthVerified) {
-                    const codeInp = modal.querySelector('#sp-credit-code');
-                    if (codeInp && codeInp.value.trim()) {
-                        const ok = await verifySplitCreditCode();
-                        if (!ok) return;
-                    } else {
-                        OkwUI.toast('Enter and verify the Manager Authorization Code for the credit portion.', 'warning');
-                        if (codeInp) codeInp.focus();
-                        return;
-                    }
-                }
+            if (st.needsCredit && !t.customer) {
+                OkwUI.toast('Select a customer account on the POS screen before recording a Credit Sale.', 'warning');
+                return;
             }
             submitting = true;
             const btn = modal.querySelector('#sp-complete');
@@ -990,7 +892,6 @@
                 discount_amount: totalDisc,
                 discount_approved_by: t.discountApprovedBy,
                 approval_token: t.approvalToken || null,
-                credit_approval_token: creditApprovalToken || null,
                 idempotency_key: idempotencyKey,
                 quotation_id: t.quotationId || null,
                 delivery: t.delivery
@@ -1041,14 +942,6 @@
                         window.location.href = '/receipt?id=' + encodeURIComponent(txId);
                     }
                 } else {
-                    if (data.code === 'CREDIT_AUTH_REQUIRED') {
-                        creditApprovalToken = null;
-                        creditAuthVerified = false;
-                        lastAuthBoxMode = '';
-                        updateCreditAuthBox(getSplitCreditState());
-                        const codeInp = modal.querySelector('#sp-credit-code');
-                        if (codeInp) codeInp.focus();
-                    }
                     OkwUI.toast(data.message || 'Checkout failed', 'danger');
                     submitting = false;
                     btn.disabled = false;
@@ -1135,8 +1028,6 @@
     async function saveAsQuotation() {
         const t = syncTabFromTillCart();
         if (!t.items.length) return OkwUI.toast('Add items to the cart before saving a quotation', 'warning');
-        const validUntil = prompt('Quotation valid until (YYYY-MM-DD):', new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10));
-        if (!validUntil) return;
         const subtotal = t.items.reduce((s, i) => s + i.price * i.qty, 0);
         const total = Math.max(0, subtotal - Number(t.discountAmount || 0));
         const res = await fetch('/api/pos/quotations', {
@@ -1150,8 +1041,7 @@
                 items: t.items.map(({ rawProduct, available_units, ...rest }) => rest),
                 subtotal,
                 discount_amount: t.discountAmount,
-                total_amount: total,
-                valid_until: validUntil
+                total_amount: total
             })
         });
         const data = await res.json().catch(() => ({}));
@@ -1286,9 +1176,13 @@
                 {
                     key: 'id',
                     label: 'Action',
-                    render: (id, r) => r.status === 'converted'
-                        ? '<span style="font-size:12px;color:#64748b;">Completed</span>'
-                        : `<button type="button" class="okw-btn okw-btn-primary" data-load-quote="${id}" style="padding:4px 10px;min-height:28px;font-size:12px;">Load to Till</button>`
+                    render: (id, r) => `
+                        <div style="display:inline-flex;gap:6px;align-items:center;">
+                            <a href="/receipt?quote=${encodeURIComponent(id)}&print=1" target="_blank" rel="noopener" class="okw-btn okw-btn-outline" style="padding:4px 10px;min-height:28px;font-size:12px;text-decoration:none;">Print</a>
+                            ${r.status === 'converted'
+                                ? '<span style="font-size:12px;color:#64748b;">Completed</span>'
+                                : `<button type="button" class="okw-btn okw-btn-primary" data-load-quote="${id}" style="padding:4px 10px;min-height:28px;font-size:12px;">Load to Till</button>`}
+                        </div>`
                 }
             ],
             rows,

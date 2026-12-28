@@ -229,6 +229,10 @@
                     </div>
                 </form>
             </section>
+
+            <section id="csRegisterDetails" class="cs-card">
+                <div style="color:var(--muted,#64748b);font-size:13px;">Loading Register Details...</div>
+            </section>
         </div>
     </main>
 
@@ -289,6 +293,80 @@
                 document.getElementById('momoTotal').textContent = money(data.momoSales || 0);
                 document.getElementById('cardTotal').textContent = money(data.cardSales || 0);
                 calculateDifference();
+                try {
+                    const rRes = await fetch('/api/shifts/register-details', { headers: authHeaders(), credentials: 'include' });
+                    if (rRes.ok) {
+                        const rd = await rRes.json();
+                        const esc = (v) => String(v == null ? '' : v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+                        const fmtD = (iso) => {
+                            if (!iso) return '—';
+                            const dt = new Date(iso);
+                            if (isNaN(dt)) return '—';
+                            const day = Number(dt.toLocaleString('en-GB', { timeZone: 'Africa/Accra', day: 'numeric' }));
+                            const suf = (day % 10 === 1 && day !== 11) ? 'st' : (day % 10 === 2 && day !== 12) ? 'nd' : (day % 10 === 3 && day !== 13) ? 'rd' : 'th';
+                            return `${day}${suf} ${dt.toLocaleString('en-GB', { timeZone: 'Africa/Accra', month: 'short', year: 'numeric' })} ${dt.toLocaleString('en-US', { timeZone: 'Africa/Accra', hour: '2-digit', minute: '2-digit', hour12: true })}`;
+                        };
+                        const cd = rd.cash_drawer || {}, ss = rd.sales_summary || {}, rec = rd.receivables || {};
+                        const pays = rd.payments_collected || [], prods = rd.products_sold || [], brands = rd.brands_sold || [];
+                        const pTot = rd.products_totals || { total_qty: 0, grand_total: 0 }, bTot = rd.brands_totals || { total_qty: 0, grand_total: 0 };
+                        const rw = (l, v, b = false) => `<tr><td style="padding:5px 8px;border-bottom:1px solid #f1f5f9;${b ? 'font-weight:700;' : ''}">${l}</td><td style="padding:5px 8px;border-bottom:1px solid #f1f5f9;text-align:right;font-variant-numeric:tabular-nums;${b ? 'font-weight:800;' : 'font-weight:600;'}">${money(v)}</td></tr>`;
+                        document.getElementById('csRegisterDetails').innerHTML = `
+                            <h2 style="margin:0 0 14px;font-size:16px;font-weight:800;">Register Details ( ${esc(fmtD(rd.window?.start_time))} - ${esc(fmtD(rd.window?.end_time || new Date().toISOString()))} )</h2>
+                            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:14px;margin-bottom:14px;">
+                                <div style="border:1px solid var(--edge,#e2e8f0);border-radius:10px;padding:12px;">
+                                    <h3 style="margin:0 0 8px;font-size:13.5px;color:#273990;">Cash Drawer Summary</h3>
+                                    <table style="width:100%;border-collapse:collapse;font-size:12.5px;" data-no-table-tools="1" data-no-pagination="1">
+                                        ${rw('Opening Balance:', cd.opening_balance)}
+                                        ${rw('(+) Cash Received (Sales):', cd.cash_sales)}
+                                        ${rw('(+) Cash Received (Due Payment):', cd.cash_due_payments)}
+                                        ${rw('(-) Cash Refunds:', cd.cash_refunds)}
+                                        ${rw('(-) Cash Expenses:', cd.cash_expenses)}
+                                        ${rw('Expected Cash in Drawer:', cd.expected_cash, true)}
+                                    </table>
+                                </div>
+                                <div style="border:1px solid var(--edge,#e2e8f0);border-radius:10px;padding:12px;">
+                                    <h3 style="margin:0 0 8px;font-size:13.5px;color:#273990;">Sales Summary</h3>
+                                    <table style="width:100%;border-collapse:collapse;font-size:12.5px;" data-no-table-tools="1" data-no-pagination="1">
+                                        ${rw('Gross Sales (Total Invoiced):', ss.gross_sales)}
+                                        ${rw('(-) Total Refund:', ss.total_refund)}
+                                        ${rw('Net Sales:', ss.net_sales, true)}
+                                    </table>
+                                    <h3 style="margin:12px 0 6px;font-size:13.5px;color:#273990;">Payments Collected</h3>
+                                    ${pays.length ? `<table style="width:100%;border-collapse:collapse;font-size:12.5px;" data-no-table-tools="1" data-no-pagination="1">${pays.map(p => rw(esc(String(p.method || '').replace(/_/g, ' ').toUpperCase()) + ':', p.amount)).join('')}</table>` : `<div style="font-size:12.5px;color:#64748b;">No data</div>`}
+                                </div>
+                                <div style="border:1px solid var(--edge,#e2e8f0);border-radius:10px;padding:12px;">
+                                    <h3 style="margin:0 0 8px;font-size:13.5px;color:#273990;">Outstanding Receivables</h3>
+                                    <table style="width:100%;border-collapse:collapse;font-size:12.5px;" data-no-table-tools="1" data-no-pagination="1">
+                                        ${rw('Gross Sales (Total Invoiced):', rec.gross_sales)}
+                                        ${rw('(-) Total Collected:', rec.total_collected)}
+                                        ${rw("(-) Due Collected (for this register's sales):", rec.due_collected_for_register)}
+                                        ${rw('Pending from Customers:', rec.pending_from_customers, true)}
+                                    </table>
+                                </div>
+                            </div>
+                            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:14px;">
+                                <div style="border:1px solid var(--edge,#e2e8f0);border-radius:10px;overflow-x:auto;">
+                                    <div style="padding:9px 12px;font-size:13px;font-weight:700;border-bottom:1px solid var(--edge,#e2e8f0);">Details of products sold</div>
+                                    <table style="width:100%;border-collapse:collapse;font-size:12.5px;" data-no-table-tools="1" data-no-pagination="1">
+                                        <thead><tr style="background:#f8fafc;"><th style="padding:6px 8px;text-align:left;">#</th><th style="padding:6px 8px;text-align:left;">SKU</th><th style="padding:6px 8px;text-align:left;">Product</th><th style="padding:6px 8px;text-align:right;">Quantity</th><th style="padding:6px 8px;text-align:right;">Total amount</th></tr></thead>
+                                        <tbody>${prods.map((p, i) => `<tr><td style="padding:5px 8px;">${i + 1}</td><td style="padding:5px 8px;">${esc(p.sku || '—')}</td><td style="padding:5px 8px;">${esc(p.name)}</td><td style="padding:5px 8px;text-align:right;">${Number(p.quantity || 0)}</td><td style="padding:5px 8px;text-align:right;">${money(p.total_amount)}</td></tr>`).join('')}</tbody>
+                                        <tfoot><tr style="background:#f8fafc;font-weight:700;"><td style="padding:6px 8px;">#</td><td></td><td></td><td style="padding:6px 8px;text-align:right;">${Number(pTot.total_qty || 0)}</td><td style="padding:6px 8px;text-align:right;">Grand Total: ${money(pTot.grand_total)}</td></tr></tfoot>
+                                    </table>
+                                </div>
+                                <div style="border:1px solid var(--edge,#e2e8f0);border-radius:10px;overflow-x:auto;">
+                                    <div style="padding:9px 12px;font-size:13px;font-weight:700;border-bottom:1px solid var(--edge,#e2e8f0);">Details of products sold (By Brand)</div>
+                                    <table style="width:100%;border-collapse:collapse;font-size:12.5px;" data-no-table-tools="1" data-no-pagination="1">
+                                        <thead><tr style="background:#f8fafc;"><th style="padding:6px 8px;text-align:left;">#</th><th style="padding:6px 8px;text-align:left;">Brands</th><th style="padding:6px 8px;text-align:right;">Quantity</th><th style="padding:6px 8px;text-align:right;">Total amount</th></tr></thead>
+                                        <tbody>${brands.map((b, i) => `<tr><td style="padding:6px 8px;">${i + 1}</td><td style="padding:6px 8px;">${esc(b.brand)}</td><td style="padding:6px 8px;text-align:right;">${Number(b.quantity || 0)}</td><td style="padding:6px 8px;text-align:right;">${money(b.total_amount)}</td></tr>`).join('')}</tbody>
+                                        <tfoot><tr style="background:#f8fafc;font-weight:700;"><td style="padding:6px 8px;">#</td><td></td><td style="padding:6px 8px;text-align:right;">${Number(bTot.total_qty || 0)}</td><td style="padding:6px 8px;text-align:right;">Grand Total: ${money(bTot.grand_total)}</td></tr></tfoot>
+                                    </table>
+                                </div>
+                            </div>`;
+                        expectedCash = Number(cd.expected_cash ?? expectedCash);
+                        document.getElementById('expectedCash').textContent = money(expectedCash);
+                        calculateDifference();
+                    }
+                } catch (_) {}
             } catch (err) {
                 if (window.OkwUI && OkwUI.toast) OkwUI.toast('Error loading shift summary', 'danger');
             }

@@ -3153,6 +3153,205 @@ app.get('/api/shifts/summary', authenticateToken, async (req, res) => {
     }
 });
 
+app.get('/api/shifts/register-details', authenticateToken, async (req, res) => {
+    if (!req.user) return res.status(401).json({ message: 'Not authenticated' });
+    const tenantId = req.user.tenant_id || 1;
+    try {
+        const shiftId = req.query.shift_id ? parseInt(req.query.shift_id, 10) : null;
+        let shift = null;
+        if (shiftId) {
+            const sr = await pool.query('SELECT * FROM shifts WHERE id = $1 AND COALESCE(tenant_id, 1) = $2 LIMIT 1', [shiftId, tenantId]);
+            shift = sr.rows[0] || null;
+        }
+        if (!shift) {
+            const sr = await pool.query(
+                'SELECT * FROM shifts WHERE user_id = $1 AND end_time IS NULL ORDER BY start_time DESC LIMIT 1',
+                [req.user.id]
+            );
+            shift = sr.rows[0] || null;
+        }
+        const nowIso = new Date().toISOString();
+        const ghanaToday = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Accra', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+        const startTime = shift ? new Date(shift.start_time).toISOString() : `${ghanaToday}T00:00:00.000Z`;
+        const endTime = (shift && shift.end_time) ? new Date(shift.end_time).toISOString() : nowIso;
+        const openingBalance = shift ? Number(shift.start_cash || 0) : 0;
+        const targetUserId = shift ? shift.user_id : req.user.id;
+
+        const txRes = await pool.query(
+            `SELECT id, total_amount, paid_amount, balance_due, change_amount, payment_method, payment_splits,
+                    items, is_return, status, store_location, created_at
+             FROM transactions
+             WHERE COALESCE(tenant_id, 1) = $1
+               AND user_id = $2
+               AND created_at >= $3::timestamptz
+               AND created_at <= $4::timestamptz
+               AND status IN ('completed', 'part-paid', 'due')
+               AND deleted_at IS NULL`,
+            [tenantId, targetUserId, startTime, endTime]
+        );
+        const txns = txRes.rows;
+        const regTxnIds = txns.map(t => t.id);
+
+        let grossSales = 0, totalRefund = 0, cashSales = 0, cashRefunds = 0, totalCollected = 0;
+        const payMap = new Map();
+        const prodMap = new Map();
+        const allBarcodes = new Set();
+
+        for (const t of txns) {
+            const amt = Math.abs(Number(t.total_amount || 0));
+            const isRet = Boolean(t.is_return);
+            const pm = String(t.payment_method || 'cash').toLowerCase();
+            if (isRet) {
+                totalRefund += amt;
+                if (pm === 'cash') cashRefunds += amt;
+            } else {
+                grossSales += amt;
+                const due = Math.max(0, Number(t.balance_due || 0));
+                const rawPaid = Number(t.paid_amount || 0);
+                const collected = rawPaid > 0 ? Math.min(amt, rawPaid) : (due <= 0.009 ? amt : 0);
+                totalCollected += collected;
+
+                let splits = t.payment_splits;
+                if (typeof splits === 'string') { try { splits = JSON.parse(splits || '[]'); } catch (_) { splits = []; } }
+                if (Array.isArray(splits) && splits.length) {
+                    const chg = Number(t.change_amount || 0);
+                    let chgLeft = chg;
+                    for (const sp of splits) {
+                        const sm = String(sp.method || 'cash').toLowerCase();
+                        if (sm === 'customer_credit' || sm === 'credit') continue;
+                        let sa = Number(sp.amount || 0);
+                        if (sm === 'cash' && chgLeft > 0) {
+                            const take = Math.min(sa, chgLeft);
+                            sa -= take;
+                            chgLeft -= take;
+                        }
+                        if (sa <= 0) continue;
+                        payMap.set(sm, (payMap.get(sm) || 0) + sa);
+                        if (sm === 'cash') cashSales += sa;
+                    }
+                } else if (collected > 0) {
+                    payMap.set(pm, (payMap.get(pm) || 0) + collected);
+                    if (pm === 'cash') cashSales += collected;
+                }
+
+                let items = t.items;
+                if (typeof items === 'string') { try { items = JSON.parse(items || '[]'); } catch (_) { items = []; } }
+                if (Array.isArray(items)) {
+                    for (const it of items) {
+                        const bc = String(it.barcode || it.sku || '').trim();
+                        if (bc) allBarcodes.add(bc);
+                        const nm = String(it.name || it.product_name || 'Item').trim();
+                        const qty = Number(it.qty ?? it.quantity ?? 0);
+                        const lineAmt = Number(it.line_total ?? it.total ?? (Number(it.price || 0) * qty));
+                        const key = bc || nm.toLowerCase();
+                        const prev = prodMap.get(key) || { sku: bc, name: nm, quantity: 0, total_amount: 0 };
+                        prev.quantity = Number((prev.quantity + qty).toFixed(3));
+                        prev.total_amount = Number((prev.total_amount + lineAmt).toFixed(2));
+                        prodMap.set(key, prev);
+                    }
+                }
+            }
+        }
+
+        // Due payments collected in this shift window (cash & all)
+        let cashDuePayments = 0;
+        let dueCollectedForReg = 0;
+        try {
+            const dpRes = await pool.query(
+                `SELECT amount, payment_method, transaction_id
+                 FROM credit_sale_payments
+                 WHERE tenant_id = $1 AND paid_at >= $2::timestamptz AND paid_at <= $3::timestamptz`,
+                [tenantId, startTime, endTime]
+            );
+            for (const dp of dpRes.rows) {
+                const a = Number(dp.amount || 0);
+                const m = String(dp.payment_method || 'cash').toLowerCase();
+                if (m === 'cash') cashDuePayments += a;
+                if (regTxnIds.includes(dp.transaction_id)) dueCollectedForReg += a;
+            }
+        } catch (_) {}
+
+        // Cash expenses in this shift window
+        let cashExpenses = 0;
+        try {
+            const exRes = await pool.query(
+                `SELECT COALESCE(SUM(amount), 0) AS total
+                 FROM expenses
+                 WHERE COALESCE(tenant_id, 1) = $1
+                   AND created_at >= $2::timestamptz AND created_at <= $3::timestamptz
+                   AND LOWER(COALESCE(payment_method, 'cash')) = 'cash'`,
+                [tenantId, startTime, endTime]
+            );
+            cashExpenses = Number(exRes.rows[0]?.total || 0);
+        } catch (_) {}
+
+        // Map SKUs to Brands
+        const brandLookup = new Map();
+        if (allBarcodes.size > 0) {
+            try {
+                const bRes = await pool.query(
+                    `SELECT barcode, COALESCE(NULLIF(TRIM(brand), ''), 'Unbranded') AS brand
+                     FROM products WHERE COALESCE(tenant_id, 1) = $1 AND barcode = ANY($2::text[])`,
+                    [tenantId, [...allBarcodes]]
+                );
+                bRes.rows.forEach(r => brandLookup.set(String(r.barcode).trim(), r.brand));
+            } catch (_) {}
+        }
+
+        const productsSold = [...prodMap.values()].sort((a, b) => b.total_amount - a.total_amount);
+        const brandMap = new Map();
+        for (const p of productsSold) {
+            const br = (p.sku && brandLookup.get(p.sku)) || 'Unbranded';
+            const prev = brandMap.get(br) || { brand: br, quantity: 0, total_amount: 0 };
+            prev.quantity = Number((prev.quantity + p.quantity).toFixed(3));
+            prev.total_amount = Number((prev.total_amount + p.total_amount).toFixed(2));
+            brandMap.set(br, prev);
+        }
+        const brandsSold = [...brandMap.values()].sort((a, b) => b.total_amount - a.total_amount);
+
+        const expectedCash = Number((openingBalance + cashSales + cashDuePayments - cashRefunds - cashExpenses).toFixed(2));
+        const netSales = Number((grossSales - totalRefund).toFixed(2));
+        const pendingFromCustomers = Math.max(0, Number((grossSales - totalCollected).toFixed(2)));
+
+        res.json({
+            window: { start_time: startTime, end_time: endTime, opening_balance: openingBalance, has_active_shift: Boolean(shift && !shift.end_time) },
+            cash_drawer: {
+                opening_balance: Number(openingBalance.toFixed(2)),
+                cash_sales: Number(cashSales.toFixed(2)),
+                cash_due_payments: Number(cashDuePayments.toFixed(2)),
+                cash_refunds: Number(cashRefunds.toFixed(2)),
+                cash_expenses: Number(cashExpenses.toFixed(2)),
+                expected_cash: expectedCash
+            },
+            sales_summary: {
+                gross_sales: Number(grossSales.toFixed(2)),
+                total_refund: Number(totalRefund.toFixed(2)),
+                net_sales: netSales
+            },
+            payments_collected: [...payMap.entries()].map(([method, amount]) => ({ method, amount: Number(amount.toFixed(2)) })),
+            receivables: {
+                gross_sales: Number(grossSales.toFixed(2)),
+                total_collected: Number(totalCollected.toFixed(2)),
+                due_collected_for_register: Number(dueCollectedForReg.toFixed(2)),
+                pending_from_customers: pendingFromCustomers
+            },
+            products_sold: productsSold,
+            products_totals: {
+                total_qty: Number(productsSold.reduce((s, p) => s + p.quantity, 0).toFixed(3)),
+                grand_total: Number(productsSold.reduce((s, p) => s + p.total_amount, 0).toFixed(2))
+            },
+            brands_sold: brandsSold,
+            brands_totals: {
+                total_qty: Number(brandsSold.reduce((s, b) => s + b.quantity, 0).toFixed(3)),
+                grand_total: Number(brandsSold.reduce((s, b) => s + b.total_amount, 0).toFixed(2))
+            }
+        });
+    } catch (err) {
+        console.error('GET /api/shifts/register-details error:', err);
+        res.status(500).json({ message: 'Failed to load register details' });
+    }
+});
+
 app.post('/api/shifts/close', authenticateToken, async (req, res) => {
     if (!req.user) return res.status(401).json({ message: 'Not authenticated' });
     const { endCash, notes } = req.body;
@@ -8243,33 +8442,45 @@ app.put('/transactions/:id/finalize', authenticateToken, async (req, res) => {
     if (!req.user) return res.status(401).json({ message: 'Not authenticated' });
 
     const { id } = req.params;
-    const { paymentMethod, receiptNumber, customerId } = req.body;
+    const { paymentMethod, receiptNumber, customerId, paidAmount, dueDate, note } = req.body;
     const tenantId = req.user.tenant_id || 1;
-
-    // Convert customerId to integer if provided
     const parsedCustomerId = customerId ? parseInt(customerId) : null;
 
     try {
         const client = await pool.connect();
+        let outStatus = 'completed';
+        let outBalanceDue = 0;
         try {
             await client.query('BEGIN');
 
-            // Lock and read the transaction first. A retry of an already-completed sale must
-            // not charge the customer's credit balance a second time.
             const txnRes = await client.query(
-                'SELECT id, total_amount, receipt_number, is_return, status FROM transactions WHERE id = $1 AND COALESCE(tenant_id, 1) = $2 FOR UPDATE',
+                'SELECT id, total_amount, receipt_number, is_return, status, store_location FROM transactions WHERE id = $1 AND COALESCE(tenant_id, 1) = $2 FOR UPDATE',
                 [id, tenantId]
             );
             if (txnRes.rows.length === 0) {
                 await client.query('ROLLBACK');
                 return res.status(404).json({ message: 'Transaction not found' });
             }
-            const alreadyCompleted = (txnRes.rows[0].status || '').toLowerCase() === 'completed';
+            const curStatus = (txnRes.rows[0].status || '').toLowerCase();
+            const alreadyFinalized = curStatus === 'completed' || curStatus === 'part-paid' || curStatus === 'due';
+            const total = Math.abs(parseFloat(txnRes.rows[0].total_amount || 0));
+            const isReturn = txnRes.rows[0].is_return || false;
+            const receiptNum = receiptNumber || txnRes.rows[0].receipt_number || ('RCP' + String(txnRes.rows[0].id || 0).padStart(6, '0'));
+            const isCredit = String(paymentMethod || '').toLowerCase() === 'credit';
+            const safePaidNow = (isCredit && !isReturn)
+                ? Math.max(0, Math.min(total, Number((parseFloat(paidAmount || 0) || 0).toFixed(2))))
+                : (isReturn ? 0 : total);
+            const balanceDueAmt = (isCredit && !isReturn)
+                ? Math.max(0, Number((total - safePaidNow).toFixed(2)))
+                : 0;
+            outBalanceDue = balanceDueAmt;
+            outStatus = (!isReturn && isCredit && balanceDueAmt > 0.009) ? 'part-paid' : 'completed';
 
             let customerName = null;
+            let customerPhone = null;
             if (parsedCustomerId) {
                 const custCheck = await client.query(
-                    'SELECT name, current_balance, credit_limit FROM customers WHERE id = $1 AND deleted_at IS NULL AND COALESCE(tenant_id, 1) = $2 FOR UPDATE',
+                    'SELECT name, phone, current_balance, credit_limit FROM customers WHERE id = $1 AND deleted_at IS NULL AND COALESCE(tenant_id, 1) = $2 FOR UPDATE',
                     [parsedCustomerId, tenantId]
                 );
                 if (custCheck.rows.length === 0) {
@@ -8277,46 +8488,177 @@ app.put('/transactions/:id/finalize', authenticateToken, async (req, res) => {
                     return res.status(404).json({ message: 'Customer not found' });
                 }
                 customerName = custCheck.rows[0].name;
+                customerPhone = custCheck.rows[0].phone || null;
 
-                // If paying by credit, update customer balance and get customer name
-                if (paymentMethod === 'credit' && !alreadyCompleted) {
-                    const total = Math.abs(parseFloat(txnRes.rows[0].total_amount));
-                    const isReturn = txnRes.rows[0].is_return || false;
-                    const receiptNum = receiptNumber || txnRes.rows[0].receipt_number || ('RCP' + String(txnRes.rows[0].id || 0).padStart(6, '0'));
-
-                    // For returns, subtract from balance (reduce debt). For sales, add to balance.
-                    const balanceChange = isReturn ? -total : total;
-
+                if (isCredit && !alreadyFinalized) {
+                    const balanceChange = isReturn ? -total : balanceDueAmt;
                     const custRes = await client.query(
                         'UPDATE customers SET current_balance = current_balance + $1 WHERE id = $2 AND COALESCE(tenant_id, 1) = $3 RETURNING current_balance',
                         [balanceChange, parsedCustomerId, tenantId]
                     );
                     const newBalance = custRes.rows[0].current_balance;
-
-                    // Add to Ledger (Part 2)
                     const ledgerDesc = isReturn ? `Credit Return - ${receiptNum}` : `Credit Sale - ${receiptNum}`;
                     const ledgerType = isReturn ? 'RETURN' : 'SALE';
-
                     await client.query(
                         `INSERT INTO customer_ledger (customer_id, date, description, type, debit, credit, balance, transaction_id) 
                          VALUES ($1, NOW(), $2, $3, $4, $5, $6, $7)`,
-                        [parsedCustomerId, ledgerDesc, ledgerType, isReturn ? 0 : total, isReturn ? total : 0, newBalance, id]
+                        [parsedCustomerId, ledgerDesc, ledgerType, isReturn ? 0 : balanceDueAmt, isReturn ? total : 0, newBalance, id]
+                    );
+                }
+            }
+
+            if (isCredit && !isReturn && !alreadyFinalized) {
+                const csStatus = balanceDueAmt <= 0.009 ? 'Paid' : (safePaidNow > 0.009 ? 'Partial' : 'Due');
+                const csIns = await client.query(
+                    `INSERT INTO credit_sales
+                        (tenant_id, transaction_id, receipt_number, customer_id, customer_name, customer_phone,
+                         store_location, total_amount, paid_amount, balance_due, due_date, payment_status, notes, created_by)
+                     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)
+                     RETURNING id`,
+                    [
+                        tenantId, id, receiptNum, parsedCustomerId || null, customerName || 'Walk-in', customerPhone,
+                        txnRes.rows[0].store_location || '', total, safePaidNow, balanceDueAmt, dueDate || null,
+                        csStatus, note ? String(note).trim() : null, req.user.id || null
+                    ]
+                );
+                if (safePaidNow > 0.009 && csIns.rows[0]) {
+                    await client.query(
+                        `INSERT INTO credit_sale_payments (tenant_id, credit_sale_id, transaction_id, amount, payment_method, notes, received_by)
+                         VALUES ($1,$2,$3,$4,'cash','Initial deposit on credit sale',$5)`,
+                        [tenantId, csIns.rows[0].id, id, safePaidNow, req.user.id || null]
                     );
                 }
             }
 
             await client.query(
-                "UPDATE transactions SET payment_method = $1, receipt_number = $2, customer_id = $3, customer_name = $4, status = 'completed' WHERE id = $5 AND COALESCE(tenant_id, 1) = $6",
-                [paymentMethod, receiptNumber, parsedCustomerId || null, customerName, id, tenantId]
+                `UPDATE transactions
+                 SET payment_method = $1, receipt_number = $2, customer_id = $3, customer_name = $4,
+                     paid_amount = $5, balance_due = $6, change_amount = 0, status = $7
+                 WHERE id = $8 AND COALESCE(tenant_id, 1) = $9`,
+                [paymentMethod, receiptNum, parsedCustomerId || null, customerName, safePaidNow, balanceDueAmt, outStatus, id, tenantId]
             );
             await client.query('COMMIT');
         } catch (e) { await client.query('ROLLBACK'); throw e; } finally { client.release(); }
 
-        await logActivity(req, 'FINALIZE_TRANSACTION', { id, paymentMethod, receiptNumber });
-        res.json({ success: true });
+        await logActivity(req, 'FINALIZE_TRANSACTION', { id, paymentMethod, receiptNumber, balance_due: outBalanceDue, status: outStatus });
+        res.json({ success: true, status: outStatus, balance_due: outBalanceDue });
     } catch (err) {
         console.error(err);
         res.status(500).json({ message: 'Server error' });
+    }
+});
+
+// List Credit Sales (tenant-scoped)
+app.get('/api/credit-sales', authenticateToken, async (req, res) => {
+    const tenantId = req.user.tenant_id || 1;
+    const statusFilter = req.query.status ? String(req.query.status).trim() : '';
+    try {
+        const params = [tenantId];
+        let where = 'WHERE tenant_id = $1';
+        if (statusFilter && ['Due', 'Partial', 'Paid'].includes(statusFilter)) {
+            params.push(statusFilter);
+            where += ` AND payment_status = $${params.length}`;
+        }
+        const r = await pool.query(
+            `SELECT * FROM credit_sales ${where} ORDER BY created_at DESC LIMIT 1000`,
+            params
+        );
+        res.json(r.rows);
+    } catch (err) {
+        console.error('GET /api/credit-sales error:', err);
+        res.status(500).json({ message: 'Failed to load credit sales' });
+    }
+});
+
+// Record a payment against a Credit Sale / Due transaction (no manager code required)
+app.post('/api/transactions/:id/pay', authenticateToken, async (req, res) => {
+    const tenantId = req.user.tenant_id || 1;
+    const txnId = parseInt(req.params.id, 10);
+    const amount = Number((parseFloat(req.body.amount || 0) || 0).toFixed(2));
+    const method = String(req.body.payment_method || 'cash').trim().toLowerCase() || 'cash';
+    const notes = req.body.notes ? String(req.body.notes).trim() : null;
+    if (!Number.isFinite(txnId) || txnId <= 0) return res.status(400).json({ message: 'Invalid sale ID' });
+    if (!Number.isFinite(amount) || amount <= 0) return res.status(400).json({ message: 'Enter a valid payment amount' });
+
+    const client = await pool.connect();
+    try {
+        await client.query('BEGIN');
+        const tRes = await client.query(
+            `SELECT id, total_amount, paid_amount, balance_due, customer_id, customer_name, receipt_number, store_location
+             FROM transactions WHERE id = $1 AND COALESCE(tenant_id, 1) = $2 FOR UPDATE`,
+            [txnId, tenantId]
+        );
+        if (!tRes.rows.length) {
+            await client.query('ROLLBACK');
+            return res.status(404).json({ message: 'Sale not found' });
+        }
+        const txn = tRes.rows[0];
+        const total = Number(txn.total_amount || 0);
+        const curPaid = Number(txn.paid_amount || 0);
+        const curDue = Math.max(0, Number(txn.balance_due != null ? txn.balance_due : (total - curPaid)));
+        if (curDue <= 0.009) {
+            await client.query('ROLLBACK');
+            return res.status(400).json({ message: 'This sale is already fully paid' });
+        }
+        const applied = Math.min(curDue, amount);
+        const newPaid = Number((curPaid + applied).toFixed(2));
+        const newDue = Math.max(0, Number((curDue - applied).toFixed(2)));
+        const newTxStatus = newDue <= 0.009 ? 'completed' : 'part-paid';
+        const payStatus = newDue <= 0.009 ? 'Paid' : 'Partial';
+
+        await client.query(
+            `UPDATE transactions SET paid_amount = $1, balance_due = $2, status = $3 WHERE id = $4 AND COALESCE(tenant_id, 1) = $5`,
+            [newPaid, newDue, newTxStatus, txnId, tenantId]
+        );
+
+        let csRes = await client.query(
+            `SELECT id FROM credit_sales WHERE transaction_id = $1 AND tenant_id = $2 ORDER BY id DESC LIMIT 1`,
+            [txnId, tenantId]
+        );
+        let csId;
+        if (csRes.rows.length) {
+            csId = csRes.rows[0].id;
+            await client.query(
+                `UPDATE credit_sales SET paid_amount = $1, balance_due = $2, payment_status = $3, updated_at = NOW() WHERE id = $4`,
+                [newPaid, newDue, payStatus, csId]
+            );
+        } else {
+            const ins = await client.query(
+                `INSERT INTO credit_sales (tenant_id, transaction_id, receipt_number, customer_id, customer_name, store_location, total_amount, paid_amount, balance_due, payment_status, created_by)
+                 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING id`,
+                [tenantId, txnId, txn.receipt_number || ('#' + txnId), txn.customer_id || null, txn.customer_name || 'Walk-in', txn.store_location || '', total, newPaid, newDue, payStatus, req.user.id || null]
+            );
+            csId = ins.rows[0].id;
+        }
+        await client.query(
+            `INSERT INTO credit_sale_payments (tenant_id, credit_sale_id, transaction_id, amount, payment_method, notes, received_by)
+             VALUES ($1,$2,$3,$4,$5,$6,$7)`,
+            [tenantId, csId, txnId, applied, method, notes, req.user.id || null]
+        );
+
+        if (txn.customer_id) {
+            const cUpd = await client.query(
+                `UPDATE customers SET current_balance = GREATEST(0, COALESCE(current_balance, 0) - $1) WHERE id = $2 AND COALESCE(tenant_id, 1) = $3 RETURNING current_balance`,
+                [applied, txn.customer_id, tenantId]
+            );
+            if (cUpd.rows.length) {
+                await client.query(
+                    `INSERT INTO customer_ledger (customer_id, date, description, type, debit, credit, balance, transaction_id)
+                     VALUES ($1, NOW(), $2, 'PAYMENT', 0, $3, $4, $5)`,
+                    [txn.customer_id, `Credit Sale Payment - ${txn.receipt_number || '#' + txnId} (${method.toUpperCase()})`, applied, cUpd.rows[0].current_balance, txnId]
+                );
+            }
+        }
+
+        await client.query('COMMIT');
+        await logActivity(req, 'CREDIT_SALE_PAYMENT', { transaction_id: txnId, receipt_number: txn.receipt_number, amount: applied, method, payment_status: payStatus, balance_due: newDue });
+        res.json({ success: true, paid_amount: newPaid, balance_due: newDue, payment_status: payStatus });
+    } catch (err) {
+        await client.query('ROLLBACK').catch(() => {});
+        console.error('POST /api/transactions/:id/pay error:', err);
+        res.status(500).json({ message: 'Failed to record payment' });
+    } finally {
+        client.release();
     }
 });
 
@@ -8759,7 +9101,7 @@ app.get('/transactions/receipt/:receiptNumber', authenticateToken, async (req, r
                 FROM transactions t
                 LEFT JOIN users u ON t.user_id = u.id
                 LEFT JOIN customers c ON t.customer_id = c.id
-                WHERE t.id = $1 AND t.status = 'completed' AND COALESCE(t.tenant_id, 1) = $2
+                WHERE t.id = $1 AND t.status IN ('completed', 'part-paid', 'due') AND COALESCE(t.tenant_id, 1) = $2
             `, [receiptNumber, tenantId]);
         } else {
             // Search by receipt_number if input contains letters
@@ -8771,7 +9113,7 @@ app.get('/transactions/receipt/:receiptNumber', authenticateToken, async (req, r
                 FROM transactions t
                 LEFT JOIN users u ON t.user_id = u.id
                 LEFT JOIN customers c ON t.customer_id = c.id
-                WHERE t.receipt_number = $1 AND t.status = 'completed' AND COALESCE(t.tenant_id, 1) = $2
+                WHERE t.receipt_number = $1 AND t.status IN ('completed', 'part-paid', 'due') AND COALESCE(t.tenant_id, 1) = $2
             `, [receiptNumber, tenantId]);
         }
 
@@ -10201,7 +10543,10 @@ app.post('/api/transactions', authenticateToken, async (req, res) => {
                         return res.status(400).json({ message: `Insufficient stock for ${prod.name} (Available: ${Math.max(0, totalAvail)}, Requested: ${qty}). Negative stock sales are not allowed.` });
                     }
                 }
-                const unitPrice = Number(prod.price || 0);
+                const callerRoleLc = (req.user.role || '').toLowerCase();
+                const rawOverride = item.price_override !== undefined ? item.price_override : item.price;
+                const canOverridePrice = callerRoleLc === 'super_admin' && !isReturn && rawOverride !== undefined && rawOverride !== null && rawOverride !== '' && Number.isFinite(Number(rawOverride)) && Number(rawOverride) >= 0;
+                const unitPrice = canOverridePrice ? Number(Number(rawOverride).toFixed(4)) : Number(prod.price || 0);
                 serverSubtotal += unitPrice * qty;
                 const wId = item.warranty_id !== undefined ? item.warranty_id : (prod.warranty_id || null);
                 const wName = item.warranty_name !== undefined ? String(item.warranty_name || '') : String(prod.warranty_name || '');
@@ -10242,9 +10587,10 @@ app.post('/api/transactions', authenticateToken, async (req, res) => {
                 await client.query('ROLLBACK');
                 return res.status(400).json({ message: 'Invalid tendered amount' });
             }
+            const isCreditTx = String(paymentMethod || '').toLowerCase() === 'credit';
             const safeTendered = isReturn
                 ? 0
-                : (hasTendered ? Number(parsedTendered.toFixed(2)) : authoritativeTotal);
+                : (hasTendered ? Number(parsedTendered.toFixed(2)) : (isCreditTx ? 0 : authoritativeTotal));
             const computedBalanceDue = (!isReturn && safeTendered < authoritativeTotal)
                 ? Number((authoritativeTotal - safeTendered).toFixed(2))
                 : 0;
@@ -14443,6 +14789,44 @@ app.use(express.static(path.join(__dirname), {
 let _prefsTableReady = false;
 async function ensurePrefsTable() {
     if (_prefsTableReady) return;
+    await pool.query(`
+        CREATE TABLE IF NOT EXISTS credit_sales (
+            id SERIAL PRIMARY KEY,
+            tenant_id INT NOT NULL DEFAULT 1,
+            transaction_id INT REFERENCES transactions(id) ON DELETE CASCADE,
+            receipt_number VARCHAR(64),
+            customer_id INT REFERENCES customers(id) ON DELETE SET NULL,
+            customer_name VARCHAR(255) NOT NULL DEFAULT 'Walk-in',
+            customer_phone VARCHAR(64),
+            store_location VARCHAR(255),
+            total_amount NUMERIC(12,2) NOT NULL DEFAULT 0,
+            paid_amount NUMERIC(12,2) NOT NULL DEFAULT 0,
+            balance_due NUMERIC(12,2) NOT NULL DEFAULT 0,
+            due_date DATE,
+            payment_status VARCHAR(24) NOT NULL DEFAULT 'Due',
+            notes TEXT,
+            created_by INT,
+            created_at TIMESTAMP NOT NULL DEFAULT NOW(),
+            updated_at TIMESTAMP NOT NULL DEFAULT NOW()
+        );
+        CREATE INDEX IF NOT EXISTS idx_credit_sales_tenant ON credit_sales(tenant_id, payment_status);
+        CREATE INDEX IF NOT EXISTS idx_credit_sales_txn ON credit_sales(transaction_id);
+        CREATE INDEX IF NOT EXISTS idx_credit_sales_cust ON credit_sales(customer_id);
+        CREATE TABLE IF NOT EXISTS credit_sale_payments (
+            id SERIAL PRIMARY KEY,
+            tenant_id INT NOT NULL DEFAULT 1,
+            credit_sale_id INT REFERENCES credit_sales(id) ON DELETE CASCADE,
+            transaction_id INT REFERENCES transactions(id) ON DELETE CASCADE,
+            amount NUMERIC(12,2) NOT NULL,
+            payment_method VARCHAR(32) NOT NULL DEFAULT 'cash',
+            reference VARCHAR(120),
+            notes TEXT,
+            received_by INT,
+            paid_at TIMESTAMP NOT NULL DEFAULT NOW()
+        );
+        CREATE INDEX IF NOT EXISTS idx_credit_sale_payments_cs ON credit_sale_payments(credit_sale_id);
+        CREATE INDEX IF NOT EXISTS idx_credit_sale_payments_txn ON credit_sale_payments(transaction_id);
+    `).catch(() => {});
     await pool.query(`CREATE TABLE IF NOT EXISTS user_preferences (
         account_type VARCHAR(10) NOT NULL,
         account_id INT NOT NULL,

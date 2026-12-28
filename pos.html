@@ -4,15 +4,19 @@
 <head>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" media="print" data-media-swap>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet"
+        media="print" data-media-swap>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>OKWESIWA CO LTD | Register</title>
     <link rel="icon" type="image/svg+xml" href="/okwesiwa-logo.svg">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@500;600;700&family=Poppins:wght@300;400;500;600;700&display=swap" rel="stylesheet" media="print" data-media-swap>
-    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet" media="print" data-media-swap>
+    <link
+        href="https://fonts.googleapis.com/css2?family=Montserrat:wght@500;600;700&family=Poppins:wght@300;400;500;600;700&display=swap"
+        rel="stylesheet" media="print" data-media-swap>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet"
+        media="print" data-media-swap>
     <script src="currency.js"></script>
     <script src="telemetry-guard.js"></script>
     <script src="instant-nav.js"></script>
@@ -20,11 +24,11 @@
     <script src="auth-guard.js"></script>
     <link rel="stylesheet" href="/tokens.css">
     <script src="/ui-components.js?v=20"></script>
-    <script src="/pos-upgrade.js"></script>
+    <script src="/pos-upgrade.js?v=22"></script>
     <script>
-        (function() {
+        (function () {
             if ('serviceWorker' in navigator) {
-                navigator.serviceWorker.register('/sw.js').catch(function(err) {
+                navigator.serviceWorker.register('/sw.js').catch(function (err) {
                     console.log('SW registration skipped:', err);
                 });
             }
@@ -39,12 +43,14 @@
             --p-color-border-hover: #94a3b8;
             --p-color-text: #0f172a;
             --p-color-text-subdued: #64748b;
-            --p-color-primary: #273990; --p-color-accent: #F9A51A;
+            --p-color-primary: #273990;
+            --p-color-accent: #F9A51A;
             --p-color-primary-hover: #1C2B70;
             --p-color-primary-subdued: rgba(39, 57, 144, 0.10);
             --p-header-bg: #273990;
             --p-header-border: #1C2B70;
-            --primary: #273990; --accent: #F9A51A;
+            --primary: #273990;
+            --accent: #F9A51A;
             --secondary: #1C2B70;
             --bg: #f8fafc;
             --border: #e2e8f0;
@@ -93,6 +99,7 @@
             gap: 10px;
             white-space: nowrap;
         }
+
         .brand img {
             width: auto;
             max-width: 140px;
@@ -104,6 +111,7 @@
             padding: 3px 10px;
             border: 1.5px solid rgba(232, 119, 46, 0.7);
         }
+
         .pos-badge {
             background: rgba(232, 119, 46, 0.15);
             color: #E8772E;
@@ -144,6 +152,7 @@
             font-weight: 500;
             color: #17202A;
         }
+
         .user-pill:hover {
             background: rgba(23, 32, 42, 0.1);
             border-color: #8c9196;
@@ -387,7 +396,7 @@
             font-size: 13px;
             font-weight: 600;
             color: #202223;
-            box-shadow: 0 1px 2px rgba(0,0,0,0.05);
+            box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
             transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, opacity 0.15s ease, transform 0.15s ease;
         }
 
@@ -823,6 +832,7 @@
             color: #0f172a !important;
             font-weight: 700 !important;
         }
+
         .btn-payment-split:hover {
             background: #e09112 !important;
             color: #0f172a !important;
@@ -834,6 +844,7 @@
             color: #334155 !important;
             font-weight: 600 !important;
         }
+
         .btn-park:hover {
             background: #f1f5f9 !important;
             border-color: #94a3b8 !important;
@@ -936,12 +947,18 @@
         .posLiveClock {
             color: #ffffff !important;
             font-weight: 700;
-            font-family: inherit; font-variant-numeric: tabular-nums;
+            font-family: inherit;
+            font-variant-numeric: tabular-nums;
         }
 
         @keyframes ticker {
-            0% { transform: translate3d(0, 0, 0); }
-            100% { transform: translate3d(-100%, 0, 0); }
+            0% {
+                transform: translate3d(0, 0, 0);
+            }
+
+            100% {
+                transform: translate3d(-100%, 0, 0);
+            }
         }
 
         /* NOTIFICATION */
@@ -1031,7 +1048,8 @@
             margin: 16px 0;
             outline: none;
             transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, opacity 0.15s ease, transform 0.15s ease;
-            font-family: inherit; font-variant-numeric: tabular-nums;
+            font-family: inherit;
+            font-variant-numeric: tabular-nums;
             background: #fdfdfd;
         }
 
@@ -1383,16 +1401,16 @@
             }
 
             .brand img {
-            width: auto;
-            max-width: 140px;
-            height: 36px;
-            aspect-ratio: auto;
-            border-radius: 6px;
-            object-fit: contain;
-            background: #ffffff;
-            padding: 3px 10px;
-            border: 1.5px solid rgba(232, 119, 46, 0.7);
-        }
+                width: auto;
+                max-width: 140px;
+                height: 36px;
+                aspect-ratio: auto;
+                border-radius: 6px;
+                object-fit: contain;
+                background: #ffffff;
+                padding: 3px 10px;
+                border: 1.5px solid rgba(232, 119, 46, 0.7);
+            }
 
             #dateTime {
                 display: none;
@@ -1412,18 +1430,18 @@
             }
 
             .user-avatar {
-            width: 26px;
-            height: 26px;
-            background: #1F3A60;
-            color: #ffffff;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            border-radius: 50%;
-            font-size: 11px;
-            font-weight: 700;
-            border: 1px solid rgba(232, 119, 46, 0.5);
-        }
+                width: 26px;
+                height: 26px;
+                background: #1F3A60;
+                color: #ffffff;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                border-radius: 50%;
+                font-size: 11px;
+                font-weight: 700;
+                border: 1px solid rgba(232, 119, 46, 0.5);
+            }
 
             .user-pill span {
                 display: none;
@@ -1523,67 +1541,302 @@
                 border-radius: 4px;
             }
         }
-    .user-profile-row { display: flex; align-items: center; gap: 10px; }
-        
-        .sidebar-logout-btn { margin-left: auto; flex-shrink: 0; background: none; border: none; color: rgba(255,255,255,0.65); cursor: pointer; padding: 7px; border-radius: 6px; font-size: 16px; line-height: 1; transition: color 0.2s ease, background 0.2s ease; } .sidebar-logout-btn:hover { color: white; background: rgba(220,53,69,0.6); }
-        </style>
+
+        .user-profile-row {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .sidebar-logout-btn {
+            margin-left: auto;
+            flex-shrink: 0;
+            background: none;
+            border: none;
+            color: rgba(255, 255, 255, 0.65);
+            cursor: pointer;
+            padding: 7px;
+            border-radius: 6px;
+            font-size: 16px;
+            line-height: 1;
+            transition: color 0.2s ease, background 0.2s ease;
+        }
+
+        .sidebar-logout-btn:hover {
+            color: white;
+            background: rgba(220, 53, 69, 0.6);
+        }
+    </style>
     <link rel="stylesheet" href="sidebar.css">
     <script src="/layout.js"></script>
     <link rel="stylesheet" href="/portal-skin.css">
     <style id="pos-face">
         /* the total is the loudest thing on the till; Cash is the primary action */
-        .cart-summary .summary-row.total { background: transparent !important; border: 0 !important; border-top: 1px solid var(--edge) !important; border-radius: 0 !important; margin-top: 10px; padding: 14px 0 6px !important; align-items: flex-end; }
-        .cart-summary .summary-row.total span:first-child { font-size: 14px; font-weight: 600; color: var(--muted); }
-        #grandTotal { font-family: var(--font-display); font-size: 44px !important; font-weight: 700; line-height: 1; color: var(--brand); font-variant-numeric: tabular-nums; }
-        .cart-summary .actions { display: grid !important; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 14px; }
-        .cart-summary .actions .btn { height: 52px; font-size: 14px; font-weight: 700; border-radius: 10px; background: var(--sheet) !important; color: var(--ink) !important; border: 1px solid var(--edge-strong) !important; }
-        .cart-summary .actions .btn:hover { border-color: var(--brand) !important; }
-        .cart-summary .actions .btn-payment-cash { grid-column: 1 / -1; height: 64px; font-size: 18px; background: var(--brand) !important; color: #fff !important; border-color: var(--brand) !important; }
-        .cart-summary .actions .btn-payment-cash:hover { background: var(--brand-hover) !important; }
-        .cart-summary .actions .btn-payment-momo { background: var(--brick) !important; border-color: var(--brick) !important; color: #231800 !important; }
-        .cart-summary .actions .btn-return, .cart-summary .actions .btn-refund { color: var(--bad) !important; }
-        .cart-header { font-family: var(--font-display); }
-        .quick-picks { display: flex; flex-wrap: nowrap; align-items: center; gap: 8px; padding: 14px 20px 0; overflow-x: auto; scrollbar-width: none; }
-        .quick-pick { flex: 0 0 auto; }
-        @media (max-width: 1024px) {
-            .cart-section { flex-direction: column; }
-            .cart-main { width: 100%; border-right: 0; border-bottom: 1px solid var(--p-color-border); border-radius: 12px 12px 0 0; }
-            .cart-summary { position: static; width: 100% !important; max-width: 100% !important; border-radius: 0 0 12px 12px; }
+        .cart-summary .summary-row.total {
+            background: transparent !important;
+            border: 0 !important;
+            border-top: 1px solid var(--edge) !important;
+            border-radius: 0 !important;
+            margin-top: 10px;
+            padding: 14px 0 6px !important;
+            align-items: flex-end;
         }
-        @media (max-width: 700px) {
-            #okw-pos-upgrade-shell, #okw-pos-upgrade-shell * { min-width: 0; }
-            #okw-pos-upgrade-shell [style*="flex"], #okw-pos-upgrade-shell > div > div { flex-wrap: wrap !important; }
-            #okw-pos-upgrade-shell input, #okw-pos-upgrade-shell select { flex: 1 1 140px; }
-            .cart-section { flex-direction: column; }
-            .cart-summary { width: 100% !important; }
+
+        .cart-summary .summary-row.total span:first-child {
+            font-size: 14px;
+            font-weight: 600;
+            color: var(--muted);
         }
-        .quick-picks[hidden] { display: none; }
-        .quick-picks-title { font-size: 13px; font-weight: 600; color: var(--muted); margin-right: 4px; }
-        .quick-pick { display: inline-flex; align-items: center; gap: 8px; height: 40px; max-width: 260px; padding: 0 14px; border: 1px solid var(--edge-strong); border-radius: 999px; background: var(--sheet); color: var(--ink); font: inherit; font-size: 13px; cursor: pointer; }
-        .quick-pick:hover { border-color: var(--brand); background: rgba(39, 57, 144, 0.05); }
-        .quick-pick span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-        .quick-pick b { flex-shrink: 0; font-family: var(--font-display); font-weight: 600; color: var(--brand); font-variant-numeric: tabular-nums; }
-        #scanResult:empty { display: none; }
-        /* dark theme: the till follows it too */
-        [data-theme="dark"] .cart-section, [data-theme="dark"] .cart-main, [data-theme="dark"] .cart-summary,
-        [data-theme="dark"] .products-section, [data-theme="dark"] .product-card,
-        [data-theme="dark"] .token-content, [data-theme="dark"] .modal-content,
-        [data-theme="dark"] #okw-pos-view-nav,
-        [data-theme="dark"] #okw-pos-upgrade-shell { background: var(--sheet) !important; color: var(--ink) !important; border-color: var(--edge) !important; }
-        [data-theme="dark"] .okw-pos-nav-btn:not(.active) { color: var(--ink-2) !important; }
-        [data-theme="dark"] #okw-pos-upgrade-shell input, [data-theme="dark"] #okw-pos-upgrade-shell select,
-        [data-theme="dark"] #promoCode, [data-theme="dark"] .qty-btn, [data-theme="dark"] .cart-items input,
-        [data-theme="dark"] .search-bar input, [data-theme="dark"] .customer-search-box,
-        [data-theme="dark"] .quick-pick { background: var(--sheet-2) !important; color: var(--ink) !important; border-color: var(--edge-strong) !important; }
-        [data-theme="dark"] .cart-header, [data-theme="dark"] .cart-items, [data-theme="dark"] .summary-row, [data-theme="dark"] #grandTotal { color: var(--ink); }
-        [data-theme="dark"] #grandTotal { color: #9DB0FF; }
-        [data-theme="dark"] .cart-summary .actions .btn { background: var(--sheet-2) !important; color: var(--ink) !important; }
-        [data-theme="dark"] .cart-summary .actions .btn-payment-cash { background: #4A5FD0 !important; color: #fff !important; }
-        [data-theme="dark"] .cart-summary .actions .btn-payment-momo { background: var(--brick) !important; color: #231800 !important; }
-        .cart-labels { background: transparent !important; border: 0 !important; border-bottom: 1px solid var(--edge) !important; border-radius: 0 !important; text-transform: none !important; letter-spacing: 0 !important; font-size: 12px !important; font-weight: 500 !important; color: var(--muted) !important; }
-        .qty-btn { width: 36px !important; height: 36px !important; border-radius: 8px !important; font-size: 16px; }
+
+        #grandTotal {
+            font-family: var(--font-display);
+            font-size: 44px !important;
+            font-weight: 700;
+            line-height: 1;
+            color: var(--brand);
+            font-variant-numeric: tabular-nums;
+        }
+
+        .cart-summary .actions {
+            display: grid !important;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+            margin-top: 14px;
+        }
+
+        .cart-summary .actions .btn {
+            height: 52px;
+            font-size: 14px;
+            font-weight: 700;
+            border-radius: 10px;
+            background: var(--sheet) !important;
+            color: var(--ink) !important;
+            border: 1px solid var(--edge-strong) !important;
+        }
+
+        .cart-summary .actions .btn:hover {
+            border-color: var(--brand) !important;
+        }
+
+        .cart-summary .actions .btn-payment-cash {
+            grid-column: 1 / -1;
+            height: 64px;
+            font-size: 18px;
+            background: var(--brand) !important;
+            color: #fff !important;
+            border-color: var(--brand) !important;
+        }
+
+        .cart-summary .actions .btn-payment-cash:hover {
+            background: var(--brand-hover) !important;
+        }
+
+        .cart-summary .actions .btn-payment-momo {
+            background: var(--brick) !important;
+            border-color: var(--brick) !important;
+            color: #231800 !important;
+        }
+
         .cart-summary .actions .btn-return,
-        .cart-summary .actions .btn-park { height: 44px; }
+        .cart-summary .actions .btn-refund {
+            color: var(--bad) !important;
+        }
+
+        .cart-header {
+            font-family: var(--font-display);
+        }
+
+        .quick-picks {
+            display: flex;
+            flex-wrap: nowrap;
+            align-items: center;
+            gap: 8px;
+            padding: 14px 20px 0;
+            overflow-x: auto;
+            scrollbar-width: none;
+        }
+
+        .quick-pick {
+            flex: 0 0 auto;
+        }
+
+        @media (max-width: 1024px) {
+            .cart-section {
+                flex-direction: column;
+            }
+
+            .cart-main {
+                width: 100%;
+                border-right: 0;
+                border-bottom: 1px solid var(--p-color-border);
+                border-radius: 12px 12px 0 0;
+            }
+
+            .cart-summary {
+                position: static;
+                width: 100% !important;
+                max-width: 100% !important;
+                border-radius: 0 0 12px 12px;
+            }
+        }
+
+        @media (max-width: 700px) {
+
+            #okw-pos-upgrade-shell,
+            #okw-pos-upgrade-shell * {
+                min-width: 0;
+            }
+
+            #okw-pos-upgrade-shell [style*="flex"],
+            #okw-pos-upgrade-shell>div>div {
+                flex-wrap: wrap !important;
+            }
+
+            #okw-pos-upgrade-shell input,
+            #okw-pos-upgrade-shell select {
+                flex: 1 1 140px;
+            }
+
+            .cart-section {
+                flex-direction: column;
+            }
+
+            .cart-summary {
+                width: 100% !important;
+            }
+        }
+
+        .quick-picks[hidden] {
+            display: none;
+        }
+
+        .quick-picks-title {
+            font-size: 13px;
+            font-weight: 600;
+            color: var(--muted);
+            margin-right: 4px;
+        }
+
+        .quick-pick {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            height: 40px;
+            max-width: 260px;
+            padding: 0 14px;
+            border: 1px solid var(--edge-strong);
+            border-radius: 999px;
+            background: var(--sheet);
+            color: var(--ink);
+            font: inherit;
+            font-size: 13px;
+            cursor: pointer;
+        }
+
+        .quick-pick:hover {
+            border-color: var(--brand);
+            background: rgba(39, 57, 144, 0.05);
+        }
+
+        .quick-pick span {
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
+        .quick-pick b {
+            flex-shrink: 0;
+            font-family: var(--font-display);
+            font-weight: 600;
+            color: var(--brand);
+            font-variant-numeric: tabular-nums;
+        }
+
+        #scanResult:empty {
+            display: none;
+        }
+
+        /* dark theme: the till follows it too */
+        [data-theme="dark"] .cart-section,
+        [data-theme="dark"] .cart-main,
+        [data-theme="dark"] .cart-summary,
+        [data-theme="dark"] .products-section,
+        [data-theme="dark"] .product-card,
+        [data-theme="dark"] .token-content,
+        [data-theme="dark"] .modal-content,
+        [data-theme="dark"] #okw-pos-view-nav,
+        [data-theme="dark"] #okw-pos-upgrade-shell {
+            background: var(--sheet) !important;
+            color: var(--ink) !important;
+            border-color: var(--edge) !important;
+        }
+
+        [data-theme="dark"] .okw-pos-nav-btn:not(.active) {
+            color: var(--ink-2) !important;
+        }
+
+        [data-theme="dark"] #okw-pos-upgrade-shell input,
+        [data-theme="dark"] #okw-pos-upgrade-shell select,
+        [data-theme="dark"] #promoCode,
+        [data-theme="dark"] .qty-btn,
+        [data-theme="dark"] .cart-items input,
+        [data-theme="dark"] .search-bar input,
+        [data-theme="dark"] .customer-search-box,
+        [data-theme="dark"] .quick-pick {
+            background: var(--sheet-2) !important;
+            color: var(--ink) !important;
+            border-color: var(--edge-strong) !important;
+        }
+
+        [data-theme="dark"] .cart-header,
+        [data-theme="dark"] .cart-items,
+        [data-theme="dark"] .summary-row,
+        [data-theme="dark"] #grandTotal {
+            color: var(--ink);
+        }
+
+        [data-theme="dark"] #grandTotal {
+            color: #9DB0FF;
+        }
+
+        [data-theme="dark"] .cart-summary .actions .btn {
+            background: var(--sheet-2) !important;
+            color: var(--ink) !important;
+        }
+
+        [data-theme="dark"] .cart-summary .actions .btn-payment-cash {
+            background: #4A5FD0 !important;
+            color: #fff !important;
+        }
+
+        [data-theme="dark"] .cart-summary .actions .btn-payment-momo {
+            background: var(--brick) !important;
+            color: #231800 !important;
+        }
+
+        .cart-labels {
+            background: transparent !important;
+            border: 0 !important;
+            border-bottom: 1px solid var(--edge) !important;
+            border-radius: 0 !important;
+            text-transform: none !important;
+            letter-spacing: 0 !important;
+            font-size: 12px !important;
+            font-weight: 500 !important;
+            color: var(--muted) !important;
+        }
+
+        .qty-btn {
+            width: 36px !important;
+            height: 36px !important;
+            border-radius: 8px !important;
+            font-size: 16px;
+        }
+
+        .cart-summary .actions .btn-return,
+        .cart-summary .actions .btn-park {
+            height: 44px;
+        }
 
         /* ================= POS CASHIER SIDEBAR RAIL ================= */
         .pos-sidebar-toggle {
@@ -1600,14 +1853,17 @@
             transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
             flex-shrink: 0;
         }
+
         .pos-sidebar-toggle:hover {
             background: var(--frame-hover, #f1f5f9);
             border-color: var(--brand, #273990);
             color: var(--brand, #273990);
         }
+
         .pos-layout {
             min-width: 0;
         }
+
         .pos-sidebar {
             width: 212px;
             flex-shrink: 0;
@@ -1624,9 +1880,11 @@
             transition: width 0.18s ease, transform 0.2s ease;
             z-index: 40;
         }
+
         .pos-sidebar.collapsed {
             width: var(--sidebar-collapsed-width, 60px);
         }
+
         .pos-sidebar-head {
             padding: 12px 12px 10px;
             border-bottom: 1px solid var(--edge, #e2e8f0);
@@ -1635,6 +1893,7 @@
             justify-content: space-between;
             gap: 8px;
         }
+
         .pos-sidebar-role {
             font-size: 11px;
             font-weight: 600;
@@ -1649,14 +1908,17 @@
             overflow: hidden;
             text-overflow: ellipsis;
         }
+
         [data-theme="dark"] .pos-sidebar-role {
             color: #9DB0FF;
             background: rgba(157, 176, 255, 0.12);
             border-color: rgba(157, 176, 255, 0.25);
         }
+
         .pos-sidebar.collapsed .pos-sidebar-head {
             display: none;
         }
+
         .pos-sidebar-nav {
             flex: 1;
             padding: 10px 8px;
@@ -1664,6 +1926,7 @@
             flex-direction: column;
             gap: 3px;
         }
+
         .pos-sidebar-section {
             font-size: 10.5px;
             font-weight: 700;
@@ -1673,9 +1936,11 @@
             padding: 8px 10px 4px;
             white-space: nowrap;
         }
+
         .pos-sidebar.collapsed .pos-sidebar-section {
             display: none;
         }
+
         .pos-sidebar-link {
             display: flex;
             align-items: center;
@@ -1695,28 +1960,34 @@
             transition: background-color 0.15s ease, color 0.15s ease;
             white-space: nowrap;
         }
+
         .pos-sidebar-link svg {
             width: 18px;
             height: 18px;
             flex-shrink: 0;
             color: var(--muted, #64748b);
         }
+
         .pos-sidebar-link:hover {
             background: var(--frame-hover, #e8ecf2);
             color: var(--ink, #0f172a);
         }
+
         .pos-sidebar-link:hover svg {
             color: var(--ink, #0f172a);
         }
+
         .pos-sidebar-link.active {
             background: rgba(39, 57, 144, 0.1);
             color: var(--brand, #273990);
             font-weight: 600;
         }
+
         [data-theme="dark"] .pos-sidebar-link.active {
             background: rgba(157, 176, 255, 0.14);
             color: #9DB0FF;
         }
+
         .pos-sidebar-link.active::before {
             content: '';
             position: absolute;
@@ -1727,29 +1998,37 @@
             border-radius: 0 3px 3px 0;
             background: var(--brand, #273990);
         }
+
         [data-theme="dark"] .pos-sidebar-link.active::before {
             background: #9DB0FF;
         }
+
         .pos-sidebar-link.active svg {
             color: var(--brand, #273990);
         }
+
         [data-theme="dark"] .pos-sidebar-link.active svg {
             color: #9DB0FF;
         }
+
         .pos-sidebar-link.danger:hover {
             background: rgba(220, 38, 38, 0.1);
             color: #dc2626;
         }
+
         .pos-sidebar-link.danger:hover svg {
             color: #dc2626;
         }
+
         .pos-sidebar.collapsed .pos-sidebar-link {
             justify-content: center;
             padding: 10px;
         }
+
         .pos-sidebar.collapsed .pos-sidebar-link span {
             display: none;
         }
+
         .pos-sidebar-footer {
             padding: 8px;
             border-top: 1px solid var(--edge, #e2e8f0);
@@ -1757,6 +2036,7 @@
             flex-direction: column;
             gap: 2px;
         }
+
         .pos-sidebar-backdrop {
             display: none;
             position: fixed;
@@ -1764,9 +2044,11 @@
             background: rgba(15, 23, 42, 0.45);
             z-index: 950;
         }
+
         .pos-sidebar-backdrop.open {
             display: block;
         }
+
         @media (max-width: 1024px) {
             .pos-sidebar {
                 position: fixed;
@@ -1779,26 +2061,32 @@
                 z-index: 960;
                 box-shadow: 6px 0 24px rgba(15, 23, 42, 0.2);
             }
+
             .pos-sidebar.mobile-open {
                 transform: translateX(0);
             }
+
             .pos-sidebar.collapsed .pos-sidebar-head {
                 display: flex;
             }
+
             .pos-sidebar.collapsed .pos-sidebar-link {
                 justify-content: flex-start;
                 padding: 9px 11px;
             }
+
             .pos-sidebar.collapsed .pos-sidebar-link span,
             .pos-sidebar.collapsed .pos-sidebar-section,
             .pos-sidebar.collapsed .pos-sidebar-role {
                 display: initial;
             }
         }
+
         /* Hide POS UI until active shift + Cash in hand are verified so POS never flashes before /open-shift */
-        body.pos-verifying > *:not(#posGateSplash) {
+        body.pos-verifying>*:not(#posGateSplash) {
             display: none !important;
         }
+
         #posGateSplash {
             position: fixed;
             inset: 0;
@@ -1826,7 +2114,11 @@
             background: rgba(15, 23, 42, 0.58);
             backdrop-filter: blur(2px);
         }
-        .okw-pay-modal.active { display: flex; }
+
+        .okw-pay-modal.active {
+            display: flex;
+        }
+
         .okw-pay-card {
             width: 100%;
             max-width: 420px;
@@ -1838,12 +2130,14 @@
             box-shadow: 0 24px 64px rgba(15, 23, 42, 0.28);
             box-sizing: border-box;
         }
+
         .okw-pay-card h3 {
             margin: 0;
             font-size: 18px;
             font-weight: 800;
             color: #0f172a;
         }
+
         .okw-pay-amount {
             font-size: 40px;
             font-weight: 800;
@@ -1852,12 +2146,14 @@
             color: #182888;
             font-variant-numeric: tabular-nums;
         }
+
         .okw-pay-quick {
             display: grid;
             grid-template-columns: repeat(4, minmax(0, 1fr));
             gap: 8px;
             margin-bottom: 14px;
         }
+
         .okw-pay-quick-btn {
             padding: 0 6px;
             min-height: 44px;
@@ -1870,11 +2166,13 @@
             cursor: pointer;
             transition: all 0.15s ease;
         }
+
         .okw-pay-quick-btn:hover {
             border-color: #273990;
             background: #eff6ff;
             color: #182888;
         }
+
         #okwTenderInput {
             width: 100%;
             min-height: 58px;
@@ -1890,10 +2188,12 @@
             outline: none;
             font-variant-numeric: tabular-nums;
         }
+
         #okwTenderInput:focus {
             border-color: #273990;
             box-shadow: 0 0 0 3px rgba(39, 57, 144, 0.14);
         }
+
         .okw-change-box {
             display: flex;
             justify-content: space-between;
@@ -1906,26 +2206,31 @@
             color: #0d7441;
             font-weight: 700;
         }
+
         .okw-change-box strong {
             font-size: 28px;
             font-weight: 800;
             font-variant-numeric: tabular-nums;
         }
+
         .okw-change-box.short {
             background: #fff3dc;
             color: #8a5200;
         }
+
         .okw-pay-hint {
             margin: 0 0 16px;
             font-size: 13px;
             color: #64748b;
             line-height: 1.4;
         }
+
         .okw-pay-buttons {
             display: grid;
             grid-template-columns: 1fr 2fr;
             gap: 10px;
         }
+
         .okw-pay-btn {
             min-height: 48px;
             border-radius: 12px;
@@ -1936,23 +2241,40 @@
             font-size: 14.5px;
             cursor: pointer;
         }
+
         .okw-pay-btn.ok {
             background: #0d7441;
             border-color: #0d7441;
             color: #fff;
         }
+
         .okw-pay-btn.ok:hover:not(:disabled) {
             background: #0a5d34;
         }
+
         .okw-pay-btn:disabled {
             opacity: 0.5;
             cursor: not-allowed;
         }
+
         @media (max-width: 480px) {
-            .okw-pay-card { padding: 18px 16px; border-radius: 14px; }
-            .okw-pay-amount { font-size: 32px; }
-            #okwTenderInput { min-height: 52px; font-size: 22px; }
-            .okw-change-box strong { font-size: 22px; }
+            .okw-pay-card {
+                padding: 18px 16px;
+                border-radius: 14px;
+            }
+
+            .okw-pay-amount {
+                font-size: 32px;
+            }
+
+            #okwTenderInput {
+                min-height: 52px;
+                font-size: 22px;
+            }
+
+            .okw-change-box strong {
+                font-size: 22px;
+            }
         }
     </style>
     <script src="/okw-events.js"></script>
@@ -1969,7 +2291,8 @@
             <div class="scanner-header">
                 <h3>Scan Barcode with Camera</h3>
                 <button data-onclick="closeCameraScanner()"
-                    style="background:none;border:none;color:white;cursor:pointer;font-size:20px;" aria-label="Close">&times;</button>
+                    style="background:none;border:none;color:white;cursor:pointer;font-size:20px;"
+                    aria-label="Close">&times;</button>
             </div>
             <div class="scanner-body">
                 <div style="position: relative;">
@@ -2006,7 +2329,8 @@
             <div class="scanner-header">
                 <h3>Multiple Products Found</h3>
                 <button data-onclick="closeProductSelection()"
-                    style="background:none;border:none;color:white;cursor:pointer;font-size:20px;" aria-label="Close">&times;</button>
+                    style="background:none;border:none;color:white;cursor:pointer;font-size:20px;"
+                    aria-label="Close">&times;</button>
             </div>
             <div class="scanner-body">
                 <div id="barcodeInfo" style="margin-bottom: 20px; text-align: center;">
@@ -2031,11 +2355,15 @@
         <div class="token-content" style="max-width: 400px;">
             <div style="font-size: 44px; color: #108043; margin-bottom: 12px;"><i class="fas fa-check-circle"></i></div>
             <h3 style="color:#111216; font-size: 17px; font-weight: 700; margin-bottom:8px;">Sale Successful</h3>
-            <p style="color:#6d7175; font-size:13px; margin-bottom:22px;">Would you like to print a receipt for this transaction?</p>
+            <p style="color:#6d7175; font-size:13px; margin-bottom:22px;">Would you like to print a receipt for this
+                transaction?</p>
 
             <div style="display:flex; gap:10px;">
-                <button id="btnNoReceipt" class="pos-btn-action" style="flex:1; justify-content:center; height:44px;">No, Done</button>
-                <button id="btnPrintReceipt" class="pos-btn-action primary" style="flex:1; justify-content:center; height:44px;"><i class="fas fa-print" style="margin-right:6px;"></i> Yes, Print</button>
+                <button id="btnNoReceipt" class="pos-btn-action"
+                    style="flex:1; justify-content:center; height:44px;">No, Done</button>
+                <button id="btnPrintReceipt" class="pos-btn-action primary"
+                    style="flex:1; justify-content:center; height:44px;"><i class="fas fa-print"
+                        style="margin-right:6px;"></i> Yes, Print</button>
             </div>
         </div>
     </div>
@@ -2043,8 +2371,10 @@
     <!-- Credit Sale Modal -->
     <div id="creditSaleModal" class="token-modal">
         <div class="token-content" style="max-width: 450px;">
-            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:16px; border-bottom: 1px solid #e1e3e5; padding-bottom: 12px;">
-                <h3 style="color:#111216; font-size:16px; font-weight:700; margin:0;"><i class="fas fa-user-tag" style="color:#1F3A60; margin-right:6px;"></i> Credit Sale</h3>
+            <div
+                style="display:flex; justify-content:space-between; align-items:center; margin-bottom:16px; border-bottom: 1px solid #e1e3e5; padding-bottom: 12px;">
+                <h3 style="color:#111216; font-size:16px; font-weight:700; margin:0;"><i class="fas fa-user-tag"
+                        style="color:#1F3A60; margin-right:6px;"></i> Credit Sale</h3>
                 <button data-onclick="closeCreditSaleModal()"
                     style="background:none; border:none; font-size:20px; color:#6d7175; cursor:pointer;">&times;</button>
             </div>
@@ -2063,14 +2393,46 @@
                             style="color:#d72c0d; font-weight:600;">--</span></div>
                     <div class="customer-detail-row"
                         style="margin-top:5px; border-top:1px dashed #d1d5db; padding-top:6px;">
-                        <strong>Available Credit:</strong> <strong id="ccAvailable"
-                            style="color:#108043;">--</strong>
+                        <strong>Available Credit:</strong> <strong id="ccAvailable" style="color:#108043;">--</strong>
                     </div>
                 </div>
 
                 <div class="credit-summary">
-                    <div style="font-size:11px; font-weight:700; color:#6d7175; text-transform:uppercase; letter-spacing:0.04em; margin-bottom:5px;">Total Amount Due</div>
+                    <div
+                        style="font-size:11px; font-weight:700; color:#6d7175; text-transform:uppercase; letter-spacing:0.04em; margin-bottom:5px;">
+                        Total Amount Due</div>
                     <div class="credit-total" id="creditSaleTotal">--</div>
+                    <div style="margin-top:8px;display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border-radius:999px;background:#fee2e2;color:#b91c1c;font-size:11px;font-weight:700;"
+                        id="creditStatusBadge">Payment Status: DUE</div>
+                </div>
+
+                <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px;text-align:left;">
+                    <div>
+                        <label for="creditDepositInput"
+                            style="display:block;font-size:11.5px;font-weight:600;color:#475569;margin-bottom:4px;">Amount
+                            Paid Now (Optional)</label>
+                        <input type="number" id="creditDepositInput" step="0.01" min="0" value="0" placeholder="0.00"
+                            style="width:100%;height:36px;padding:0 10px;border:1px solid #cbd5e1;border-radius:8px;box-sizing:border-box;font-size:13px;">
+                    </div>
+                    <div>
+                        <label for="creditDueDate"
+                            style="display:block;font-size:11.5px;font-weight:600;color:#475569;margin-bottom:4px;">Due
+                            Date (Optional)</label>
+                        <input type="date" id="creditDueDate"
+                            style="width:100%;height:36px;padding:0 10px;border:1px solid #cbd5e1;border-radius:8px;box-sizing:border-box;font-size:13px;">
+                    </div>
+                </div>
+                <div style="margin-bottom:10px;text-align:left;">
+                    <label for="creditNoteInput"
+                        style="display:block;font-size:11.5px;font-weight:600;color:#475569;margin-bottom:4px;">Credit
+                        Sale Note (Optional)</label>
+                    <input type="text" id="creditNoteInput" placeholder="e.g. Will pay end of week"
+                        style="width:100%;height:36px;padding:0 10px;border:1px solid #cbd5e1;border-radius:8px;box-sizing:border-box;font-size:13px;">
+                </div>
+                <div id="creditBalanceRow"
+                    style="display:flex;justify-content:space-between;align-items:center;padding:8px 12px;border-radius:8px;background:#fff3dc;color:#8a5200;font-weight:700;font-size:13px;margin-bottom:12px;">
+                    <span>Balance Due (Still Owed)</span>
+                    <strong id="creditBalanceDue">--</strong>
                 </div>
 
                 <button id="btnConfirmCredit" class="btn-credit-pay" data-onclick="processCreditSale()" disabled>Select
@@ -2083,7 +2445,8 @@
     <div id="managerTokenModal" class="token-modal">
         <div class="token-content">
             <div style="margin-bottom:14px;">
-                <div style="width:48px; height:48px; border-radius:50%; background:rgba(31, 58, 96, 0.12); color:#172C49; display:flex; align-items:center; justify-content:center; margin:0 auto; font-size:22px;">
+                <div
+                    style="width:48px; height:48px; border-radius:50%; background:rgba(31, 58, 96, 0.12); color:#172C49; display:flex; align-items:center; justify-content:center; margin:0 auto; font-size:22px;">
                     <i class="fas fa-user-shield"></i>
                 </div>
             </div>
@@ -2092,11 +2455,14 @@
 
             <input type="password" id="managerTokenInput" class="token-input" maxlength="6" placeholder="••••••"
                 autocomplete="off">
-            <div id="tokenError" style="color:#d72c0d; font-size:12.5px; font-weight:600; margin-bottom:14px; display:none;">Invalid Token
+            <div id="tokenError"
+                style="color:#d72c0d; font-size:12.5px; font-weight:600; margin-bottom:14px; display:none;">Invalid
+                Token
             </div>
 
             <div style="display:flex; gap:10px;">
-                <button data-onclick="closeManagerTokenModal()" class="pos-btn-action" style="flex:1; justify-content:center; height:42px;">Cancel</button>
+                <button data-onclick="closeManagerTokenModal()" class="pos-btn-action"
+                    style="flex:1; justify-content:center; height:42px;">Cancel</button>
                 <button data-onclick="verifyManagerToken()" class="pos-btn-action primary"
                     style="flex:1; justify-content:center; height:42px;">Verify</button>
             </div>
@@ -2108,7 +2474,8 @@
         <div class="token-content" style="max-width: 500px; text-align:left; width: 95%;">
             <div
                 style="display:flex; justify-content:space-between; align-items:center; margin-bottom:15px; border-bottom: 1px solid #e1e3e5; padding-bottom: 12px;">
-                <h3 style="color:#111216; font-size:16px; font-weight:700; margin:0;"><i class="fas fa-folder-open" style="color:#1F3A60; margin-right:6px;"></i> Saved Drafts</h3>
+                <h3 style="color:#111216; font-size:16px; font-weight:700; margin:0;"><i class="fas fa-folder-open"
+                        style="color:#1F3A60; margin-right:6px;"></i> Saved Drafts</h3>
                 <button data-onclick="document.getElementById('parkedModal').classList.remove('active')"
                     style="background:none; border:none; font-size:20px; color:#6d7175; cursor:pointer;">&times;</button>
             </div>
@@ -2119,18 +2486,20 @@
     <!-- Park Name Modal -->
     <div id="parkNameModal" class="token-modal">
         <div class="token-content" style="max-width: 400px;">
-            <h3 id="parkModalTitle" style="color:#111216; font-size:16px; font-weight:700; margin-bottom:6px;">Save as Draft</h3>
-            <p style="color:#6d7175; font-size:13px; margin-bottom:16px;">Name this draft (e.g. customer name). It stays saved in Drafts (and Sell &rsaquo; Drafts) until it is sold or deleted.</p>
+            <h3 id="parkModalTitle" style="color:#111216; font-size:16px; font-weight:700; margin-bottom:6px;">Save as
+                Draft</h3>
+            <p style="color:#6d7175; font-size:13px; margin-bottom:16px;">Name this draft (e.g. customer name). It stays
+                saved in Drafts (and Sell &rsaquo; Drafts) until it is sold or deleted.</p>
 
-            <input type="text" id="parkRefInput" class="customer-search-box"
-                style="font-size:14px; margin-bottom:16px;"
+            <input type="text" id="parkRefInput" class="customer-search-box" style="font-size:14px; margin-bottom:16px;"
                 placeholder="Customer Name or Note" autocomplete="off">
 
             <div style="display:flex; gap:10px;">
                 <button data-onclick="document.getElementById('parkNameModal').classList.remove('active')"
                     class="pos-btn-action" style="flex:1; justify-content:center; height:42px;">Cancel</button>
                 <button data-onclick="confirmParkOrder()" class="pos-btn-action primary"
-                    style="flex:1; justify-content:center; height:42px;"><i class="fas fa-file-alt"></i> <span id="parkSaveLabel">Save Draft</span></button>
+                    style="flex:1; justify-content:center; height:42px;"><i class="fas fa-file-alt"></i> <span
+                        id="parkSaveLabel">Save Draft</span></button>
             </div>
         </div>
     </div>
@@ -2138,21 +2507,27 @@
     <!-- Receipt Search Modal -->
     <div id="receiptSearchModal" class="token-modal">
         <div class="token-content" style="max-width: 500px; text-align:left;">
-            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:18px; border-bottom: 1px solid #e1e3e5; padding-bottom: 12px;">
-                <h3 style="color:#111216; font-size:16px; font-weight:700; margin:0;"><i class="fas fa-receipt" style="color:#1F3A60; margin-right:6px;"></i> Search Receipt</h3>
+            <div
+                style="display:flex; justify-content:space-between; align-items:center; margin-bottom:18px; border-bottom: 1px solid #e1e3e5; padding-bottom: 12px;">
+                <h3 style="color:#111216; font-size:16px; font-weight:700; margin:0;"><i class="fas fa-receipt"
+                        style="color:#1F3A60; margin-right:6px;"></i> Search Receipt</h3>
                 <button data-onclick="closeReceiptSearch()"
                     style="background:none; border:none; font-size:20px; color:#6d7175; cursor:pointer;">&times;</button>
             </div>
 
             <div style="margin-bottom:20px;">
-                <label style="display:block; margin-bottom:8px; color: #6d7175; font-size: 13px; font-weight:600;">Receipt Number</label>
+                <label
+                    style="display:block; margin-bottom:8px; color: #6d7175; font-size: 13px; font-weight:600;">Receipt
+                    Number</label>
                 <input type="text" id="receiptNumberInput" class="customer-search-box"
                     placeholder="e.g. RCP000142 or 000142" autocomplete="off">
-                <p style="color: #8c9196; font-size: 12px; margin-top: 4px;">You can enter the receipt number with or without 'RCP' prefix</p>
+                <p style="color: #8c9196; font-size: 12px; margin-top: 4px;">You can enter the receipt number with or
+                    without 'RCP' prefix</p>
             </div>
 
             <div style="display:flex; gap:10px;">
-                <button data-onclick="closeReceiptSearch()" class="pos-btn-action" style="flex:1; justify-content:center; height:42px;">Cancel</button>
+                <button data-onclick="closeReceiptSearch()" class="pos-btn-action"
+                    style="flex:1; justify-content:center; height:42px;">Cancel</button>
                 <button data-onclick="searchReceipt()" class="pos-btn-action primary"
                     style="flex:1; justify-content:center; height:42px;"><i class="fas fa-search"></i> Search</button>
             </div>
@@ -2163,26 +2538,41 @@
     <h1 class="sr-only">Point of sale till</h1>
     <header>
         <div class="brand">
-            <button type="button" id="posSidebarToggle" class="pos-sidebar-toggle" title="Toggle menu" aria-label="Toggle cashier menu" aria-controls="posCashierSidebar" aria-expanded="true">
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+            <button type="button" id="posSidebarToggle" class="pos-sidebar-toggle" title="Toggle menu"
+                aria-label="Toggle cashier menu" aria-controls="posCashierSidebar" aria-expanded="true">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                    stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <line x1="3" y1="6" x2="21" y2="6" />
+                    <line x1="3" y1="12" x2="21" y2="12" />
+                    <line x1="3" y1="18" x2="21" y2="18" />
+                </svg>
             </button>
-            <img src="/okwesiwa-logo.svg" alt="OKWESIWA CO LTD" style="width: auto; max-width: 140px; height: 36px; border-radius: 6px; object-fit: contain; background: #ffffff; padding: 3px 8px; border: 2px solid #F9A51A;">
+            <img src="/okwesiwa-logo.svg" alt="OKWESIWA CO LTD"
+                style="width: auto; max-width: 140px; height: 36px; border-radius: 6px; object-fit: contain; background: #ffffff; padding: 3px 8px; border: 2px solid #F9A51A;">
         </div>
 
-        <nav id="okw-pos-view-nav" aria-label="POS views" style="display:inline-flex; align-items:center; gap:4px; background:var(--sheet, #ffffff); padding:3px; border-radius:10px; border:1px solid var(--edge-strong, #cbd5e1);">
-            <button type="button" class="okw-pos-nav-btn active" data-pos-view="till" style="border:none; background:#273990; color:#ffffff; padding:5px 12px; border-radius:7px; font-size:12.5px; font-weight:600; cursor:pointer;">Till</button>
-            <button type="button" class="okw-pos-nav-btn" data-pos-view="quotes" style="border:none; background:transparent; color:#334155; padding:5px 12px; border-radius:7px; font-size:12.5px; font-weight:600; cursor:pointer;">Quotes</button>
-            <button type="button" class="okw-pos-nav-btn" data-pos-view="discounts" style="border:none; background:transparent; color:#334155; padding:5px 12px; border-radius:7px; font-size:12.5px; font-weight:600; cursor:pointer;">Discounts</button>
-            <button type="button" class="okw-pos-nav-btn" data-pos-view="splits" style="border:none; background:transparent; color:#334155; padding:5px 12px; border-radius:7px; font-size:12.5px; font-weight:600; cursor:pointer;">Multiple</button>
+        <nav id="okw-pos-view-nav" aria-label="POS views"
+            style="display:inline-flex; align-items:center; gap:4px; background:var(--sheet, #ffffff); padding:3px; border-radius:10px; border:1px solid var(--edge-strong, #cbd5e1);">
+            <button type="button" class="okw-pos-nav-btn active" data-pos-view="till"
+                style="border:none; background:#273990; color:#ffffff; padding:5px 12px; border-radius:7px; font-size:12.5px; font-weight:600; cursor:pointer;">Till</button>
+            <button type="button" class="okw-pos-nav-btn" data-pos-view="quotes"
+                style="border:none; background:transparent; color:#334155; padding:5px 12px; border-radius:7px; font-size:12.5px; font-weight:600; cursor:pointer;">Quotes</button>
+            <button type="button" class="okw-pos-nav-btn" data-pos-view="discounts"
+                style="border:none; background:transparent; color:#334155; padding:5px 12px; border-radius:7px; font-size:12.5px; font-weight:600; cursor:pointer;">Discounts</button>
+            <button type="button" class="okw-pos-nav-btn" data-pos-view="splits"
+                style="border:none; background:transparent; color:#334155; padding:5px 12px; border-radius:7px; font-size:12.5px; font-weight:600; cursor:pointer;">Multiple</button>
         </nav>
 
         <div class="user-menu">
-            <a href="/dashboard" id="posBackToPortalBtn" title="Back to Dashboard" style="display:none; align-items:center; gap:6px; padding:5px 11px; border-radius:8px; background:var(--sheet, #ffffff); color:var(--ink, #1e293b); text-decoration:none; font-size:12.5px; font-weight:600; white-space:nowrap; border:1px solid var(--edge-strong, #cbd5e1);">
+            <a href="/dashboard" id="posBackToPortalBtn" title="Back to Dashboard"
+                style="display:none; align-items:center; gap:6px; padding:5px 11px; border-radius:8px; background:var(--sheet, #ffffff); color:var(--ink, #1e293b); text-decoration:none; font-size:12.5px; font-weight:600; white-space:nowrap; border:1px solid var(--edge-strong, #cbd5e1);">
                 <i class="fas fa-arrow-left" style="font-size:11px;"></i>
                 <span id="posBackToPortalLabel">Dashboard</span>
             </a>
-            <div id="connectionStatusBadge" style="display:inline-flex; align-items:center; gap:6px; font-size:12px; font-weight:600; padding:4px 10px; border-radius:20px; background:#dcfce7; color:#15803d; transition: background-color 0.3s ease, border-color 0.3s ease, color 0.3s ease, opacity 0.3s ease, transform 0.3s ease;">
-                <span style="width:8px; height:8px; border-radius:50%; background:#22c55e; display:inline-block;" id="statusDot"></span>
+            <div id="connectionStatusBadge"
+                style="display:inline-flex; align-items:center; gap:6px; font-size:12px; font-weight:600; padding:4px 10px; border-radius:20px; background:#dcfce7; color:#15803d; transition: background-color 0.3s ease, border-color 0.3s ease, color 0.3s ease, opacity 0.3s ease, transform 0.3s ease;">
+                <span style="width:8px; height:8px; border-radius:50%; background:#22c55e; display:inline-block;"
+                    id="statusDot"></span>
                 <span id="statusText">Online</span>
             </div>
 
@@ -2214,7 +2604,8 @@
                     <strong>Cashier</strong>
                     <span>Cashier</span>
                 </div>
-                <a href="/dashboard" id="posManagerPortalLink" style="display:none;"><i class="fas fa-th-large"></i> Manager Portal</a>
+                <a href="/dashboard" id="posManagerPortalLink" style="display:none;"><i class="fas fa-th-large"></i>
+                    Manager Portal</a>
                 <a href="profile"><i class="fas fa-user-cog"></i> Profile</a>
                 <a href="transactions"><i class="fas fa-history"></i> Sales History</a>
                 <a href="#" data-onclick="openCustomerDisplay(); return false"><i class="fas fa-desktop"></i> Customer
@@ -2232,43 +2623,88 @@
                 <span class="pos-sidebar-role" id="posSidebarRoleBadge">Cashier</span>
             </div>
             <nav class="pos-sidebar-nav">
-                <a href="/dashboard" id="posSidebarDashboardLink" class="pos-sidebar-link" title="Dashboard" style="display:none;">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+                <a href="/dashboard" id="posSidebarDashboardLink" class="pos-sidebar-link" title="Dashboard"
+                    style="display:none;">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"
+                        stroke-linejoin="round" aria-hidden="true">
+                        <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
+                        <polyline points="9 22 9 12 15 12 15 22" />
+                    </svg>
                     <span>Dashboard</span>
                 </a>
                 <div class="pos-sidebar-section">Till Menu</div>
                 <a href="/pos" class="pos-sidebar-link active" title="POS" aria-current="page">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><line x1="3" y1="6" x2="21" y2="6"/><path d="M16 10a4 4 0 0 1-8 0"/></svg>
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"
+                        stroke-linejoin="round" aria-hidden="true">
+                        <path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z" />
+                        <line x1="3" y1="6" x2="21" y2="6" />
+                        <path d="M16 10a4 4 0 0 1-8 0" />
+                    </svg>
                     <span>POS</span>
                 </a>
                 <a href="/open-shift" class="pos-sidebar-link" title="Open Shift">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"
+                        stroke-linejoin="round" aria-hidden="true">
+                        <circle cx="12" cy="12" r="10" />
+                        <polyline points="12 6 12 12 16 14" />
+                    </svg>
                     <span>Open Shift</span>
                 </a>
                 <a href="/close-shift" class="pos-sidebar-link" title="Close Shift">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"
+                        stroke-linejoin="round" aria-hidden="true">
+                        <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+                        <polyline points="16 17 21 12 16 7" />
+                        <line x1="21" y1="12" x2="9" y2="12" />
+                    </svg>
                     <span>Close Shift</span>
                 </a>
                 <a href="/transactions" class="pos-sidebar-link" title="Transactions">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1-2-1z"/><line x1="8" y1="8" x2="16" y2="8"/><line x1="8" y1="12" x2="16" y2="12"/><line x1="8" y1="16" x2="12" y2="16"/></svg>
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"
+                        stroke-linejoin="round" aria-hidden="true">
+                        <path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1-2-1z" />
+                        <line x1="8" y1="8" x2="16" y2="8" />
+                        <line x1="8" y1="12" x2="16" y2="12" />
+                        <line x1="8" y1="16" x2="12" y2="16" />
+                    </svg>
                     <span>Transactions</span>
                 </a>
                 <a href="/customers" class="pos-sidebar-link" title="Customers">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"
+                        stroke-linejoin="round" aria-hidden="true">
+                        <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
+                        <circle cx="9" cy="7" r="4" />
+                        <path d="M23 21v-2a4 4 0 0 0-3-3.87" />
+                        <path d="M16 3.13a4 4 0 0 1 0 7.75" />
+                    </svg>
                     <span>Customers</span>
                 </a>
             </nav>
             <div class="pos-sidebar-footer">
                 <button type="button" id="posSidebarDisplayBtn" class="pos-sidebar-link" title="Customer Display">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="3" width="20" height="14" rx="2" ry="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"
+                        stroke-linejoin="round" aria-hidden="true">
+                        <rect x="2" y="3" width="20" height="14" rx="2" ry="2" />
+                        <line x1="8" y1="21" x2="16" y2="21" />
+                        <line x1="12" y1="17" x2="12" y2="21" />
+                    </svg>
                     <span>Customer Display</span>
                 </button>
                 <a href="/profile" class="pos-sidebar-link" title="Profile">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"
+                        stroke-linejoin="round" aria-hidden="true">
+                        <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
+                        <circle cx="12" cy="7" r="4" />
+                    </svg>
                     <span>Profile</span>
                 </a>
                 <button type="button" id="posSidebarLogoutBtn" class="pos-sidebar-link danger" title="Logout">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"
+                        stroke-linejoin="round" aria-hidden="true">
+                        <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+                        <polyline points="16 17 21 12 16 7" />
+                        <line x1="21" y1="12" x2="9" y2="12" />
+                    </svg>
                     <span>Logout</span>
                 </button>
             </div>
@@ -2291,24 +2727,33 @@
                     <div class="cart-header">
                         <span>Current Sale</span>
                         <div style="display:flex; gap:10px; align-items:center;">
-                            <select id="posPriceGroupSelect" aria-label="Selling Price Group" title="Selling Price Group" style="height:28px;padding:0 8px;border:1px solid #d1d5db;border-radius:8px;background:#fff;color:#1e293b;font-size:12px;font-weight:600;max-width:170px;cursor:pointer;">
+                            <select id="posPriceGroupSelect" aria-label="Selling Price Group"
+                                title="Selling Price Group"
+                                style="height:28px;padding:0 8px;border:1px solid #d1d5db;border-radius:8px;background:#fff;color:#1e293b;font-size:12px;font-weight:600;max-width:170px;cursor:pointer;">
                                 <option value="">Default Selling Price</option>
                             </select>
-                            <span id="cartCount" style="font-size:12.5px; font-weight:600; color:#6d7175; background:#f6f6f7; padding:3px 10px; border-radius:12px; border:1px solid #e1e3e5;">0 items</span>
+                            <span id="cartCount"
+                                style="font-size:12.5px; font-weight:600; color:#6d7175; background:#f6f6f7; padding:3px 10px; border-radius:12px; border:1px solid #e1e3e5;">0
+                                items</span>
                             <button data-onclick="clearCart()" title="Clear Cart"
-                                style="background:none;border:none;color:#8c9196;cursor:pointer;transition:color 0.15s ease;" data-onmouseover="this.style.color='#d72c0d'" data-onmouseout="this.style.color='#8c9196'">
+                                style="background:none;border:none;color:#8c9196;cursor:pointer;transition:color 0.15s ease;"
+                                data-onmouseover="this.style.color='#d72c0d'"
+                                data-onmouseout="this.style.color='#8c9196'">
                                 <i class="fas fa-trash-alt"></i>
                             </button>
                         </div>
                     </div>
 
                     <div class="cart-items" id="cartItems">
-                        <div style="text-align:center;color:#8c9196;margin-top:60px;display:flex;flex-direction:column;align-items:center;gap:12px;">
-                            <div style="width:48px;height:48px;border-radius:50%;background:#f6f6f7;display:flex;align-items:center;justify-content:center;color:#8c9196;font-size:20px;">
+                        <div
+                            style="text-align:center;color:#8c9196;margin-top:60px;display:flex;flex-direction:column;align-items:center;gap:12px;">
+                            <div
+                                style="width:48px;height:48px;border-radius:50%;background:#f6f6f7;display:flex;align-items:center;justify-content:center;color:#8c9196;font-size:20px;">
                                 <i class="fas fa-shopping-cart"></i>
                             </div>
                             <div style="font-size:14px;font-weight:600;color:#202223;">Cart is empty</div>
-                            <div style="font-size:12.5px;color:#6d7175;max-width:240px;">Scan barcode or type a product name in the search bar to begin.</div>
+                            <div style="font-size:12.5px;color:#6d7175;max-width:240px;">Scan barcode or type a product
+                                name in the search bar to begin.</div>
                         </div>
                     </div>
                 </div>
@@ -2323,19 +2768,29 @@
 
                     <div class="summary-row"><span>Subtotal</span><span id="subTotal">GH₵0.00</span></div>
                     <div class="summary-row" id="discountRow" style="display:none;color:#172C49;">
-                        <span>Discount</span><span id="discountAmt">---</span></div>
+                        <span>Discount</span><span id="discountAmt">---</span>
+                    </div>
                     <div id="taxRows"></div>
                     <div class="summary-row total"><span>Total Due</span><span id="grandTotal">GH₵0.00</span></div>
 
                     <div class="actions">
-                        <button class="btn btn-payment-cash" data-onclick="processQuickPayment('cash')"><i class="fas fa-money-bill-wave"></i> Cash</button>
-                        <button class="btn btn-payment-momo" data-onclick="processQuickPayment('momo')"><i class="fas fa-mobile-alt"></i> Momo</button>
-                        <button class="btn btn-payment-card" data-onclick="processQuickPayment('card')"><i class="fas fa-credit-card"></i> Card</button>
-                        <button class="btn btn-payment-credit" data-onclick="processQuickPayment('credit')"><i class="fas fa-user-tag"></i> Credit</button>
-                        <button class="btn btn-payment-split" data-onclick="if(window.okwOpenSplitPayment)window.okwOpenSplitPayment()"><i class="fas fa-columns"></i> MULTIPLE</button>
-                        <button class="btn btn-park" data-onclick="parkOrder()"><i class="fas fa-file-alt"></i> Add Draft</button>
-                        <button id="returnBtn" class="btn btn-refund" style="display:none;" data-onclick="processReturn()"><i class="fas fa-undo"></i> Refund</button>
-                        <button class="btn btn-return" data-onclick="openReceiptSearch()"><i class="fas fa-receipt"></i> Return</button>
+                        <button class="btn btn-payment-cash" data-onclick="processQuickPayment('cash')"><i
+                                class="fas fa-money-bill-wave"></i> Cash</button>
+                        <button class="btn btn-payment-momo" data-onclick="processQuickPayment('momo')"><i
+                                class="fas fa-mobile-alt"></i> Momo</button>
+                        <button class="btn btn-payment-card" data-onclick="processQuickPayment('card')"><i
+                                class="fas fa-credit-card"></i> Card</button>
+                        <button class="btn btn-payment-credit" data-onclick="processQuickPayment('credit')"><i
+                                class="fas fa-user-tag"></i> Credit</button>
+                        <button class="btn btn-payment-split"
+                            data-onclick="if(window.okwOpenSplitPayment)window.okwOpenSplitPayment()"><i
+                                class="fas fa-columns"></i> MULTIPLE</button>
+                        <button class="btn btn-park" data-onclick="parkOrder()"><i class="fas fa-file-alt"></i> Add
+                            Draft</button>
+                        <button id="returnBtn" class="btn btn-refund" style="display:none;"
+                            data-onclick="processReturn()"><i class="fas fa-undo"></i> Refund</button>
+                        <button class="btn btn-return" data-onclick="openReceiptSearch()"><i class="fas fa-receipt"></i>
+                            Return</button>
                     </div>
                 </div>
             </div>
@@ -2365,7 +2820,8 @@
             <div class="okw-pay-amount" id="okwPayAmount">GH₵0.00</div>
             <div id="okwCashFields">
                 <div class="okw-pay-quick" id="okwQuickCash"></div>
-                <input id="okwTenderInput" type="number" step="0.01" min="0" inputmode="decimal" aria-label="Cash received" placeholder="Cash received">
+                <input id="okwTenderInput" type="number" step="0.01" min="0" inputmode="decimal"
+                    aria-label="Cash received" placeholder="Cash received">
                 <div class="okw-change-box" id="okwChangeRow" aria-live="polite">
                     <span id="okwChangeLabel">Change</span>
                     <strong id="okwChangeDue">GH₵0.00</strong>
@@ -3340,7 +3796,7 @@
                     applyPosPriceGroupToCart();
                     notify(activePosPriceGroup ? `Pricing tier: ${activePosPriceGroup.name} (${Number(activePosPriceGroup.adjustment_pct || 0)}%)` : 'Switched to Default Selling Price', 'success');
                 });
-            } catch (_) {}
+            } catch (_) { }
         }
         let posWarranties = [];
         async function loadPosWarranties() {
@@ -3592,6 +4048,19 @@
                 cart = originalCart;
                 notify('Error processing return', 'error');
             }
+        }
+
+        function setItemPrice(index, val) {
+            const roleNorm = String((currentUser && currentUser.role) || (window.currentUser && window.currentUser.role) || '').toLowerCase().replace(/[\s-]+/g, '_');
+            if (roleNorm !== 'super_admin') return;
+            const parsed = parseFloat(val);
+            if (!Number.isFinite(parsed) || parsed < 0) return;
+            const item = cart[index];
+            if (!item || item.returnMode) return;
+            if (item.basePrice === undefined) item.basePrice = parseFloat(item.price) || 0;
+            item.price = Number(parsed.toFixed(2));
+            item.price_override = item.price;
+            renderCart();
         }
 
         function updateQty(index, delta) {
@@ -3982,7 +4451,7 @@
             const isReturn = cart.some(item => item.returnMode);
             if (method === 'credit') {
                 emitCustomerDisplay({ type: 'PAYMENT_SELECTED', method: 'credit' });
-                openCreditPortal();
+                openCreditSaleModal();
                 return;
             }
             if (!isReturn && (method === 'cash' || method === 'momo' || method === 'card')) {
@@ -4279,7 +4748,19 @@
                 </div>
                 <div class="cart-item-details">${window.escapeHtml(item.barcode)}</div>
                 <div class="cart-item-price">
-                    ${formatCurrency(itemTotal)}
+                    ${(() => {
+                        const isSA = String((currentUser && currentUser.role) || (window.currentUser && window.currentUser.role) || '').toLowerCase().replace(/[\s-]+/g, '_') === 'super_admin';
+                        if (isSA && !item.returnMode) {
+                            const mainP = item.basePrice !== undefined ? Number(item.basePrice) : price;
+                            const overridden = Math.abs(price - mainP) > 0.004;
+                            return `<div style="display:flex;flex-direction:column;align-items:flex-end;gap:2px;">
+                                <input type="number" step="0.01" min="0" value="${price.toFixed(2)}" title="Super Admin: override unit price for this sale only (does not change main price)" aria-label="Unit price override" style="width:78px;height:26px;text-align:right;padding:0 5px;border:1px solid ${overridden ? '#d97706' : '#cbd5e1'};border-radius:5px;font-size:12px;font-weight:700;background:${overridden ? '#fffbeb' : '#fff'};color:#0f172a;" data-onchange="setItemPrice(${index}, this.value)" data-onclick="this.select()">
+                                <span style="font-size:11px;font-weight:700;color:#0f172a;">${formatCurrency(itemTotal)}</span>
+                                ${overridden ? `<span style="font-size:9.5px;color:#b45309;font-weight:600;">Sale only (Main: ${formatCurrency(mainP)})</span>` : ''}
+                            </div>`;
+                        }
+                        return formatCurrency(itemTotal);
+                    })()}
                     ${itemDiscount > 0 ? `<div class="item-discount-badge">-${formatCurrency(itemDiscount)}</div>` : ''}
                     ${item.returnMode && item.originalPrice !== price ? `<div style="font-size:10px;color:#666;">Orig: ${formatCurrency(item.originalPrice)}</div>` : ''}
                 </div>
@@ -4581,7 +5062,7 @@
                     await fetch('/api/logout', {
                         method: 'POST',
                         headers: { 'Authorization': `Bearer ${token}` }
-                    }).catch(() => {});
+                    }).catch(() => { });
                 }
             } catch (e) { console.error(e); }
             localStorage.clear();
@@ -4706,6 +5187,36 @@
             const grandTotal = totalAfterDiscount; // Total stays the same (tax-inclusive)
 
             document.getElementById('creditSaleTotal').textContent = formatCurrency(grandTotal);
+            const depEl = document.getElementById('creditDepositInput');
+            if (depEl) depEl.value = '0';
+            const noteEl = document.getElementById('creditNoteInput');
+            if (noteEl) noteEl.value = '';
+            const dueDateEl = document.getElementById('creditDueDate');
+            if (dueDateEl) dueDateEl.value = '';
+            const updateCreditBal = () => {
+                const paidNow = Math.max(0, Math.min(grandTotal, parseFloat(depEl ? depEl.value : '0') || 0));
+                const bal = Math.max(0, Number((grandTotal - paidNow).toFixed(2)));
+                const bEl = document.getElementById('creditBalanceDue');
+                const badge = document.getElementById('creditStatusBadge');
+                if (bEl) bEl.textContent = formatCurrency(bal);
+                if (badge) {
+                    if (bal <= 0.009) {
+                        badge.textContent = 'Payment Status: PAID';
+                        badge.style.background = '#dcfce7';
+                        badge.style.color = '#15803d';
+                    } else if (paidNow > 0.009) {
+                        badge.textContent = 'Payment Status: PARTIAL';
+                        badge.style.background = '#fef3c7';
+                        badge.style.color = '#b45309';
+                    } else {
+                        badge.textContent = 'Payment Status: DUE';
+                        badge.style.background = '#fee2e2';
+                        badge.style.color = '#b91c1c';
+                    }
+                }
+            };
+            if (depEl) depEl.oninput = updateCreditBal;
+            updateCreditBal();
             document.getElementById('creditSaleModal').classList.add('active');
             document.getElementById('creditCustomerSearch').focus();
 
@@ -4810,11 +5321,16 @@
 
             let totalTax = 0;
             const taxBreakdown = activeTaxes.map(tax => {
-                const amount = totalAfterDiscount * (parseFloat(tax.rate) / 100);
+                const taxRate = parseFloat(tax.rate) / 100;
+                const amount = totalAfterDiscount * (taxRate / (1 + taxRate));
                 totalTax += amount;
                 return { name: tax.name, rate: tax.rate, amount: amount };
             });
-            const grandTotal = totalAfterDiscount + totalTax;
+            const grandTotal = Math.max(0, Number(totalAfterDiscount.toFixed(2)));
+            const depositRaw = parseFloat(document.getElementById('creditDepositInput')?.value || '0') || 0;
+            const paidNow = Math.max(0, Math.min(grandTotal, Number(depositRaw.toFixed(2))));
+            const dueDate = document.getElementById('creditDueDate')?.value || null;
+            const creditNote = (document.getElementById('creditNoteInput')?.value || '').trim();
 
             const user = currentUser || window.currentUser;
             if (!user) {
@@ -4846,6 +5362,7 @@
                         tax: totalTax,
                         taxBreakdown: taxBreakdown,
                         paymentMethod: 'credit',
+                        amountTendered: paidNow,
                         items: cart,
                         status: 'pending',
                         promoCode: currentPromoCode,
@@ -4869,7 +5386,10 @@
                         body: JSON.stringify({
                             paymentMethod: 'credit',
                             receiptNumber: txnData.receiptNumber,
-                            customerId: selectedCreditCustomer.id
+                            customerId: selectedCreditCustomer.id,
+                            paidAmount: paidNow,
+                            dueDate: dueDate,
+                            note: creditNote
                         })
                     })
                     if (!finalizeRes.ok) {
@@ -4961,7 +5481,7 @@
                 if (window.OfflineQueue && typeof window.OfflineQueue.cacheProducts === 'function') {
                     window.OfflineQueue.cacheProducts(products);
                 }
-                try { localStorage.setItem('okw_pos_catalog_cache', JSON.stringify(products)); } catch (_) {}
+                try { localStorage.setItem('okw_pos_catalog_cache', JSON.stringify(products)); } catch (_) { }
                 console.log(`Successfully loaded ${products.length} products:`, products);
                 renderQuickPicks();
 
@@ -5092,7 +5612,7 @@
                 try {
                     localStorage.setItem('currentUser', JSON.stringify(user));
                     localStorage.setItem('user', JSON.stringify(user));
-                } catch (_) {}
+                } catch (_) { }
                 applyUserHeaderAndMenu(user);
                 window.dispatchEvent(new CustomEvent('okw:user-ready', { detail: user }));
 
@@ -5169,7 +5689,7 @@
                     document.querySelectorAll('.footerBranchDisplay').forEach(el => {
                         el.textContent = `Branch: ${branchName.toUpperCase()}`;
                     });
-                } catch(e) {}
+                } catch (e) { }
             }
             updateBranch();
         }
@@ -5181,7 +5701,7 @@
             try {
                 const cached = JSON.parse(localStorage.getItem('currentUser') || 'null');
                 if (cached) applyUserHeaderAndMenu(cached);
-            } catch (_) {}
+            } catch (_) { }
 
             // Check session, shift status, and active taxes in parallel
             const isAuthenticated = await checkSessionAndShift();
@@ -5230,7 +5750,7 @@
                                 try {
                                     const parsed = typeof rec.tax_details === 'string' ? JSON.parse(rec.tax_details) : rec.tax_details;
                                     if (Array.isArray(parsed)) proformaTaxes = parsed;
-                                } catch (_) {}
+                                } catch (_) { }
                             }
                             if (proformaTaxes.length) {
                                 activeTaxes = proformaTaxes
@@ -5608,125 +6128,162 @@
     </script>
 
 
-<!-- ================== GLOBAL UX FIXES ================== -->
-<style>
-#custom-toast-container { position: fixed; top: 20px; right: 20px; z-index: 999999; display: flex; flex-direction: column; gap: 10px; pointer-events: none; }
-.custom-toast { background: #0d121f; color: #ffffff; border: 1px solid #E8772E; padding: 8px 25px; border-radius: 8px; box-shadow: 0 4px 14px rgba(0,0,0,0.3); font-family: "Inter", sans-serif; font-size: 14px; opacity: 0; transform: translateY(-20px); transition: background-color 0.3s ease, border-color 0.3s ease, color 0.3s ease, opacity 0.3s ease, transform 0.3s ease; pointer-events: auto; max-width: 350px; word-wrap: break-word; }
-.custom-toast.show { opacity: 1; transform: translateY(0); }
-.custom-toast.error { background: #e74c3c; border-left: 4px solid #c0392b; }
-.custom-toast.success { background: #27ae60; border-left: 4px solid #2ecc71; }
-</style>
-<script>
-(function() {
-    // 1. Toast Notification Override
-    const container = document.createElement('div');
-    container.id = 'custom-toast-container';
-    document.body.appendChild(container);
-
-    window.alert = function(message) {
-        const toast = document.createElement('div');
-        toast.className = 'custom-toast';
-        if (typeof message === 'string') {
-            const msg = message.toLowerCase();
-            if (msg.includes('error') || msg.includes('fail')) toast.classList.add('error');
-            else if (msg.includes('success') || msg.includes('saved')) toast.classList.add('success');
+    <!-- ================== GLOBAL UX FIXES ================== -->
+    <style>
+        #custom-toast-container {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            z-index: 999999;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            pointer-events: none;
         }
-        toast.textContent = message;
-        container.appendChild(toast);
-        toast.offsetHeight; // trigger reflow
-        toast.classList.add('show');
-        setTimeout(() => {
-            toast.classList.remove('show');
-            setTimeout(() => toast.remove(), 300);
-        }, 4000);
-    };
 
-    // 2. Mobile Table Auto-Labeler
-    function applyTableDataLabels() {
-        document.querySelectorAll('.card-table').forEach(table => {
-            const headers = Array.from(table.querySelectorAll('thead th')).map(th => th.textContent.trim());
-            if (headers.length === 0) return;
-            table.querySelectorAll('tbody tr').forEach(tr => {
-                tr.querySelectorAll('td').forEach((td, index) => {
-                    if (headers[index] && !td.hasAttribute('data-label')) {
-                        td.setAttribute('data-label', headers[index]);
+        .custom-toast {
+            background: #0d121f;
+            color: #ffffff;
+            border: 1px solid #E8772E;
+            padding: 8px 25px;
+            border-radius: 8px;
+            box-shadow: 0 4px 14px rgba(0, 0, 0, 0.3);
+            font-family: "Inter", sans-serif;
+            font-size: 14px;
+            opacity: 0;
+            transform: translateY(-20px);
+            transition: background-color 0.3s ease, border-color 0.3s ease, color 0.3s ease, opacity 0.3s ease, transform 0.3s ease;
+            pointer-events: auto;
+            max-width: 350px;
+            word-wrap: break-word;
+        }
+
+        .custom-toast.show {
+            opacity: 1;
+            transform: translateY(0);
+        }
+
+        .custom-toast.error {
+            background: #e74c3c;
+            border-left: 4px solid #c0392b;
+        }
+
+        .custom-toast.success {
+            background: #27ae60;
+            border-left: 4px solid #2ecc71;
+        }
+    </style>
+    <script>
+        (function () {
+            // 1. Toast Notification Override
+            const container = document.createElement('div');
+            container.id = 'custom-toast-container';
+            document.body.appendChild(container);
+
+            window.alert = function (message) {
+                const toast = document.createElement('div');
+                toast.className = 'custom-toast';
+                if (typeof message === 'string') {
+                    const msg = message.toLowerCase();
+                    if (msg.includes('error') || msg.includes('fail')) toast.classList.add('error');
+                    else if (msg.includes('success') || msg.includes('saved')) toast.classList.add('success');
+                }
+                toast.textContent = message;
+                container.appendChild(toast);
+                toast.offsetHeight; // trigger reflow
+                toast.classList.add('show');
+                setTimeout(() => {
+                    toast.classList.remove('show');
+                    setTimeout(() => toast.remove(), 300);
+                }, 4000);
+            };
+
+            // 2. Mobile Table Auto-Labeler
+            function applyTableDataLabels() {
+                document.querySelectorAll('.card-table').forEach(table => {
+                    const headers = Array.from(table.querySelectorAll('thead th')).map(th => th.textContent.trim());
+                    if (headers.length === 0) return;
+                    table.querySelectorAll('tbody tr').forEach(tr => {
+                        tr.querySelectorAll('td').forEach((td, index) => {
+                            if (headers[index] && !td.hasAttribute('data-label')) {
+                                td.setAttribute('data-label', headers[index]);
+                            }
+                        });
+                    });
+                });
+            }
+            /* Optimized: Global MutationObserver removed to prevent DOM thrashing */
+
+            if (document.readyState === 'loading') {
+                document.addEventListener('DOMContentLoaded', applyTableDataLabels);
+            } else {
+                applyTableDataLabels();
+            }
+
+            // 3. POS Cashier Sidebar Rail Controller (matches layout.js collapse + auto-close behavior)
+            (function initPosSidebar() {
+                const sidebar = document.getElementById('posCashierSidebar');
+                const toggleBtn = document.getElementById('posSidebarToggle');
+                const backdrop = document.getElementById('posSidebarBackdrop');
+                const displayBtn = document.getElementById('posSidebarDisplayBtn');
+                const logoutBtn = document.getElementById('posSidebarLogoutBtn');
+                if (!sidebar || !toggleBtn) return;
+
+                const posSidebarKey = 'okwesiwa_sidebar_collapsed_v2';
+                const isMobile = () => window.matchMedia('(max-width: 1024px)').matches;
+
+                function setDesktopCollapsed(collapsed) {
+                    sidebar.classList.toggle('collapsed', collapsed);
+                    toggleBtn.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+                    try { localStorage.setItem(posSidebarKey, collapsed ? '1' : '0'); } catch (_) { }
+                }
+
+                function setMobileOpen(open) {
+                    sidebar.classList.toggle('mobile-open', open);
+                    if (backdrop) backdrop.classList.toggle('open', open);
+                    toggleBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+                }
+
+                window.syncPosSidebarDefault = function () {
+                    const saved = localStorage.getItem(posSidebarKey);
+                    const collapsed = saved === '1';
+                    sidebar.classList.toggle('collapsed', collapsed);
+                    toggleBtn.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+                };
+
+                window.syncPosSidebarDefault();
+
+                toggleBtn.addEventListener('click', () => {
+                    if (isMobile()) {
+                        setMobileOpen(!sidebar.classList.contains('mobile-open'));
+                    } else {
+                        setDesktopCollapsed(!sidebar.classList.contains('collapsed'));
                     }
                 });
-            });
-        });
-    }
-    /* Optimized: Global MutationObserver removed to prevent DOM thrashing */
-    
-    if (document.readyState === 'loading') {
-        document.addEventListener('DOMContentLoaded', applyTableDataLabels);
-    } else {
-        applyTableDataLabels();
-    }
 
-    // 3. POS Cashier Sidebar Rail Controller (matches layout.js collapse + auto-close behavior)
-    (function initPosSidebar() {
-        const sidebar = document.getElementById('posCashierSidebar');
-        const toggleBtn = document.getElementById('posSidebarToggle');
-        const backdrop = document.getElementById('posSidebarBackdrop');
-        const displayBtn = document.getElementById('posSidebarDisplayBtn');
-        const logoutBtn = document.getElementById('posSidebarLogoutBtn');
-        if (!sidebar || !toggleBtn) return;
+                // Sidebar stays open unless the user toggles it (or taps backdrop / presses Escape on mobile).
 
-        const posSidebarKey = 'okwesiwa_sidebar_collapsed_v2';
-        const isMobile = () => window.matchMedia('(max-width: 1024px)').matches;
-
-        function setDesktopCollapsed(collapsed) {
-            sidebar.classList.toggle('collapsed', collapsed);
-            toggleBtn.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
-            try { localStorage.setItem(posSidebarKey, collapsed ? '1' : '0'); } catch (_) {}
-        }
-
-        function setMobileOpen(open) {
-            sidebar.classList.toggle('mobile-open', open);
-            if (backdrop) backdrop.classList.toggle('open', open);
-            toggleBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
-        }
-
-        window.syncPosSidebarDefault = function () {
-            const saved = localStorage.getItem(posSidebarKey);
-            const collapsed = saved === '1';
-            sidebar.classList.toggle('collapsed', collapsed);
-            toggleBtn.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
-        };
-
-        window.syncPosSidebarDefault();
-
-        toggleBtn.addEventListener('click', () => {
-            if (isMobile()) {
-                setMobileOpen(!sidebar.classList.contains('mobile-open'));
-            } else {
-                setDesktopCollapsed(!sidebar.classList.contains('collapsed'));
-            }
-        });
-
-        // Sidebar stays open unless the user toggles it (or taps backdrop / presses Escape on mobile).
-
-        // Mobile sidebar only closes via the hamburger toggle button or Escape.
-        document.addEventListener('keydown', (e) => {
-            if (e.key === 'Escape' && sidebar.classList.contains('mobile-open')) {
-                setMobileOpen(false);
-            }
-        });
-        if (displayBtn) {
-            displayBtn.addEventListener('click', () => {
-                setMobileOpen(false);
-                if (typeof window.openCustomerDisplay === 'function') window.openCustomerDisplay();
-            });
-        }
-        if (logoutBtn) {
-            logoutBtn.addEventListener('click', () => {
-                if (typeof window.logout === 'function') window.logout();
-            });
-        }
-    })();
-})();
-</script>
-<!-- ====================================================== -->
+                // Mobile sidebar only closes via the hamburger toggle button or Escape.
+                document.addEventListener('keydown', (e) => {
+                    if (e.key === 'Escape' && sidebar.classList.contains('mobile-open')) {
+                        setMobileOpen(false);
+                    }
+                });
+                if (displayBtn) {
+                    displayBtn.addEventListener('click', () => {
+                        setMobileOpen(false);
+                        if (typeof window.openCustomerDisplay === 'function') window.openCustomerDisplay();
+                    });
+                }
+                if (logoutBtn) {
+                    logoutBtn.addEventListener('click', () => {
+                        if (typeof window.logout === 'function') window.logout();
+                    });
+                }
+            })();
+        })();
+    </script>
+    <!-- ====================================================== -->
 </body>
 
 </html>

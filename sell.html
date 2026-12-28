@@ -702,6 +702,7 @@
         const editHint = isToday ? '' : ' <span style="font-size:10.5px;color:#94a3b8;">(Return)</span>';
         menu.innerHTML = `
             <button type="button" role="menuitem" data-sa="view" style="${itemStyle}">View</button>
+            ${Number(row.sell_due || 0) > 0.009 ? `<button type="button" role="menuitem" data-sa="add-payment" style="${itemStyle}color:#1d4ed8;font-weight:700;">Add Payment</button>` : ''}
             <button type="button" role="menuitem" data-sa="edit" style="${itemStyle}color:#047857;font-weight:600;">Edit${editHint}</button>
             <button type="button" role="menuitem" data-sa="delete" style="${itemStyle}color:#b91c1c;">Delete</button>
             <button type="button" role="menuitem" data-sa="print-invoice" style="${itemStyle}color:#273990;">Print Invoice</button>
@@ -731,6 +732,7 @@
             const action = actBtn.getAttribute('data-sa');
             closeSaleActionMenu();
             if (action === 'view') openSaleViewModal(row);
+            else if (action === 'add-payment') openAddSalePaymentModal(row);
             else if (action === 'edit') handleEditSaleAction(row);
             else if (action === 'delete') deleteSaleAction(row);
             else if (action === 'print-invoice') printSaleInvoice(row);
@@ -738,6 +740,74 @@
             else if (action === 'view-payments') openSalePaymentsModal(row);
             else if (action === 'sell-return') openSellReturnModal(row);
         });
+    }
+
+    function openAddSalePaymentModal(row) {
+        const due = Number(row.sell_due || 0);
+        const backdrop = document.createElement('div');
+        backdrop.className = 'okw-modal-backdrop';
+        backdrop.innerHTML = `
+            <div class="okw-card" style="width:100%;max-width:440px;padding:20px 22px;box-sizing:border-box;">
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;border-bottom:1px solid var(--edge,#e2e8f0);padding-bottom:10px;">
+                    <h3 style="margin:0;font-size:16px;">Add Payment — ${OkwUI.escapeHtml(row.invoice_no || row.receipt_number)}</h3>
+                    <button type="button" id="spay-close" class="okw-btn okw-btn-outline" style="height:28px;padding:0 10px;">Close</button>
+                </div>
+                <div style="font-size:13px;color:#334155;margin-bottom:12px;display:flex;justify-content:space-between;">
+                    <span>Customer: <strong>${OkwUI.escapeHtml(row.customer || 'Walk-in')}</strong></span>
+                    <span>Due: <strong style="color:#b91c1c;">${fmt(due)}</strong></span>
+                </div>
+                <div style="display:flex;flex-direction:column;gap:10px;">
+                    <label style="font-size:12.5px;font-weight:600;">Amount Paid
+                        <input type="number" id="spay-amt" class="okw-input" step="0.01" min="0.01" max="${due.toFixed(2)}" value="${due.toFixed(2)}" style="width:100%;margin-top:4px;height:36px;box-sizing:border-box;">
+                    </label>
+                    <label style="font-size:12.5px;font-weight:600;">Payment Method
+                        <select id="spay-method" class="okw-select" style="width:100%;margin-top:4px;height:36px;box-sizing:border-box;">
+                            <option value="cash">Cash</option>
+                            <option value="momo">Mobile Money</option>
+                            <option value="card">Card</option>
+                            <option value="bank_transfer">Bank Transfer</option>
+                        </select>
+                    </label>
+                    <label style="font-size:12.5px;font-weight:600;">Reference / Note (Optional)
+                        <input type="text" id="spay-note" class="okw-input" placeholder="e.g. MoMo Ref / Receipt note" style="width:100%;margin-top:4px;height:36px;box-sizing:border-box;">
+                    </label>
+                </div>
+                <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:16px;">
+                    <button type="button" id="spay-cancel" class="okw-btn okw-btn-outline">Cancel</button>
+                    <button type="button" id="spay-save" class="okw-btn okw-btn-primary">Save Payment</button>
+                </div>
+            </div>`;
+        document.body.appendChild(backdrop);
+        const close = () => backdrop.remove();
+        backdrop.querySelector('#spay-close').onclick = close;
+        backdrop.querySelector('#spay-cancel').onclick = close;
+        backdrop.addEventListener('click', (e) => { if (e.target === backdrop) close(); });
+        backdrop.querySelector('#spay-save').onclick = async () => {
+            const amt = parseFloat(backdrop.querySelector('#spay-amt').value || '0');
+            const method = backdrop.querySelector('#spay-method').value;
+            const note = backdrop.querySelector('#spay-note').value.trim();
+            if (!Number.isFinite(amt) || amt <= 0) return OkwUI.toast('Enter a valid payment amount', 'warning');
+            const saveBtn = backdrop.querySelector('#spay-save');
+            saveBtn.disabled = true;
+            saveBtn.textContent = 'Saving...';
+            try {
+                const res = await fetch(`/api/transactions/${encodeURIComponent(row.id)}/pay`, {
+                    method: 'POST',
+                    headers: { ...headers, 'Content-Type': 'application/json' },
+                    credentials: 'include',
+                    body: JSON.stringify({ amount: amt, payment_method: method, notes: note })
+                });
+                const d = await res.json().catch(() => ({}));
+                if (!res.ok) throw new Error(d.message || 'Could not record payment');
+                OkwUI.toast(`Payment saved (${fmt(amt)}) — Status: ${d.payment_status}`, 'success');
+                close();
+                render();
+            } catch (err) {
+                OkwUI.toast(err.message || 'Could not record payment', 'danger');
+                saveBtn.disabled = false;
+                saveBtn.textContent = 'Save Payment';
+            }
+        };
     }
 
     function openEditReceiptModal(row) {
@@ -1999,27 +2069,7 @@
         });
 
         const openQuotePrint = (q) => {
-            const subtotal = q._items.reduce((s, it) => s + Number(it.price || 0) * Number(it.qty || 1), 0);
-            OkwUI.openPrintableRecord({
-                receipt: true,
-                title: 'Quotation',
-                refNumber: q.reference_no,
-                date: q.date_str,
-                partyLabel: 'Customer',
-                partyName: q.customer_name || 'Walk-In Customer',
-                branch: q.location,
-                status: q.status || 'Open',
-                metaRows: [
-                    ['Contact Number', q.contact_number],
-                    ['Valid Until', q.valid_until || '—'],
-                    ['Added By', q.added_by]
-                ],
-                items: q._items.map(it => ({ name: it.name || it.barcode, product_barcode: it.barcode || '', quantity: Number(it.qty || 1), unit_cost: Number(it.price || 0) })),
-                subtotal,
-                discount: Number(q.discount_amount || 0),
-                netTotal: Number(q.total_amount || subtotal),
-                notes: q.notes || ''
-            });
+            window.open(`/receipt?quote=${encodeURIComponent(q.id)}&print=1`, '_blank', 'noopener');
         };
 
         const openQuoteActionMenu = (btn, q) => {
