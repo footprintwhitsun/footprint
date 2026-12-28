@@ -619,6 +619,161 @@
      * Opens a clean, branded printable detail modal for any clicked item/record
      * (Purchase Order, Draft, Sale, Quotation, or any table row).
      */
+    function printRegisterDetails(rd, mode = 'detailed') {
+        if (!rd) return;
+        const isMini = String(mode || '').toLowerCase() === 'mini';
+        const fmtC = (n) => (typeof window.formatCurrency === 'function'
+            ? window.formatCurrency(Number(n) || 0)
+            : 'GH₵ ' + (Number(n) || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+        const fmtD = (iso) => {
+            if (!iso) return '—';
+            const dt = new Date(iso);
+            if (isNaN(dt)) return '—';
+            const day = Number(dt.toLocaleString('en-GB', { timeZone: 'Africa/Accra', day: 'numeric' }));
+            const suf = (day % 10 === 1 && day !== 11) ? 'st' : (day % 10 === 2 && day !== 12) ? 'nd' : (day % 10 === 3 && day !== 13) ? 'rd' : 'th';
+            return `${day}${suf} ${dt.toLocaleString('en-GB', { timeZone: 'Africa/Accra', month: 'short', year: 'numeric' })} ${dt.toLocaleString('en-US', { timeZone: 'Africa/Accra', hour: '2-digit', minute: '2-digit', hour12: true })}`;
+        };
+        const profile = getCompanyProfile();
+        const win = rd.window || {};
+        const meta = rd.meta || {};
+        const cd = rd.cash_drawer || {};
+        const ss = rd.sales_summary || {};
+        const rec = rd.receivables || {};
+        const pays = Array.isArray(rd.payments_collected) ? rd.payments_collected : [];
+        const prods = Array.isArray(rd.products_sold) ? rd.products_sold : [];
+        const brands = Array.isArray(rd.brands_sold) ? rd.brands_sold : [];
+        const pTot = rd.products_totals || { total_qty: 0, grand_total: 0 };
+        const bTot = rd.brands_totals || { total_qty: 0, grand_total: 0 };
+        const rangeLabel = `( ${fmtD(win.start_time)} - ${fmtD(win.end_time || new Date().toISOString())} )`;
+
+        const kvRow = (lbl, val, bold = false) => `<tr><td style="padding:${isMini ? '3px 2px' : '5px 8px'};border-bottom:1px solid ${isMini ? '#cbd5e1' : '#e2e8f0'};${bold ? 'font-weight:800;' : ''}">${escapeHtml(lbl)}</td><td style="padding:${isMini ? '3px 2px' : '5px 8px'};border-bottom:1px solid ${isMini ? '#cbd5e1' : '#e2e8f0'};text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap;${bold ? 'font-weight:800;' : 'font-weight:600;'}">${escapeHtml(fmtC(val))}</td></tr>`;
+
+        const sectionsHtml = `
+            <div class="sec">
+                <h3>Cash Drawer Summary</h3>
+                <table>
+                    ${kvRow('Opening Balance:', cd.opening_balance)}
+                    ${kvRow('(+) Cash Received (Sales):', cd.cash_sales)}
+                    ${kvRow('(+) Cash Received (Due Payment):', cd.cash_due_payments)}
+                    ${kvRow('(-) Cash Refunds:', cd.cash_refunds)}
+                    ${kvRow('(-) Cash Expenses:', cd.cash_expenses)}
+                    ${kvRow('Expected Cash in Drawer:', cd.expected_cash, true)}
+                </table>
+            </div>
+            <div class="sec">
+                <h3>Sales Summary</h3>
+                <table>
+                    ${kvRow('Gross Sales (Total Invoiced):', ss.gross_sales)}
+                    ${kvRow('(-) Total Refund:', ss.total_refund)}
+                    ${kvRow('Net Sales:', ss.net_sales, true)}
+                </table>
+            </div>
+            <div class="sec">
+                <h3>Payments Collected</h3>
+                ${pays.length ? `<table>${pays.map(p => kvRow(String(p.method || '').replace(/_/g, ' ').toUpperCase() + ':', p.amount)).join('')}</table>` : `<div class="muted">No data</div>`}
+            </div>
+            <div class="sec">
+                <h3>Outstanding Receivables</h3>
+                <table>
+                    ${kvRow('Gross Sales (Total Invoiced):', rec.gross_sales)}
+                    ${kvRow('(-) Total Collected:', rec.total_collected)}
+                    ${kvRow("(-) Due Collected (for this register's sales):", rec.due_collected_for_register)}
+                    ${kvRow('Pending from Customers:', rec.pending_from_customers, true)}
+                </table>
+            </div>`;
+
+        const detailsHtml = isMini ? `
+            <div class="sec">
+                <h3>Totals Summary</h3>
+                <table>
+                    <tr><td style="padding:3px 2px;border-bottom:1px solid #cbd5e1;">Products Sold (Qty):</td><td style="padding:3px 2px;border-bottom:1px solid #cbd5e1;text-align:right;font-weight:700;">${Number(pTot.total_qty || 0)}</td></tr>
+                    ${kvRow('Grand Total:', pTot.grand_total, true)}
+                </table>
+            </div>` : `
+            <div class="sec">
+                <h3>Details of products sold</h3>
+                <table class="grid">
+                    <thead><tr><th style="width:32px;">#</th><th>SKU</th><th>Product</th><th class="num">Quantity</th><th class="num">Total amount</th></tr></thead>
+                    <tbody>
+                        ${prods.length ? prods.map((p, i) => `<tr><td>${i + 1}</td><td>${escapeHtml(p.sku || '—')}</td><td>${escapeHtml(p.name)}</td><td class="num">${Number(p.quantity || 0)}</td><td class="num">${escapeHtml(fmtC(p.total_amount))}</td></tr>`).join('') : `<tr><td colspan="5" class="muted">No products sold</td></tr>`}
+                    </tbody>
+                    <tfoot><tr><td>#</td><td></td><td></td><td class="num">${Number(pTot.total_qty || 0)}</td><td class="num">Grand Total: ${escapeHtml(fmtC(pTot.grand_total))}</td></tr></tfoot>
+                </table>
+            </div>
+            <div class="sec">
+                <h3>Details of products sold (By Brand)</h3>
+                <table class="grid">
+                    <thead><tr><th style="width:32px;">#</th><th>Brands</th><th class="num">Quantity</th><th class="num">Total amount</th></tr></thead>
+                    <tbody>
+                        ${brands.length ? brands.map((b, i) => `<tr><td>${i + 1}</td><td>${escapeHtml(b.brand)}</td><td class="num">${Number(b.quantity || 0)}</td><td class="num">${escapeHtml(fmtC(b.total_amount))}</td></tr>`).join('') : `<tr><td colspan="4" class="muted">No brand data</td></tr>`}
+                    </tbody>
+                    <tfoot><tr><td>#</td><td></td><td class="num">${Number(bTot.total_qty || 0)}</td><td class="num">Grand Total: ${escapeHtml(fmtC(bTot.grand_total))}</td></tr></tfoot>
+                </table>
+            </div>`;
+
+        const docHtml = `<!DOCTYPE html><html><head><meta charset="UTF-8"><title>Register Details - ${isMini ? 'Mini' : 'Detailed'}</title>
+            <style>
+                @page { size: ${isMini ? '80mm auto' : 'A4 portrait'}; margin: ${isMini ? '3mm' : '12mm'}; }
+                * { box-sizing: border-box; }
+                body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: #0f172a; margin: 0; padding: ${isMini ? '6px' : '16px'}; font-size: ${isMini ? '11px' : '12px'}; }
+                .hdr { text-align: center; border-bottom: ${isMini ? '1px dashed #000' : '2px solid #273990'}; padding-bottom: 8px; margin-bottom: 10px; }
+                .hdr h1 { margin: 0; font-size: ${isMini ? '14px' : '19px'}; text-transform: uppercase; letter-spacing: 0.02em; }
+                .hdr .sub { font-size: ${isMini ? '10.5px' : '12px'}; color: #334155; margin-top: 2px; }
+                .hdr .title { display: inline-block; margin-top: 6px; padding: 2px 10px; border: 1.5px solid #0f172a; font-weight: 800; font-size: ${isMini ? '11px' : '12.5px'}; letter-spacing: 0.04em; }
+                .range { text-align: center; font-weight: 700; font-size: ${isMini ? '10.5px' : '12.5px'}; margin: 6px 0 10px; }
+                .sec { margin-bottom: ${isMini ? '8px' : '14px'}; page-break-inside: avoid; }
+                .sec h3 { margin: 0 0 4px; font-size: ${isMini ? '11px' : '13px'}; font-weight: 800; color: ${isMini ? '#000' : '#273990'}; border-bottom: ${isMini ? '1px solid #000' : '1px solid #cbd5e1'}; padding-bottom: 2px; }
+                table { width: 100%; border-collapse: collapse; }
+                table.grid th, table.grid td { border: 1px solid #cbd5e1; padding: 5px 7px; text-align: left; }
+                table.grid th { background: #f1f5f9; font-weight: 700; }
+                table.grid tfoot td { background: #f8fafc; font-weight: 800; }
+                .num { text-align: right !important; font-variant-numeric: tabular-nums; white-space: nowrap; }
+                .muted { color: #64748b; padding: 4px 0; font-size: 11px; }
+                .meta { margin-top: 12px; padding-top: 8px; border-top: ${isMini ? '1px dashed #000' : '1.5px solid #0f172a'}; font-size: ${isMini ? '10.5px' : '12px'}; line-height: 1.6; }
+                .sigs { display: flex; justify-content: space-between; gap: 20px; margin-top: ${isMini ? '18px' : '28px'}; font-size: 11px; }
+                .sig { flex: 1; border-top: 1px solid #475569; padding-top: 4px; text-align: center; }
+            </style></head><body>
+            <div class="hdr">
+                <h1>${escapeHtml(profile.name || 'OKWESIWA CO LTD')}</h1>
+                ${profile.address ? `<div class="sub">${escapeHtml(profile.address)}</div>` : ''}
+                ${profile.phone ? `<div class="sub">Tel: ${escapeHtml(profile.phone)}</div>` : ''}
+                <div class="title">${isMini ? 'REGISTER SUMMARY (MINI)' : 'REGISTER DETAILS (DETAILED STATEMENT)'}</div>
+            </div>
+            <div class="range">Register Details ${escapeHtml(rangeLabel)}</div>
+            ${sectionsHtml}
+            ${detailsHtml}
+            <div class="meta">
+                <div><strong>User:</strong> ${escapeHtml(meta.user_name || 'Staff')}</div>
+                <div><strong>Email:</strong> ${escapeHtml(meta.email || '—')}</div>
+                <div><strong>Business Location:</strong> ${escapeHtml(meta.business_location || '—')}</div>
+            </div>
+            <div class="sigs">
+                <div class="sig">Cashier Signature</div>
+                ${isMini ? '' : '<div class="sig">Manager / Supervisor</div>'}
+            </div>
+            </body></html>`;
+
+        try {
+            let frame = document.getElementById('okwRegisterPrintFrame');
+            if (frame) frame.remove();
+            frame = document.createElement('iframe');
+            frame.id = 'okwRegisterPrintFrame';
+            frame.setAttribute('aria-hidden', 'true');
+            frame.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden;pointer-events:none;';
+            document.body.appendChild(frame);
+            const doc = frame.contentDocument || frame.contentWindow.document;
+            doc.open();
+            doc.write(docHtml);
+            doc.close();
+            setTimeout(() => {
+                try { frame.contentWindow.focus(); frame.contentWindow.print(); } catch (_) {}
+            }, 160);
+        } catch (_) {
+            const w = window.open('', '_blank', 'width=900,height=700');
+            if (w) { w.document.open(); w.document.write(docHtml); w.document.close(); setTimeout(() => { try { w.print(); } catch (_) {} }, 200); }
+        }
+    }
+
     function directPrint(url) {
         if (!url) return;
         const fullUrl = String(url).includes('print=1')
@@ -2839,6 +2994,7 @@
         kpiCard,
         dateRangePicker,
         directPrint,
+        printRegisterDetails,
         filterDropdown,
         getCompanyProfile,
         getCompanyProfileAsync,

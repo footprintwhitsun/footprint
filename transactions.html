@@ -12,7 +12,7 @@
     <script src="/telemetry-guard.js"></script>
     <script src="/instant-nav.js"></script>
     <script src="/layout.js"></script>
-    <script src="/ui-components.js?v=30"></script>
+    <script src="/ui-components.js?v=32"></script>
     <link rel="stylesheet" href="/portal-skin.css?v=30">
     <style>
         .tx-kpis {
@@ -188,7 +188,8 @@
                 <p class="okw-page-subtitle">Cash drawer summary, sales breakdown, receivables, products &amp; brands sold, and shift receipts.</p>
             </div>
             <div class="okw-page-header-actions">
-                <button type="button" id="btnPrintReg" class="okw-btn okw-btn-outline"><i class="fas fa-print"></i> Print</button>
+                <button type="button" id="btnPrintRegMini" class="okw-btn okw-btn-outline"><i class="fas fa-receipt"></i> Print Mini</button>
+                <button type="button" id="btnPrintRegDetailed" class="okw-btn okw-btn-outline"><i class="fas fa-print"></i> Print Detailed</button>
                 <button type="button" id="btnRefreshTx" class="okw-btn okw-btn-outline"><i class="fas fa-sync-alt"></i> Refresh</button>
                 <a href="/pos" class="okw-btn okw-btn-primary" style="text-decoration:none;"><i class="fas fa-cash-register"></i> Open POS</a>
             </div>
@@ -482,10 +483,13 @@
             return `${n}${suf} ${monYr} ${tm}`;
         }
 
+        let lastRegisterDetails = null;
         function renderRegisterDetails(d) {
+            lastRegisterDetails = d;
             const host = document.getElementById('registerDetailsCard');
             if (!host) return;
             const win = d.window || {};
+            const meta = d.meta || {};
             const cd = d.cash_drawer || {};
             const ss = d.sales_summary || {};
             const rec = d.receivables || {};
@@ -496,7 +500,13 @@
             const bTot = d.brands_totals || { total_qty: 0, grand_total: 0 };
             const row = (lbl, val, bold = false) => `<tr><td style="padding:6px 8px;border-bottom:1px solid #f1f5f9;${bold ? 'font-weight:700;color:#0f172a;' : 'color:#334155;'}">${lbl}</td><td style="padding:6px 8px;border-bottom:1px solid #f1f5f9;text-align:right;font-variant-numeric:tabular-nums;${bold ? 'font-weight:800;color:#0f172a;' : 'font-weight:600;'}">${money(val)}</td></tr>`;
             host.innerHTML = `
-                <h2 style="margin:0 0 14px;font-size:16px;font-weight:800;color:#0f172a;">Register Details ( ${esc(fmtRegDate(win.start_time))} - ${esc(fmtRegDate(win.end_time || new Date().toISOString()))} )</h2>
+                <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;margin-bottom:14px;">
+                    <h2 style="margin:0;font-size:16px;font-weight:800;color:#0f172a;">Register Details ( ${esc(fmtRegDate(win.start_time))} - ${esc(fmtRegDate(win.end_time || new Date().toISOString()))} )</h2>
+                    <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                        <button type="button" class="okw-btn okw-btn-outline" id="regCardPrintMini" style="height:30px;font-size:12px;"><i class="fas fa-receipt"></i> Print Mini (Thermal)</button>
+                        <button type="button" class="okw-btn okw-btn-primary" id="regCardPrintDetailed" style="height:30px;font-size:12px;"><i class="fas fa-file-alt"></i> Print Detailed (Statement)</button>
+                    </div>
+                </div>
                 <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px;margin-bottom:16px;">
                     <div style="border:1px solid var(--edge,#e2e8f0);border-radius:10px;padding:12px;">
                         <h3 style="margin:0 0 8px;font-size:13.5px;font-weight:700;color:#273990;">Cash Drawer Summary</h3>
@@ -550,7 +560,14 @@
                             <tfoot><tr style="background:#f8fafc;font-weight:700;"><td style="padding:7px 8px;">#</td><td></td><td style="padding:7px 8px;text-align:right;">${Number(bTot.total_qty || 0)}</td><td style="padding:7px 8px;text-align:right;">Grand Total: ${money(bTot.grand_total)}</td></tr></tfoot>
                         </table>
                     </div>
+                </div>
+                <div style="margin-top:14px;padding:12px 14px;border-top:1px solid var(--edge,#e2e8f0);background:#f8fafc;border-radius:8px;font-size:12.5px;line-height:1.7;color:#0f172a;">
+                    <div><strong>User:</strong> ${esc(meta.user_name || 'Staff')}</div>
+                    <div><strong>Email:</strong> ${esc(meta.email || '—')}</div>
+                    <div><strong>Business Location:</strong> ${esc(meta.business_location || '—')}</div>
                 </div>`;
+            host.querySelector('#regCardPrintMini')?.addEventListener('click', () => OkwUI.printRegisterDetails(lastRegisterDetails, 'mini'));
+            host.querySelector('#regCardPrintDetailed')?.addEventListener('click', () => OkwUI.printRegisterDetails(lastRegisterDetails, 'detailed'));
         }
 
         async function loadRegisterDetails() {
@@ -560,7 +577,8 @@
             } catch (_) {}
         }
 
-        document.getElementById('btnPrintReg')?.addEventListener('click', () => window.print());
+        document.getElementById('btnPrintRegMini')?.addEventListener('click', () => lastRegisterDetails && OkwUI.printRegisterDetails(lastRegisterDetails, 'mini'));
+        document.getElementById('btnPrintRegDetailed')?.addEventListener('click', () => lastRegisterDetails && OkwUI.printRegisterDetails(lastRegisterDetails, 'detailed'));
         document.getElementById('btnRefreshTx').addEventListener('click', () => Promise.all([loadShiftInfo(), loadHistory(), loadRegisterDetails()]));
 
         loadShiftInfo().then(() => Promise.all([loadHistory(), loadRegisterDetails()]));

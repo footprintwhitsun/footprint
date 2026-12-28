@@ -8,7 +8,7 @@
     <link rel="stylesheet" href="/sidebar.css">
     <script src="/auth-guard.js"></script>
     <script src="/layout.js"></script>
-    <script src="/ui-components.js?v=30"></script>
+    <script src="/ui-components.js?v=32"></script>
     <style>
         .app-shell { display: flex; min-height: 100vh; }
         .main-content { flex: 1; margin-left: var(--sidebar-width); min-width: 0; display: flex; flex-direction: column; }
@@ -268,8 +268,114 @@
                 <button type="button" class="okw-btn okw-btn-primary" id="acc-add-btn">+ Add Account</button>
             </div>
             <div id="acc-kpis" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin-bottom:14px;"></div>
-            <div id="acc-tbl"></div>
+            <div id="acc-tbl" style="margin-bottom:22px;"></div>
+            <div class="okw-card" id="acc-breakdown-card" style="padding:16px;">
+                <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;margin-bottom:12px;">
+                    <div>
+                        <h3 style="margin:0;font-size:15px;font-weight:700;color:var(--brand,#273990);" id="acc-bd-title">Full Breakdown — All Payment Channels</h3>
+                        <div style="font-size:12px;color:var(--muted,#64748b);margin-top:2px;" id="acc-bd-sub">Shows every sale (including split-payment legs) that makes up Cash, MoMo, Card/Bank, and Credit totals.</div>
+                    </div>
+                    <div style="display:flex;flex-wrap:wrap;gap:6px;" id="acc-bd-pills">
+                        <button type="button" class="okw-btn okw-btn-primary" data-bd-m="all" style="height:28px;padding:0 10px;font-size:12px;">All</button>
+                        <button type="button" class="okw-btn okw-btn-outline" data-bd-m="cash" style="height:28px;padding:0 10px;font-size:12px;">Cash</button>
+                        <button type="button" class="okw-btn okw-btn-outline" data-bd-m="momo" style="height:28px;padding:0 10px;font-size:12px;">MoMo</button>
+                        <button type="button" class="okw-btn okw-btn-outline" data-bd-m="bank_card" style="height:28px;padding:0 10px;font-size:12px;">Card / Bank</button>
+                        <button type="button" class="okw-btn okw-btn-outline" data-bd-m="credit" style="height:28px;padding:0 10px;font-size:12px;">Credit</button>
+                        <button type="button" class="okw-btn okw-btn-outline" data-bd-m="split" style="height:28px;padding:0 10px;font-size:12px;">Split Legs</button>
+                    </div>
+                </div>
+                <div id="acc-bd-kpis" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;margin-bottom:12px;"></div>
+                <div id="acc-bd-tbl"></div>
+            </div>
         `;
+
+        let activeBdMethod = 'all';
+        const BD_LABELS = {
+            all: 'All Payment Channels',
+            cash: 'Cash Register / Drawer',
+            momo: 'Mobile Money (MoMo)',
+            bank_card: 'Card & Bank Transfer',
+            card: 'Card / POS Terminal',
+            bank_transfer: 'Bank Transfer',
+            credit: 'Credit Sales Receivable',
+            split: 'Split Payment Legs'
+        };
+
+        function syncBdPills() {
+            const box = document.getElementById('acc-bd-pills');
+            if (!box) return;
+            box.querySelectorAll('[data-bd-m]').forEach(btn => {
+                const match = btn.dataset.bdM === activeBdMethod;
+                btn.className = match ? 'okw-btn okw-btn-primary' : 'okw-btn okw-btn-outline';
+            });
+        }
+
+        async function loadBreakdown(methodOverride, scrollIntoView = false) {
+            if (methodOverride !== undefined) activeBdMethod = methodOverride || 'all';
+            syncBdPills();
+            const qs = new URLSearchParams();
+            const t = document.getElementById('acc-type-filter')?.value || '';
+            const f = document.getElementById('acc-from')?.value || '';
+            const to = document.getElementById('acc-to')?.value || '';
+            if (activeBdMethod && activeBdMethod !== 'all') qs.set('method', activeBdMethod);
+            else if (t) qs.set('type', t);
+            if (f && to) { qs.set('from', f); qs.set('to', to); }
+
+            const titleEl = document.getElementById('acc-bd-title');
+            if (titleEl) titleEl.textContent = `Full Breakdown — ${BD_LABELS[activeBdMethod] || activeBdMethod.toUpperCase()}`;
+            const bdTbl = document.getElementById('acc-bd-tbl');
+            if (bdTbl) bdTbl.innerHTML = OkwUI.pageSkeleton({ kpis: 0, rows: 4 });
+
+            const res = await apiFetch(`/api/accounts/breakdown?${qs.toString()}`, { headers });
+            const d = await res.json().catch(() => ({}));
+            OkwUI.warnIfPartial(d);
+            const entries = (d.entries || []).map(r => ({
+                ...r,
+                date_str: r.created_at ? new Date(r.created_at).toLocaleString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—'
+            }));
+
+            const bdKpis = document.getElementById('acc-bd-kpis');
+            if (bdKpis) {
+                bdKpis.innerHTML = [
+                    OkwUI.kpiCard({ label: 'Breakdown Entries', value: String(d.count || entries.length), tone: 'info' }),
+                    OkwUI.kpiCard({ label: 'Total Amount', value: fmt(d.total || 0), tone: 'primary' }),
+                    OkwUI.kpiCard({ label: 'Total Collected / Paid', value: fmt(d.totalPaid || 0), tone: 'success' }),
+                    OkwUI.kpiCard({ label: 'Balance Due (Owed)', value: fmt(d.totalDue || 0), tone: (d.totalDue || 0) > 0.005 ? 'warning' : 'info' })
+                ].join('');
+            }
+
+            OkwUI.dataTable('#acc-bd-tbl', {
+                disableAutoFilter: true,
+                columns: [
+                    {
+                        key: 'id',
+                        label: 'Action',
+                        render: (id) => `<a href="/receipt?id=${encodeURIComponent(id)}&print=1" class="okw-btn okw-btn-outline" style="height:26px;padding:0 9px;font-size:11.5px;text-decoration:none;display:inline-flex;align-items:center;">Receipt</a>`
+                    },
+                    { key: 'date_str', label: 'Date' },
+                    { key: 'receipt_number', label: 'Receipt #' },
+                    { key: 'method_label', label: 'Channel / Method', render: v => OkwUI.badge(v, /credit/i.test(v) ? 'warning' : (/momo|mobile/i.test(v) ? 'success' : 'info')) },
+                    { key: 'customer_name', label: 'Customer' },
+                    { key: 'store_location', label: 'Branch' },
+                    { key: 'cashier_name', label: 'Cashier' },
+                    { key: 'payment_status', label: 'Status', render: v => OkwUI.badge(v, v === 'Paid' ? 'success' : (v === 'Partial' ? 'warning' : 'danger')) },
+                    { key: 'items_summary', label: 'Items Sold' },
+                    { key: 'split_note', label: 'Source / Ref' },
+                    { key: 'amount', label: 'Amount', numeric: true, render: fmt },
+                    { key: 'paid_amount', label: 'Paid', numeric: true, render: fmt },
+                    { key: 'balance_due', label: 'Balance Due', numeric: true, render: fmt }
+                ],
+                rows: entries,
+                emptyText: 'No transactions match this channel and date filter.',
+                exportFilename: `okwesiwa-breakdown-${activeBdMethod}.xlsx`,
+                printTitle: `Account Breakdown — ${BD_LABELS[activeBdMethod] || activeBdMethod}`
+            });
+
+            if (scrollIntoView) {
+                const card = document.getElementById('acc-breakdown-card');
+                if (card) card.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            }
+        }
 
         async function loadAccountsTable() {
             const qs = new URLSearchParams();
@@ -288,7 +394,15 @@
                 OkwUI.kpiCard({ label: 'Active Accounts / Channels', value: String(rows.length), tone: 'info' })
             ].join('');
             OkwUI.dataTable('#acc-tbl', {
+                disableAutoFilter: true,
                 columns: [
+                    {
+                        key: 'payment_method',
+                        label: 'Action',
+                        render: (pm, r) => pm
+                            ? `<button type="button" class="okw-btn okw-btn-primary acc-view-bd" data-bd-method="${OkwUI.escapeHtml(pm)}" style="height:26px;padding:0 10px;font-size:11.5px;">View Breakdown</button>`
+                            : '<span style="color:#94a3b8;font-size:11.5px;">Manual</span>'
+                    },
                     { key: 'name', label: 'Account Name' },
                     { key: 'account_type', label: 'Account Type', render: v => OkwUI.badge(v, 'info') },
                     { key: 'source', label: 'Source', render: v => v || 'POS / Sales' },
@@ -296,13 +410,30 @@
                     { key: 'balance', label: 'Accumulated Balance', numeric: true, render: fmt }
                 ],
                 rows,
+                onRowClick: (r) => { if (r && r.payment_method) loadBreakdown(r.payment_method, true); },
                 exportFilename: 'okwesiwa-account-cash-report.xlsx',
                 printTitle: 'Account & Cash Report'
             });
+            const tblHost = document.getElementById('acc-tbl');
+            if (tblHost) {
+                tblHost.querySelectorAll('.acc-view-bd').forEach(btn => {
+                    btn.onclick = (e) => {
+                        e.stopPropagation();
+                        loadBreakdown(btn.dataset.bdMethod, true);
+                    };
+                });
+            }
+            loadBreakdown(activeBdMethod, false);
         }
 
+        const pillHost = document.getElementById('acc-bd-pills');
+        if (pillHost) {
+            pillHost.querySelectorAll('[data-bd-m]').forEach(btn => {
+                btn.onclick = () => loadBreakdown(btn.dataset.bdM, false);
+            });
+        }
         document.getElementById('acc-filter-go').onclick = loadAccountsTable;
-        document.getElementById('acc-type-filter').onchange = loadAccountsTable;
+        document.getElementById('acc-type-filter').onchange = () => { activeBdMethod = 'all'; loadAccountsTable(); };
         document.getElementById('acc-add-btn').onclick = async () => {
             const name = document.getElementById('acc-new-name').value.trim();
             const account_type = document.getElementById('acc-new-type').value;

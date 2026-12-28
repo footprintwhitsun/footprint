@@ -3310,11 +3310,30 @@ app.get('/api/shifts/register-details', authenticateToken, async (req, res) => {
         }
         const brandsSold = [...brandMap.values()].sort((a, b) => b.total_amount - a.total_amount);
 
+        let userMeta = { name: req.user.name || req.user.username || 'Staff', email: req.user.email || '', store_location: '' };
+        try {
+            const uRes = await pool.query(
+                `SELECT COALESCE(NULLIF(TRIM(name), ''), NULLIF(TRIM(username), ''), 'Staff') AS name,
+                        COALESCE(TRIM(email), '') AS email,
+                        COALESCE(TRIM(store_location), '') AS store_location
+                 FROM users WHERE id = $1 LIMIT 1`,
+                [targetUserId]
+            );
+            if (uRes.rows[0]) userMeta = uRes.rows[0];
+        } catch (_) {}
+        const firstTxLoc = txns.find(t => t && t.store_location)?.store_location || '';
+        const businessLocation = String((shift && shift.store_location) || firstTxLoc || userMeta.store_location || '').trim() || '—';
+
         const expectedCash = Number((openingBalance + cashSales + cashDuePayments - cashRefunds - cashExpenses).toFixed(2));
         const netSales = Number((grossSales - totalRefund).toFixed(2));
         const pendingFromCustomers = Math.max(0, Number((grossSales - totalCollected).toFixed(2)));
 
         res.json({
+            meta: {
+                user_name: userMeta.name || 'Staff',
+                email: userMeta.email || '—',
+                business_location: businessLocation
+            },
             window: { start_time: startTime, end_time: endTime, opening_balance: openingBalance, has_active_shift: Boolean(shift && !shift.end_time) },
             cash_drawer: {
                 opening_balance: Number(openingBalance.toFixed(2)),

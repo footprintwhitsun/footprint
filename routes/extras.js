@@ -376,6 +376,168 @@ router.get('/api/accounts', authenticateToken, async (req, res) => {
     res.json({ accounts: combined, paymentSummary: paymentAccounts, warnings: warnings() });
 });
 
+// 3b. Full itemized transaction breakdown for Cash / MoMo / Card / Bank / Credit / Split accounts
+router.get('/api/accounts/breakdown', authenticateToken, async (req, res) => {
+    if (!MANAGER_ROLES.includes((req.user.role || '').toLowerCase())) {
+        return res.status(403).json({ message: 'Manager or CEO access required' });
+    }
+    await ensurePhase6Schema();
+    const tenantId = req.user.tenant_id || 1;
+    const methodFilter = String(req.query.method || '').trim().toLowerCase();
+    const typeFilter = String(req.query.type || '').trim().toLowerCase();
+    const fromDate = req.query.from ? `${req.query.from} 00:00:00` : null;
+    const toDate = req.query.to ? `${req.query.to} 23:59:59.999` : null;
+
+    const params = [tenantId];
+    let dateSql = '';
+    if (fromDate && toDate) {
+        params.push(fromDate, toDate);
+        dateSql = ' AND t.created_at >= $2 AND t.created_at <= $3';
+    }
+
+    const txRows = await safeQuery(
+        `SELECT t.id, t.receipt_number, t.created_at, t.store_location, t.customer_name,
+                LOWER(COALESCE(NULLIF(t.payment_method, ''), 'cash')) AS payment_method,
+                COALESCE(t.total_amount, 0) AS total_amount,
+                COALESCE(t.paid_amount, 0) AS paid_amount,
+                COALESCE(t.balance_due, 0) AS balance_due,
+                COALESCE(t.status, 'completed') AS status,
+                t.payment_splits, t.items,
+                COALESCE(NULLIF(u.name, ''), NULLIF(u.username, ''), 'Staff') AS cashier_name
+         FROM transactions t
+         LEFT JOIN users u ON u.id = t.user_id
+         WHERE COALESCE(t.tenant_id, 1) = $1
+           AND COALESCE(t.is_return, false) = false
+           AND LOWER(COALESCE(t.status, '')) NOT IN ('deleted', 'voided', 'cancelled')${dateSql}
+         ORDER BY t.created_at DESC
+         LIMIT 2000`,
+        params
+    );
+
+    const METHOD_INFO = {
+        cash: { label: 'Cash', account_type: 'Cash' },
+        momo: { label: 'Mobile Money (MoMo)', account_type: 'Mobile Money' },
+        mobile_money: { label: 'Mobile Money (MoMo)', account_type: 'Mobile Money' },
+        card: { label: 'Card / POS Terminal', account_type: 'Bank / Card' },
+        bank_transfer: { label: 'Bank Transfer', account_type: 'Bank / Card' },
+        credit: { label: 'Credit Sale', account_type: 'Credit' },
+        store_credit: { label: 'Store Credit', account_type: 'Credit' },
+        split: { label: 'Split Payment', account_type: 'Split' }
+    };
+    const normalizeMethod = (m) => {
+        const s = String(m || 'cash').trim().toLowerCase();
+        if (s === 'mobile_money' || s === 'mobile money' || s === 'mtn momo' || s === 'vodafone cash' || s === 'airteltigo money') return 'momo';
+        if (s === 'bank' || s === 'bank transfer') return 'bank_transfer';
+        return s || 'cash';
+    };
+    const matchesFilters = (rawMethod, acctType) => {
+        const normM = normalizeMethod(rawMethod);
+        if (methodFilter && methodFilter !== 'all') {
+            if (methodFilter === 'momo' && normM !== 'momo') return false;
+            else if (methodFilter === 'bank_card' && !['card', 'bank_transfer'].includes(normM)) return false;
+            else if (methodFilter === 'credit' && !['credit', 'store_credit'].includes(normM)) return false;
+            else if (!['momo', 'bank_card', 'credit'].includes(methodFilter) && normM !== normalizeMethod(methodFilter)) return false;
+        }
+        if (typeFilter) {
+            const nt = String(acctType || '').toLowerCase();
+            if (typeFilter === 'bank / card' || typeFilter === 'bank') return nt.includes('bank') || nt.includes('card');
+            if (typeFilter === 'mobile money' || typeFilter === 'momo') return nt.includes('momo') || nt.includes('mobile');
+            if (nt !== typeFilter) return false;
+        }
+        return true;
+    };
+
+    const parseJsonSafe = (v, fallback) => {
+        if (Array.isArray(v)) return v;
+        if (typeof v === 'string') { try { return JSON.parse(v || '[]'); } catch (_) { return fallback; } }
+        return fallback;
+    };
+
+    const entries = [];
+    for (const t of txRows) {
+        const itemsArr = parseJsonSafe(t.items, []);
+        const itemsSummary = itemsArr.length
+            ? itemsArr.slice(0, 3).map(it => `${Number(it.qty ?? it.quantity ?? 1)}× ${it.name || it.barcode || 'Item'}`).join(', ')
+              + (itemsArr.length > 3 ? ` (+${itemsArr.length - 3} more)` : '')
+            : '—';
+        const splits = parseJsonSafe(t.payment_splits, []).filter(s => s && Number(s.amount || 0) > 0);
+        const totalAmt = Number(t.total_amount || 0);
+        const paidAmt = Number(t.paid_amount || 0);
+        const dueAmt = Math.max(0, Number(t.balance_due || 0));
+        const payStatus = dueAmt <= 0.005 ? 'Paid' : (paidAmt > 0.005 ? 'Partial' : 'Due');
+        const baseMethod = normalizeMethod(t.payment_method);
+
+        if (splits.length > 0 && (baseMethod === 'split' || splits.length > 1)) {
+            for (const sp of splits) {
+                const spMethod = normalizeMethod(sp.method);
+                const info = METHOD_INFO[spMethod] || { label: spMethod.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase()), account_type: 'Other' };
+                const spAmt = Number(sp.amount || 0);
+                // If user filters specifically for 'split', show every leg of split payments
+                const ok = methodFilter === 'split' ? true : matchesFilters(spMethod, info.account_type);
+                if (!ok) continue;
+                entries.push({
+                    id: t.id,
+                    entry_id: `${t.id}-${spMethod}-${entries.length}`,
+                    created_at: t.created_at,
+                    receipt_number: t.receipt_number || `#${t.id}`,
+                    method: spMethod,
+                    method_label: info.label,
+                    account_type: info.account_type,
+                    is_split: true,
+                    split_note: sp.reference ? `Split · Ref: ${sp.reference}` : `Split (${splits.length} parts)`,
+                    customer_name: t.customer_name || 'Walk-In Customer',
+                    store_location: t.store_location || '—',
+                    cashier_name: t.cashier_name || 'Staff',
+                    payment_status: payStatus,
+                    items_summary: itemsSummary,
+                    amount: spAmt,
+                    paid_amount: spMethod === 'credit' ? 0 : spAmt,
+                    balance_due: spMethod === 'credit' ? Math.min(dueAmt || spAmt, spAmt) : 0,
+                    txn_total: totalAmt
+                });
+            }
+        } else {
+            const info = METHOD_INFO[baseMethod] || { label: baseMethod.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase()), account_type: 'Other' };
+            if (!matchesFilters(baseMethod, info.account_type)) continue;
+            entries.push({
+                id: t.id,
+                entry_id: `${t.id}`,
+                created_at: t.created_at,
+                receipt_number: t.receipt_number || `#${t.id}`,
+                method: baseMethod,
+                method_label: info.label,
+                account_type: info.account_type,
+                is_split: false,
+                split_note: 'Direct',
+                customer_name: t.customer_name || 'Walk-In Customer',
+                store_location: t.store_location || '—',
+                cashier_name: t.cashier_name || 'Staff',
+                payment_status: payStatus,
+                items_summary: itemsSummary,
+                amount: totalAmt,
+                paid_amount: (paidAmt <= 0 && payStatus === 'Paid' && totalAmt > 0) ? totalAmt : paidAmt,
+                balance_due: dueAmt,
+                txn_total: totalAmt
+            });
+        }
+    }
+
+    const total = Number(entries.reduce((s, r) => s + Number(r.amount || 0), 0).toFixed(2));
+    const totalPaid = Number(entries.reduce((s, r) => s + Number(r.paid_amount || 0), 0).toFixed(2));
+    const totalDue = Number(entries.reduce((s, r) => s + Number(r.balance_due || 0), 0).toFixed(2));
+
+    res.json({
+        method: methodFilter || 'all',
+        type: typeFilter || '',
+        count: entries.length,
+        total,
+        totalPaid,
+        totalDue,
+        entries,
+        warnings: warnings()
+    });
+});
+
 router.post('/api/accounts', authenticateToken, async (req, res) => {
     if (!MANAGER_ROLES.includes((req.user.role || '').toLowerCase())) {
         return res.status(403).json({ message: 'Manager or CEO access required' });
