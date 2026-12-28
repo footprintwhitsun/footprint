@@ -12,7 +12,7 @@
     <script src="/telemetry-guard.js"></script>
     <script src="/instant-nav.js"></script>
     <script src="/layout.js"></script>
-    <script src="/ui-components.js?v=20"></script>
+    <script src="/ui-components.js?v=26"></script>
     <link rel="stylesheet" href="/portal-skin.css">
     <style>
         .tx-kpis {
@@ -452,8 +452,9 @@
             const btn = e.target.closest('[data-reprint]');
             if (!btn) return;
             const ref = btn.getAttribute('data-reprint');
-            const receiptUrl = `/receipt?id=${encodeURIComponent(ref)}`;
-            if (window.self !== window.top) window.open(receiptUrl, '_blank');
+            const receiptUrl = `/receipt?id=${encodeURIComponent(ref)}&print=1`;
+            if (window.OkwUI && typeof OkwUI.directPrint === 'function') OkwUI.directPrint(receiptUrl);
+            else if (window.self !== window.top) window.open(receiptUrl, '_blank');
             else window.location.href = receiptUrl;
         });
 

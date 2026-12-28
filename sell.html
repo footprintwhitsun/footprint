@@ -10,7 +10,7 @@
     <script data-lazy-src="/vendor/xlsx-0.20.2.full.min.js"></script>
     <script src="/auth-guard.js"></script>
     <script src="/layout.js"></script>
-    <script src="/ui-components.js?v=20"></script>
+    <script src="/ui-components.js?v=26"></script>
     <style>
         .app-shell { display: flex; min-height: 100vh; }
         .main-content { flex: 1; margin-left: var(--sidebar-width); min-width: 0; display: flex; flex-direction: column; }
@@ -275,7 +275,11 @@
 
     function printSaleInvoice(row) {
         if (!row || !row.id) return;
-        window.open(`/receipt?id=${encodeURIComponent(row.id)}&as=invoice&print=1`, '_blank', 'noopener');
+        if (window.OkwUI && typeof OkwUI.directPrint === 'function') {
+            OkwUI.directPrint(`/receipt?id=${encodeURIComponent(row.id)}&as=invoice&print=1`);
+        } else {
+            window.open(`/receipt?id=${encodeURIComponent(row.id)}&as=invoice&print=1`, '_blank', 'noopener');
+        }
     }
 
     async function handleEditSaleAction(row) {
@@ -2069,7 +2073,11 @@
         });
 
         const openQuotePrint = (q) => {
-            window.open(`/receipt?quote=${encodeURIComponent(q.id)}&print=1`, '_blank', 'noopener');
+            if (window.OkwUI && typeof OkwUI.directPrint === 'function') {
+                OkwUI.directPrint(`/receipt?quote=${encodeURIComponent(q.id)}&print=1`);
+            } else {
+                window.open(`/receipt?quote=${encodeURIComponent(q.id)}&print=1`, '_blank', 'noopener');
+            }
         };
 
         const openQuoteActionMenu = (btn, q) => {

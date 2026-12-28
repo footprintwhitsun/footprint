@@ -864,8 +864,13 @@
                     `;
                 }
 
-                if (new URLSearchParams(location.search).get('print') === '1') {
-                    setTimeout(() => window.print(), 400);
+                const rParams = new URLSearchParams(location.search);
+                if (rParams.get('print') === '1') {
+                    const isDirect = rParams.get('direct') === '1';
+                    setTimeout(() => {
+                        try { window.focus(); } catch (_) { }
+                        window.print();
+                    }, isDirect ? 180 : 400);
                 }
 
             } catch (e) {

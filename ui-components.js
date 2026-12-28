@@ -618,6 +618,42 @@
      * Opens a clean, branded printable detail modal for any clicked item/record
      * (Purchase Order, Draft, Sale, Quotation, or any table row).
      */
+    function directPrint(url) {
+        if (!url) return;
+        const fullUrl = String(url).includes('print=1')
+            ? (String(url).includes('direct=1') ? String(url) : String(url) + (String(url).includes('?') ? '&' : '?') + 'direct=1')
+            : String(url) + (String(url).includes('?') ? '&' : '?') + 'print=1&direct=1';
+        try {
+            let frame = document.getElementById('okwDirectPrintFrame');
+            if (frame) frame.remove();
+            frame = document.createElement('iframe');
+            frame.id = 'okwDirectPrintFrame';
+            frame.setAttribute('aria-hidden', 'true');
+            frame.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden;pointer-events:none;';
+            frame.src = fullUrl;
+            document.body.appendChild(frame);
+            if (typeof toast === 'function') toast('Opening print dialog...', 'info');
+        } catch (_) {
+            window.open(fullUrl, '_blank', 'noopener');
+        }
+    }
+
+    // Intercept every /receipt?...print=1 link across ALL pages so receipts, invoices, credit sales & quotations
+    // open the machine print dialog directly without spawning a preview tab first.
+    if (!global.__okwDirectPrintBound) {
+        global.__okwDirectPrintBound = true;
+        document.addEventListener('click', (e) => {
+            const a = e.target && e.target.closest ? e.target.closest('a[href*="/receipt?"]') : null;
+            if (!a) return;
+            const href = a.getAttribute('href') || '';
+            if (!/print=1/i.test(href)) return;
+            if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+            e.preventDefault();
+            e.stopPropagation();
+            directPrint(href);
+        }, true);
+    }
+
     async function openPrintableRecord(opts = {}) {
         const prev = document.getElementById('okw-printable-record-modal');
         if (prev) prev.remove();
@@ -2584,6 +2620,7 @@
         badge,
         kpiCard,
         dateRangePicker,
+        directPrint,
         filterDropdown,
         getCompanyProfile,
         getCompanyProfileAsync,

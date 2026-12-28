@@ -938,8 +938,10 @@
                     const txId = (data.transaction && data.transaction.id) || data.transaction_id || data.receipt_number;
                     if (typeof window.handlePostPayment === 'function' && txId) {
                         window.handlePostPayment(txId, 'split', grandTotal);
+                    } else if (txId && window.OkwUI && typeof OkwUI.directPrint === 'function') {
+                        OkwUI.directPrint('/receipt?id=' + encodeURIComponent(txId) + '&print=1');
                     } else if (txId) {
-                        window.location.href = '/receipt?id=' + encodeURIComponent(txId);
+                        window.location.href = '/receipt?id=' + encodeURIComponent(txId) + '&print=1';
                     }
                 } else {
                     OkwUI.toast(data.message || 'Checkout failed', 'danger');

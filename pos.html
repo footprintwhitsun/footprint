@@ -23,7 +23,7 @@
     <script src="offline-queue.js"></script>
     <script src="auth-guard.js"></script>
     <link rel="stylesheet" href="/tokens.css">
-    <script src="/ui-components.js?v=20"></script>
+    <script src="/ui-components.js?v=26"></script>
     <script src="/pos-upgrade.js?v=22"></script>
     <script>
         (function () {
@@ -5152,15 +5152,28 @@
         }
 
         let lastTransactionId = null;
+        function directPrintReceipt(id) {
+            if (!id) return;
+            const url = `/receipt?id=${encodeURIComponent(id)}&print=1&direct=1`;
+            try {
+                let frame = document.getElementById('okwDirectPrintFrame');
+                if (frame) frame.remove();
+                frame = document.createElement('iframe');
+                frame.id = 'okwDirectPrintFrame';
+                frame.setAttribute('aria-hidden', 'true');
+                frame.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden;pointer-events:none;';
+                frame.src = url;
+                document.body.appendChild(frame);
+            } catch (_) {
+                window.open(url, '_blank', 'noopener');
+            }
+        }
+
         function handlePostPayment(id, method = '', total = null) {
             lastTransactionId = id;
             emitCustomerDisplay({ type: 'TRANSACTION_COMPLETE', method, total });
 
-            const modal = document.getElementById('receiptPromptModal');
-            const title = modal.querySelector('h3');
             const isReturn = cart.some(item => item.returnMode);
-
-            title.textContent = isReturn ? "Return Successful!" : "Sale Successful!";
             if (!isReturn && window.okwActiveDraft) {
                 const soldDraft = window.okwActiveDraft;
                 window.okwActiveDraft = null;
@@ -5169,8 +5182,20 @@
                 updateParkedCount();
                 deleteParkedOnServer(soldDraft);
             }
-            notify(isReturn ? "Return Processed Successfully!" : "Transaction Completed Successfully!", "success");
-            document.getElementById('receiptPromptModal').classList.add('active');
+            notify(isReturn ? "Return Processed — Printing receipt..." : "Sale Completed — Printing receipt...", "success");
+
+            // Skip preview modal: trigger machine print dialog directly via hidden same-origin iframe
+            directPrintReceipt(id);
+
+            // Reset till immediately for the next customer
+            if (typeof clearCart === 'function') clearCart();
+            document.querySelectorAll('.actions .btn').forEach(btn => {
+                btn.disabled = false;
+                btn.style.opacity = '1';
+            });
+            if (typeof refreshProducts === 'function') refreshProducts();
+            const bc = document.getElementById('barcodeInput');
+            if (bc) setTimeout(() => bc.focus(), 100);
         }
 
         /* CREDIT SALE LOGIC */
