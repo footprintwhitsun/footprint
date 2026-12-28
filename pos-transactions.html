@@ -12,8 +12,8 @@
     <script src="/telemetry-guard.js"></script>
     <script src="/instant-nav.js"></script>
     <script src="/layout.js"></script>
-    <script src="/ui-components.js?v=26"></script>
-    <link rel="stylesheet" href="/portal-skin.css">
+    <script src="/ui-components.js?v=28"></script>
+    <link rel="stylesheet" href="/portal-skin.css?v=28">
     <script src="/okw-events.js"></script>
     <style>
         .pt-kpis {
@@ -114,22 +114,44 @@
 
         <div class="pt-toolbar">
             <input type="search" id="ptSearch" class="okw-input" placeholder="Search receipt #, customer, item, or cashier...">
-            <select id="ptStatus" class="okw-select" aria-label="Payment Status">
-                <option value="all">All Statuses</option>
-                <option value="paid">Paid</option>
-                <option value="due">Due</option>
-                <option value="partial">Partial</option>
-            </select>
-            <select id="ptMethod" class="okw-select" aria-label="Payment Method">
-                <option value="">All Methods</option>
-                <option value="cash">Cash</option>
-                <option value="momo">Mobile Money</option>
-                <option value="card">Card</option>
-                <option value="credit">Credit</option>
-                <option value="split">Multiple / Split</option>
-            </select>
-            <div id="pt-date-picker"></div>
         </div>
+        <details class="okw-cfilter" id="pt-cfilter">
+            <summary class="okw-cfilter-sum">
+                <span class="okw-cfilter-left">&#9776; Filters <span class="okw-cfilter-badge" id="ptFilterBadge">0</span></span>
+                <span class="okw-cfilter-chev">&#9662;</span>
+            </summary>
+            <div class="okw-cfilter-body">
+                <div class="okw-cfilter-grid">
+                    <div class="okw-cfilter-field">
+                        <label for="ptStatus">Payment Status:</label>
+                        <select id="ptStatus" class="okw-select" aria-label="Payment Status">
+                            <option value="all">All Statuses</option>
+                            <option value="paid">Paid</option>
+                            <option value="due">Due</option>
+                            <option value="partial">Partial</option>
+                        </select>
+                    </div>
+                    <div class="okw-cfilter-field">
+                        <label for="ptMethod">Payment Method:</label>
+                        <select id="ptMethod" class="okw-select" aria-label="Payment Method">
+                            <option value="">All Methods</option>
+                            <option value="cash">Cash</option>
+                            <option value="momo">Mobile Money</option>
+                            <option value="card">Card</option>
+                            <option value="credit">Credit</option>
+                            <option value="split">Multiple / Split</option>
+                        </select>
+                    </div>
+                    <div class="okw-cfilter-field">
+                        <label>Date Range:</label>
+                        <div id="pt-date-picker"></div>
+                    </div>
+                </div>
+                <div class="okw-cfilter-foot">
+                    <button type="button" class="okw-btn okw-btn-outline" id="ptFilterReset" style="height:30px;font-size:12px;">Reset Filters</button>
+                </div>
+            </div>
+        </details>
 
         <div id="ptTableHost"></div>
     </main>
@@ -327,12 +349,32 @@
             }
         }
 
+        function updatePtFilterBadge() {
+            const badge = document.getElementById('ptFilterBadge');
+            if (!badge) return;
+            let n = 0;
+            if (document.getElementById('ptStatus').value !== 'all') n++;
+            if (document.getElementById('ptMethod').value) n++;
+            if (dateRange.preset !== 'all') n++;
+            badge.textContent = String(n);
+            badge.classList.toggle('has-active', n > 0);
+        }
+
         if (window.OkwUI && typeof OkwUI.dateRangePicker === 'function') {
-            OkwUI.dateRangePicker('#pt-date-picker', (r) => { dateRange = r; render(); }, { defaultPreset: 'all' });
+            OkwUI.dateRangePicker('#pt-date-picker', (r) => { dateRange = r; updatePtFilterBadge(); render(); }, { defaultPreset: 'all' });
         }
         document.getElementById('ptSearch').addEventListener('input', render);
-        document.getElementById('ptStatus').addEventListener('change', render);
-        document.getElementById('ptMethod').addEventListener('change', render);
+        document.getElementById('ptStatus').addEventListener('change', () => { updatePtFilterBadge(); render(); });
+        document.getElementById('ptMethod').addEventListener('change', () => { updatePtFilterBadge(); render(); });
+        document.getElementById('ptFilterReset').addEventListener('click', () => {
+            document.getElementById('ptStatus').value = 'all';
+            document.getElementById('ptMethod').value = '';
+            dateRange = { from: '', to: '', preset: 'all' };
+            const pSel = document.querySelector('#pt-date-picker [data-preset]');
+            if (pSel) { pSel.value = 'all'; pSel.dispatchEvent(new Event('change')); }
+            updatePtFilterBadge();
+            render();
+        });
         document.getElementById('ptRefresh').addEventListener('click', load);
 
         load();

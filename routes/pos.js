@@ -292,29 +292,63 @@ router.get('/api/pos/search', authenticateToken, async (req, res) => {
     }
 });
 
-// 2. Customer search & quick-add
+// 2. Customer search & quick-add (includes live balance due / open credit sales)
 router.get('/api/pos/customers/search', authenticateToken, requireRole(PAGE_ROLES.STAFF_ALL), async (req, res) => {
     try {
         await ensurePosPhase2Schema();
         const q = (req.query.q || '').trim();
-        const params = [req.user.tenant_id || 1];
+        const owingOnly = String(req.query.owing || '') === '1';
+        const tenantId = req.user.tenant_id || 1;
+        const params = [tenantId];
         let where = `WHERE COALESCE(tenant_id, 1) = $1 AND deleted_at IS NULL`;
         if (q) {
             params.push(`%${q}%`);
             where += ` AND (LOWER(name) LIKE LOWER($2) OR LOWER(COALESCE(phone,'')) LIKE LOWER($2) OR LOWER(COALESCE(company_name,'')) LIKE LOWER($2))`;
         }
-        const result = await pool.query(
-            `SELECT id, name, phone, email, account_number, credit_limit, current_balance,
-                    COALESCE(customer_type, 'Walk-in') AS customer_type,
-                    COALESCE(company_name, '') AS company_name,
-                    COALESCE(site_location, '') AS site_location,
-                    COALESCE(price_group, 'retail') AS price_group,
-                    COALESCE(store_credit, 0) AS store_credit
-             FROM customers ${where}
-             ORDER BY name ASC LIMIT 25`,
-            params
-        );
-        res.json({ customers: result.rows });
+        let rows;
+        try {
+            const sql = `
+                SELECT c.id, c.name, c.phone, c.email, c.account_number, c.credit_limit,
+                       COALESCE(c.current_balance, 0) AS current_balance,
+                       GREATEST(COALESCE(c.current_balance, 0), COALESCE(cs.open_due, 0)) AS due_amount,
+                       COALESCE(cs.open_count, 0)::int AS open_due_count,
+                       COALESCE(c.customer_type, 'Walk-in') AS customer_type,
+                       COALESCE(c.company_name, '') AS company_name,
+                       COALESCE(c.site_location, '') AS site_location,
+                       COALESCE(c.price_group, 'retail') AS price_group,
+                       COALESCE(c.store_credit, 0) AS store_credit
+                FROM (SELECT * FROM customers ${where}) c
+                LEFT JOIN (
+                    SELECT customer_id,
+                           SUM(GREATEST(COALESCE(balance_due, 0), 0)) AS open_due,
+                           COUNT(*) FILTER (WHERE COALESCE(balance_due, 0) > 0.009) AS open_count
+                    FROM credit_sales
+                    WHERE COALESCE(tenant_id, 1) = $1
+                    GROUP BY customer_id
+                ) cs ON cs.customer_id = c.id
+                ${owingOnly ? 'WHERE GREATEST(COALESCE(c.current_balance, 0), COALESCE(cs.open_due, 0)) > 0.009' : ''}
+                ORDER BY ${owingOnly ? 'due_amount DESC, c.name ASC' : 'c.name ASC'} LIMIT ${owingOnly ? 50 : 25}`;
+            const result = await pool.query(sql, params);
+            rows = result.rows;
+        } catch (_) {
+            const result = await pool.query(
+                `SELECT id, name, phone, email, account_number, credit_limit,
+                        COALESCE(current_balance, 0) AS current_balance,
+                        COALESCE(current_balance, 0) AS due_amount,
+                        0::int AS open_due_count,
+                        COALESCE(customer_type, 'Walk-in') AS customer_type,
+                        COALESCE(company_name, '') AS company_name,
+                        COALESCE(site_location, '') AS site_location,
+                        COALESCE(price_group, 'retail') AS price_group,
+                        COALESCE(store_credit, 0) AS store_credit
+                 FROM customers ${where}
+                 ${owingOnly ? 'AND COALESCE(current_balance, 0) > 0.009' : ''}
+                 ORDER BY ${owingOnly ? 'current_balance DESC, name ASC' : 'name ASC'} LIMIT ${owingOnly ? 50 : 25}`,
+                params
+            );
+            rows = result.rows;
+        }
+        res.json({ customers: rows });
     } catch (err) {
         res.status(500).json({ message: 'Failed to search customers' });
     }

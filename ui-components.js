@@ -596,20 +596,21 @@
     }
 
     /**
-     * Builds a right-aligned "Filters" dropdown popover (<details class="okw-menu okw-filter-menu">).
-     * Returns HTML string ready to inject into any toolbar.
+     * Builds a collapsed-by-default collapsible "Filters" panel (<details class="okw-cfilter okw-cfilter-bar">).
+     * Returns HTML string ready to inject into any hub toolbar or page header.
      */
     function filterDropdown({ label = 'Filters', contentHtml = '', id = '' } = {}) {
-        bindMenuOutsideClose();
         const idAttr = id ? ` id="${escapeHtml(id)}"` : '';
         return `
-            <details class="okw-menu okw-filter-menu"${idAttr}>
-                <summary class="okw-btn okw-btn-outline">
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="margin-right:6px;"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg>
-                    <span>${escapeHtml(label)}</span>
+            <details class="okw-cfilter okw-cfilter-bar"${idAttr}>
+                <summary class="okw-cfilter-sum">
+                    <span class="okw-cfilter-left">&#9776; ${escapeHtml(label)}</span>
+                    <span class="okw-cfilter-chev">&#9662;</span>
                 </summary>
-                <div class="okw-menu-list okw-filter-popover">
-                    ${contentHtml}
+                <div class="okw-cfilter-body">
+                    <div class="okw-cfilter-grid">
+                        ${contentHtml}
+                    </div>
                 </div>
             </details>`;
     }
@@ -1340,10 +1341,51 @@
         let sortDir = 1;
         let page = 1;
         const hiddenKeys = new Set();
+        const colFilters = {};
+        let dateFilterFrom = '';
+        let dateFilterTo = '';
+
+        // Auto-detect collapsible filterable columns from real table metadata (skip when custom panel provided)
+        const AUTO_FILTER_RX = /^(business location|location|branch|store|customer|customer name|supplier|supplier name|client|client name|payment status|status|payment method|method|user|added by|cashier|staff|sold by|shipping status|category|brand|role|type|tier|source|sources|subscription|subscriptions)$/i;
+        const dateColObj = columns.find(c => /\b(date|created|time)\b/i.test(String(c.label || '')) && !/update|expiry|due/i.test(String(c.label || '')));
+        const autoFilterCols = opts.disableAutoFilter ? [] : columns.filter(c => {
+            const lbl = String(c.label || '').trim();
+            if (!AUTO_FILTER_RX.test(lbl)) return false;
+            const vals = new Set(rows.map(r => String(r[c.key] ?? '').trim()).filter(v => v && v !== '—' && v !== '-'));
+            return vals.size >= 1 && vals.size <= 120;
+        }).slice(0, 8);
+        const showAutoFilter = !opts.disableAutoFilter && (autoFilterCols.length > 0 || Boolean(dateColObj)) && rows.length > 0;
+        const autoFilterHtml = showAutoFilter ? `
+            <details class="okw-cfilter" data-auto-cfilter>
+                <summary class="okw-cfilter-sum">
+                    <span class="okw-cfilter-left">&#9776; Filters <span class="okw-cfilter-badge" data-cf-badge>0</span></span>
+                    <span class="okw-cfilter-chev">&#9662;</span>
+                </summary>
+                <div class="okw-cfilter-body">
+                    <div class="okw-cfilter-grid">
+                        ${autoFilterCols.map(c => {
+                            const vals = [...new Set(rows.map(r => String(r[c.key] ?? '').trim()).filter(v => v && v !== '—' && v !== '-'))].sort((a, b) => a.localeCompare(b));
+                            return `<div class="okw-cfilter-field">
+                                <label>${escapeHtml(c.label)}:</label>
+                                <select class="okw-select" data-cf-key="${escapeHtml(c.key)}">
+                                    <option value="">All</option>
+                                    ${vals.map(v => `<option value="${escapeHtml(v)}">${escapeHtml(v)}</option>`).join('')}
+                                </select>
+                            </div>`;
+                        }).join('')}
+                        ${dateColObj ? `<div class="okw-cfilter-field"><label>Date Range:</label><div data-cf-date></div></div>` : ''}
+                    </div>
+                    <div class="okw-cfilter-foot">
+                        <button type="button" class="okw-btn okw-btn-outline" data-cf-reset style="height:30px;font-size:12px;">Reset Filters</button>
+                    </div>
+                </div>
+            </details>
+        ` : '';
 
         const getVisibleCols = () => columns.filter(c => !hiddenKeys.has(c.key));
 
         el.innerHTML = `
+            ${autoFilterHtml}
             <div class="okw-dt-bar" style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px;">
                 <input type="search" class="okw-input" data-search placeholder="${escapeHtml(searchPlaceholder)}" style="min-width:220px;flex:1;max-width:340px;height:36px;">
                 <div class="okw-dt-actions" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;position:relative;">
@@ -1419,9 +1461,23 @@
         function getFiltered() {
             const q = query.trim().toLowerCase();
             const visCols = getVisibleCols();
-            let list = !q ? [...rows] : rows.filter(r =>
-                visCols.some(c => String(r[c.key] ?? '').toLowerCase().includes(q))
-            );
+            let list = rows.filter(r => {
+                if (q && !visCols.some(c => String(r[c.key] ?? '').toLowerCase().includes(q))) return false;
+                for (const [fk, fv] of Object.entries(colFilters)) {
+                    if (fv && String(r[fk] ?? '').trim() !== fv) return false;
+                }
+                if (dateColObj && (dateFilterFrom || dateFilterTo)) {
+                    const rawD = String(r[dateColObj.key] ?? r.created_at ?? '').trim();
+                    const isoM = rawD.match(/(\d{4})-(\d{2})-(\d{2})/);
+                    const gbM = !isoM ? rawD.match(/(\d{2})\/(\d{2})\/(\d{4})/) : null;
+                    const ds = isoM ? `${isoM[1]}-${isoM[2]}-${isoM[3]}` : (gbM ? `${gbM[3]}-${gbM[2]}-${gbM[1]}` : '');
+                    if (ds) {
+                        if (dateFilterFrom && ds < dateFilterFrom) return false;
+                        if (dateFilterTo && ds > dateFilterTo) return false;
+                    }
+                }
+                return true;
+            });
             if (sortKey) {
                 list.sort((a, b) => {
                     const av = a[sortKey] ?? '';
@@ -1532,6 +1588,49 @@
         }
 
         searchIn.addEventListener('input', () => { query = searchIn.value; page = 1; render(); });
+
+        const cfBox = el.querySelector('[data-auto-cfilter]');
+        if (cfBox) {
+            const cfBadge = cfBox.querySelector('[data-cf-badge]');
+            const updateCfBadge = () => {
+                const cnt = Object.values(colFilters).filter(Boolean).length + ((dateFilterFrom || dateFilterTo) ? 1 : 0);
+                if (cfBadge) {
+                    cfBadge.textContent = String(cnt);
+                    cfBadge.classList.toggle('has-active', cnt > 0);
+                }
+            };
+            cfBox.querySelectorAll('[data-cf-key]').forEach(sel => {
+                sel.addEventListener('change', () => {
+                    colFilters[sel.dataset.cfKey] = sel.value;
+                    page = 1;
+                    updateCfBadge();
+                    render();
+                });
+            });
+            const cfDateEl = cfBox.querySelector('[data-cf-date]');
+            if (cfDateEl) {
+                dateRangePicker(cfDateEl, (r) => {
+                    if (r.preset === 'all') { dateFilterFrom = ''; dateFilterTo = ''; }
+                    else { dateFilterFrom = r.from || ''; dateFilterTo = r.to || ''; }
+                    page = 1;
+                    updateCfBadge();
+                    render();
+                }, { defaultPreset: 'all' });
+            }
+            const cfReset = cfBox.querySelector('[data-cf-reset]');
+            if (cfReset) {
+                cfReset.addEventListener('click', () => {
+                    Object.keys(colFilters).forEach(k => delete colFilters[k]);
+                    dateFilterFrom = ''; dateFilterTo = '';
+                    cfBox.querySelectorAll('[data-cf-key]').forEach(sel => { sel.value = ''; });
+                    const pSel = cfBox.querySelector('[data-preset]');
+                    if (pSel) { pSel.value = 'all'; pSel.dispatchEvent(new Event('change')); }
+                    page = 1;
+                    updateCfBadge();
+                    render();
+                });
+            }
+        }
 
         colBtn.addEventListener('click', (e) => {
             e.stopPropagation();
@@ -1729,6 +1828,101 @@
         if (hostSection) hostSection.insertBefore(bar, anchor);
         if (!hasNativeExport) {
             compactExportMenu(bar, { csv: '[data-t-csv]', excel: '[data-t-excel]', print: '[data-t-print]', orient: '[data-t-orient]', pdf: '[data-t-pdf]' });
+        }
+
+        // Attach a collapsed-by-default universal Filters panel above standard HTML tables
+        // (skips tables inside modals, receipts, or sections that already have a collapsible filter panel)
+        const existingCf = (hostSection && hostSection.querySelector('details.okw-cfilter'))
+            || document.querySelector('#sell-cfilter-host details.okw-cfilter')
+            || document.querySelector('#sell-filter-panel details.okw-cfilter');
+        if (hostSection && !existingCf && !table.closest('.modal, .modal-content, #registerDetailsCard, #csRegisterDetails, .receipt-container')) {
+            const MATCH_RX = /^(business location|location|branch|store|customer|customer name|supplier|supplier name|client|client name|payment status|status|payment method|method|user|added by|cashier|staff|sold by|shipping status|category|brand|role|type|tier)$/i;
+            const cleanHeaders = ths.map((th, idx) => ({ idx, label: String(th.textContent || '').replace(/[▲▼]/g, '').trim() }));
+            const filterableIdxs = cleanHeaders.filter(c => MATCH_RX.test(c.label)).slice(0, 6);
+            const tcfDateCol = cleanHeaders.find(c => /\b(date|created|time)\b/i.test(c.label) && !/update|expiry|due/i.test(c.label));
+            if (filterableIdxs.length > 0 || tcfDateCol) {
+                const cf = document.createElement('details');
+                cf.className = 'okw-cfilter';
+                cf.dataset.tableCfilter = '1';
+                cf.innerHTML = `
+                    <summary class="okw-cfilter-sum">
+                        <span class="okw-cfilter-left">&#9776; Filters <span class="okw-cfilter-badge" data-tcf-badge>0</span></span>
+                        <span class="okw-cfilter-chev">&#9662;</span>
+                    </summary>
+                    <div class="okw-cfilter-body">
+                        <div class="okw-cfilter-grid">
+                            ${filterableIdxs.map(c => `<div class="okw-cfilter-field">
+                                <label>${escapeHtml(c.label)}:</label>
+                                <select class="okw-select" data-tcf-idx="${c.idx}"><option value="">All</option></select>
+                            </div>`).join('')}
+                            ${tcfDateCol ? `<div class="okw-cfilter-field"><label>Date Range:</label><div data-tcf-date></div></div>` : ''}
+                        </div>
+                        <div class="okw-cfilter-foot">
+                            <button type="button" class="okw-btn okw-btn-outline" data-tcf-reset style="height:30px;font-size:12px;">Reset Filters</button>
+                        </div>
+                    </div>`;
+                hostSection.insertBefore(cf, bar);
+                const tcfState = {};
+                let tcfFrom = '';
+                let tcfTo = '';
+                const populateTcf = () => {
+                    const dataTrs = Array.from(tbody.querySelectorAll('tr')).filter(tr => !tr.classList.contains('okw-sk-tr') && !tr.classList.contains('okw-row-expand-detail') && tr.querySelectorAll('td').length > 1);
+                    cf.querySelectorAll('[data-tcf-idx]').forEach(sel => {
+                        const colI = Number(sel.dataset.tcfIdx);
+                        const cur = tcfState[colI] || '';
+                        const vals = [...new Set(dataTrs.map(tr => (tr.children[colI]?.textContent || '').replace(/\s+/g, ' ').trim()).filter(v => v && v !== '—' && v !== '-'))].sort((a, b) => a.localeCompare(b)).slice(0, 120);
+                        sel.innerHTML = `<option value="">All</option>` + vals.map(v => `<option value="${escapeHtml(v)}"${v === cur ? ' selected' : ''}>${escapeHtml(v)}</option>`).join('');
+                    });
+                };
+                const applyTcf = () => {
+                    const cnt = Object.values(tcfState).filter(Boolean).length + ((tcfFrom || tcfTo) ? 1 : 0);
+                    const badge = cf.querySelector('[data-tcf-badge]');
+                    if (badge) { badge.textContent = String(cnt); badge.classList.toggle('has-active', cnt > 0); }
+                    Array.from(tbody.querySelectorAll('tr')).forEach(tr => {
+                        if (tr.classList.contains('okw-sk-tr') || tr.classList.contains('okw-row-expand-detail')) return;
+                        const cells = tr.children;
+                        if (cells.length <= 1) return;
+                        let show = true;
+                        for (const [ci, val] of Object.entries(tcfState)) {
+                            if (!val) continue;
+                            const txt = (cells[Number(ci)]?.textContent || '').replace(/\s+/g, ' ').trim();
+                            if (txt !== val) { show = false; break; }
+                        }
+                        if (show && tcfDateCol && (tcfFrom || tcfTo)) {
+                            const rawD = (cells[tcfDateCol.idx]?.textContent || '').trim();
+                            const isoM = rawD.match(/(\d{4})-(\d{2})-(\d{2})/);
+                            const gbM = !isoM ? rawD.match(/(\d{2})\/(\d{2})\/(\d{4})/) : null;
+                            const ds = isoM ? `${isoM[1]}-${isoM[2]}-${isoM[3]}` : (gbM ? `${gbM[3]}-${gbM[2]}-${gbM[1]}` : '');
+                            if (ds && ((tcfFrom && ds < tcfFrom) || (tcfTo && ds > tcfTo))) show = false;
+                        }
+                        tr.style.display = show ? '' : 'none';
+                    });
+                    if (typeof applyAutoPagination === 'function') applyAutoPagination();
+                };
+                cf.addEventListener('toggle', () => { if (cf.open) populateTcf(); });
+                cf.querySelectorAll('[data-tcf-idx]').forEach(sel => {
+                    sel.addEventListener('change', () => {
+                        tcfState[Number(sel.dataset.tcfIdx)] = sel.value;
+                        applyTcf();
+                    });
+                });
+                const tcfDateEl = cf.querySelector('[data-tcf-date]');
+                if (tcfDateEl) {
+                    dateRangePicker(tcfDateEl, (r) => {
+                        if (r.preset === 'all') { tcfFrom = ''; tcfTo = ''; }
+                        else { tcfFrom = r.from || ''; tcfTo = r.to || ''; }
+                        applyTcf();
+                    }, { defaultPreset: 'all' });
+                }
+                cf.querySelector('[data-tcf-reset]').addEventListener('click', () => {
+                    Object.keys(tcfState).forEach(k => delete tcfState[k]);
+                    tcfFrom = ''; tcfTo = '';
+                    cf.querySelectorAll('[data-tcf-idx]').forEach(sel => { sel.value = ''; });
+                    const pSel = cf.querySelector('[data-preset]');
+                    if (pSel) { pSel.value = 'all'; pSel.dispatchEvent(new Event('change')); }
+                    else applyTcf();
+                });
+            }
         }
 
         if (!document.getElementById('okw-auto-pager-style')) {

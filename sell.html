@@ -10,7 +10,7 @@
     <script data-lazy-src="/vendor/xlsx-0.20.2.full.min.js"></script>
     <script src="/auth-guard.js"></script>
     <script src="/layout.js"></script>
-    <script src="/ui-components.js?v=26"></script>
+    <script src="/ui-components.js?v=28"></script>
     <style>
         .app-shell { display: flex; min-height: 100vh; }
         .main-content { flex: 1; margin-left: var(--sidebar-width); min-width: 0; display: flex; flex-direction: column; }
@@ -52,7 +52,7 @@
         @media (max-width: 1040px) { .as-grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
         @media (max-width: 760px) { .as-grid-4, .as-grid-3, .as-grid-2 { grid-template-columns: 1fr; } }
     </style>
-    <link rel="stylesheet" href="/portal-skin.css">
+    <link rel="stylesheet" href="/portal-skin.css?v=28">
 </head>
 <body>
 <div class="app-shell">
@@ -69,6 +69,7 @@
                 <button type="button" class="okw-btn okw-btn-primary" id="sell-quick-add" style="display:none;">+ Add</button>
                 <a href="/pos" id="sell-open-pos-btn" class="okw-btn okw-btn-accent">Open POS Till</a>
             </div>
+            <div id="sell-cfilter-host"></div>
             <div id="sell-panel">
                 <div class="okw-sk-stack" aria-hidden="true">
                     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:12px;">
@@ -108,8 +109,46 @@
     let paymentStatusFilter = 'all';
 
     const filterHost = document.getElementById('sell-filter-host');
+    const cfilterHost = document.getElementById('sell-cfilter-host');
     const kpiHost = document.getElementById('sell-kpis');
     const quickAddBtn = document.getElementById('sell-quick-add');
+    const salesFilters = {
+        location: '',
+        customer: '',
+        payment_status: '',
+        user: '',
+        shipping_status: '',
+        subscriptions: '',
+        payment_method: '',
+        source: ''
+    };
+    const draftFilters = {
+        location: '',
+        customer: '',
+        user: '',
+        from: '',
+        to: '',
+        preset: 'all'
+    };
+    let lastCfilterMode = '';
+    function detectSaleSource(t, dInfo) {
+        const raw = String((dInfo && dInfo.sale_source) || t.sale_source || '').trim().toLowerCase();
+        if (raw === 'add_sale') return 'Add Sale';
+        if (raw === 'import') return 'Import';
+        if (raw === 'quotation') return 'Quotation';
+        if (raw === 'company_portal' || raw === 'portal') return 'Company Portal';
+        if (raw === 'pos') return 'POS';
+        return raw ? raw.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase()) : 'POS';
+    }
+    function isSubscriptionSale(t, dInfo) {
+        return Boolean(t.is_subscription || (dInfo && (dInfo.is_subscription || dInfo.subscription_id || dInfo.subscription)));
+    }
+    function clearCollapsibleFilter() {
+        if (cfilterHost) {
+            cfilterHost.innerHTML = '';
+            lastCfilterMode = '';
+        }
+    }
     function syncQuickAddButton() {
         if (!quickAddBtn) return;
         const map = {
@@ -128,42 +167,13 @@
             render();
         };
     }
-    filterHost.innerHTML = OkwUI.filterDropdown({
-        label: 'Filters',
-        contentHtml: `
-            <div class="okw-filter-field">
-                <label>Date Range</label>
-                <div id="sell-date-picker"></div>
-            </div>
-            <div class="okw-filter-field">
-                <label for="sell-payment-status">Payment Status</label>
-                <select id="sell-payment-status" class="okw-select" style="width:100%;height:36px;">
-                    <option value="all">All</option>
-                    <option value="paid">Paid</option>
-                    <option value="due">Due</option>
-                    <option value="partial">Partial</option>
-                    <option value="overdue">Overdue</option>
-                </select>
-            </div>`
-    });
+    filterHost.style.display = 'none';
     const dateHost = filterHost;
 
-    const payStatusSel = document.getElementById('sell-payment-status');
-    if (payStatusSel) {
-        payStatusSel.addEventListener('change', () => {
-            paymentStatusFilter = payStatusSel.value || 'all';
-            if (['all', 'list_pos', 'returns'].includes(activeView)) render();
-        });
-    }
-
-    OkwUI.dateRangePicker('#sell-date-picker', (r) => {
-        dateRange = r;
-        if (['all', 'list_pos', 'returns'].includes(activeView)) render();
-    });
-
-    function inDateRange(iso) {
+    function inDateRange(iso, rng = dateRange) {
+        if (!rng || rng.preset === 'all' || (!rng.from && !rng.to)) return true;
         const d = String(iso || '').slice(0, 10);
-        return (!dateRange.from || d >= dateRange.from) && (!dateRange.to || d <= dateRange.to);
+        return (!rng.from || d >= rng.from) && (!rng.to || d <= rng.to);
     }
 
     function closeSaleActionMenu() {
@@ -1108,12 +1118,12 @@
 
     async function renderSalesTable(filterFn, title, filename) {
         syncQuickAddButton();
-        dateHost.style.display = 'inline-block';
+        dateHost.style.display = 'none';
         if (kpiHost) kpiHost.style.display = 'none';
         document.getElementById('sell-panel').innerHTML = OkwUI.pageSkeleton({ kpis: 4, rows: 6 });
         const res = await fetch('/api/transactions', { headers, credentials: 'include' });
         const list = await res.json().catch(() => []);
-        const rawRows = (Array.isArray(list) ? list : []).filter(t => inDateRange(t.created_at) && filterFn(t)).map(t => {
+        const allTabRows = (Array.isArray(list) ? list : []).filter(t => filterFn(t)).map(t => {
             const items = Array.isArray(t.items) ? t.items : (typeof t.items === 'string' ? (() => { try { return JSON.parse(t.items || '[]'); } catch (_) { return []; } })() : []);
             const dInfo = (t.delivery_info && typeof t.delivery_info === 'object') ? t.delivery_info : (typeof t.delivery_info === 'string' ? (() => { try { return JSON.parse(t.delivery_info || '{}'); } catch (_) { return {}; } })() : {});
             const total = Number(t.total_amount || 0);
@@ -1139,6 +1149,8 @@
                 has_returns: Boolean(t.has_returns),
                 is_returned_full: isReturnedFull,
                 is_returned_partial: isReturnedPartial,
+                is_subscription: isSubscriptionSale(t, dInfo),
+                sale_source: detectSaleSource(t, dInfo),
                 status: t.status || 'completed',
                 receipt_number: t.receipt_number || (`#${t.id}`),
                 customer_id: t.customer_id || null,
@@ -1179,107 +1191,233 @@
                 shipping_details: [dInfo.shipping_details, dInfo.shipping_address, dInfo.delivered_to].filter(Boolean).join(' · ') || '—'
             };
         });
-        const rows = paymentStatusFilter === 'all'
-            ? rawRows
-            : rawRows.filter(r => String(r.payment_status || '').toLowerCase() === paymentStatusFilter);
-        if (kpiHost) {
-            const totalAmt = rows.reduce((s, r) => s + r.total, 0);
-            const paidAmt = rows.reduce((s, r) => s + r.paid, 0);
-            const dueAmt = rows.reduce((s, r) => s + r.sell_due, 0);
-            const retAmt = rows.reduce((s, r) => s + r.return_due, 0);
-            kpiHost.style.display = '';
-            kpiHost.innerHTML = [
-                OkwUI.kpiCard({ label: 'Total Sales', value: fmt(totalAmt), subtext: `${rows.length} sales`, tone: 'primary' }),
-                OkwUI.kpiCard({ label: 'Total Paid', value: fmt(paidAmt), tone: 'success' }),
-                OkwUI.kpiCard({ label: 'Sell Due', value: fmt(dueAmt), tone: dueAmt > 0 ? 'warning' : 'info' }),
-                OkwUI.kpiCard({ label: 'Sell Return Due', value: fmt(retAmt), tone: retAmt > 0 ? 'warning' : 'info' })
-            ].join('');
-        }
-        document.getElementById('sell-panel').innerHTML = `
-            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
-                <h2 style="margin:0;font-size:18px;">${OkwUI.escapeHtml(title)}</h2>
-            </div>
-            <div id="sell-tbl"></div>`;
-        OkwUI.dataTable('#sell-tbl', {
-            columns: [
-                {
-                    key: 'id',
-                    label: 'Action',
-                    render: (id) => `<button type="button" class="sell-action-trigger" data-sale-menu-id="${id}" style="display:inline-flex;align-items:center;gap:5px;height:28px;padding:0 10px;border-radius:7px;border:1px solid #cbd5e1;background:#ffffff;color:#0f172a;font-size:12px;font-weight:600;cursor:pointer;white-space:nowrap;">Actions ▾</button>`
-                },
-                { key: 'date', label: 'Date' },
-                { key: 'invoice_no', label: 'Invoice No.' },
-                { key: 'customer', label: 'Customer name' },
-                { key: 'contact', label: 'Contact Number' },
-                { key: 'location', label: 'Location' },
-                {
-                    key: 'payment_status',
-                    label: 'Payment Status',
-                    render: (v, r) => {
-                        const base = OkwUI.badge(v, v === 'Paid' ? 'success' : (v === 'Partial' ? 'warning' : 'danger'));
-                        if (r.is_return) return base + ' <span style="display:inline-block;margin-left:4px;padding:2px 7px;border-radius:999px;font-size:10.5px;font-weight:700;background:#ede9fe;color:#5b21b6;border:1px solid #ddd6fe;">Return</span>';
-                        if (r.is_returned_full || (r.has_returns && r.return_due >= r.total - 0.01 && r.total > 0)) return base + ' <span style="display:inline-block;margin-left:4px;padding:2px 7px;border-radius:999px;font-size:10.5px;font-weight:700;background:#ede9fe;color:#5b21b6;border:1px solid #ddd6fe;">Returned</span>';
-                        if (r.has_returns || r.is_returned_partial) return base + ' <span style="display:inline-block;margin-left:4px;padding:2px 7px;border-radius:999px;font-size:10.5px;font-weight:700;background:#fef3c7;color:#b45309;border:1px solid #fde68a;">Partial Return</span>';
-                        return base;
-                    }
-                },
-                {
-                    key: 'activity',
-                    label: 'Activity',
-                    render: (_, r) => {
-                        const acts = Array.isArray(r._activities) ? r._activities : [];
-                        if (!acts.length) return '<span style="color:#94a3b8;font-size:12px;">—</span>';
-                        const latest = acts[0];
-                        const toneStyle = (t) => {
-                            if (t === 'warning') return 'background:#fef3c7;color:#b45309;border:1px solid #fde68a;';
-                            if (t === 'purple') return 'background:#ede9fe;color:#5b21b6;border:1px solid #ddd6fe;';
-                            if (t === 'danger') return 'background:#fee2e2;color:#b91c1c;border:1px solid #fecaca;';
-                            if (t === 'success') return 'background:#dcfce7;color:#15803d;border:1px solid #bbf7d0;';
-                            if (t === 'info') return 'background:#e0f2fe;color:#0369a1;border:1px solid #bae6fd;';
-                            return 'background:#f1f5f9;color:#475569;border:1px solid #e2e8f0;';
-                        };
-                        const more = acts.length > 1 ? ` <span style="font-size:11px;color:#64748b;font-weight:700;">+${acts.length - 1}</span>` : '';
-                        const sub = latest.summary ? `<div style="font-size:11px;color:#64748b;max-width:190px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-top:2px;">${OkwUI.escapeHtml(latest.summary)}</div>` : '';
-                        return `<button type="button" class="sell-activity-btn" data-sale-act-id="${r.id}" title="View full activity history" style="background:none;border:none;padding:0;text-align:left;cursor:pointer;">
-                            <span style="display:inline-block;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:700;${toneStyle(latest.tone)}">${OkwUI.escapeHtml(latest.label || latest.action)}</span>${more}${sub}
-                        </button>`;
-                    }
-                },
-                { key: 'method', label: 'Payment Method' },
-                { key: 'total', label: 'Total amount', numeric: true, render: fmt },
-                { key: 'paid', label: 'Total paid', numeric: true, render: fmt },
-                { key: 'sell_due', label: 'Sell Due', numeric: true, render: fmt },
-                { key: 'return_due', label: 'Sell Return Due', numeric: true, render: fmt },
-                { key: 'shipping_status', label: 'Shipping Status' },
-                { key: 'total_items', label: 'Total Items', numeric: true },
-                { key: 'added_by', label: 'Added By' },
-                { key: 'sell_note', label: 'Sell note' },
-                { key: 'staff_note', label: 'Staff note' },
-                { key: 'shipping_details', label: 'Shipping Details' }
-            ],
-            rows,
-            onRowClick: openSaleViewModal,
-            exportFilename: filename,
-            printTitle: title
+
+        const uniqSorted = (vals) => [...new Set(vals.map(v => String(v || '').trim()).filter(v => v && v !== '—' && v !== '-'))].sort((a, b) => a.localeCompare(b));
+        const optHtml = (vals, cur) => `<option value="">All</option>` + vals.map(v => `<option value="${OkwUI.escapeHtml(v)}"${v === cur ? ' selected' : ''}>${OkwUI.escapeHtml(v)}</option>`).join('');
+
+        const getFilteredSales = () => allTabRows.filter(r => {
+            if (!inDateRange(r.created_at, dateRange)) return false;
+            if (salesFilters.location && r.location !== salesFilters.location) return false;
+            if (salesFilters.customer && r.customer !== salesFilters.customer) return false;
+            if (salesFilters.payment_status && String(r.payment_status || '').toLowerCase() !== salesFilters.payment_status.toLowerCase()) return false;
+            if (salesFilters.user && r.added_by !== salesFilters.user) return false;
+            if (salesFilters.shipping_status && String(r.shipping_status || '').toLowerCase() !== salesFilters.shipping_status.toLowerCase()) return false;
+            if (salesFilters.subscriptions === 'yes' && !r.is_subscription) return false;
+            if (salesFilters.subscriptions === 'no' && r.is_subscription) return false;
+            if (salesFilters.payment_method && String(r.method || '').toLowerCase() !== salesFilters.payment_method.toLowerCase()) return false;
+            if (salesFilters.source && String(r.sale_source || '').toLowerCase() !== salesFilters.source.toLowerCase()) return false;
+            return true;
         });
 
-        const tblHost = document.getElementById('sell-tbl');
-        if (tblHost) {
-            tblHost.addEventListener('click', (e) => {
-                const actBtn = e.target.closest('.sell-activity-btn');
-                if (actBtn) {
-                    e.stopPropagation();
-                    const row = rows.find(r => String(r.id) === String(actBtn.dataset.saleActId));
-                    if (row) openSaleActivityModal(row);
-                    return;
-                }
-                const trigger = e.target.closest('.sell-action-trigger');
-                if (!trigger) return;
-                e.stopPropagation();
-                const row = rows.find(r => String(r.id) === String(trigger.dataset.saleMenuId));
-                if (row) openSaleActionMenu(trigger, row);
+        const countActiveSalesFilters = () => {
+            let n = 0;
+            Object.values(salesFilters).forEach(v => { if (v) n++; });
+            if (dateRange && dateRange.preset !== 'all' && (dateRange.from || dateRange.to)) n++;
+            return n;
+        };
+
+        const drawSalesContent = () => {
+            const rows = getFilteredSales();
+            const badge = cfilterHost ? cfilterHost.querySelector('[data-sf-badge]') : null;
+            if (badge) {
+                const cnt = countActiveSalesFilters();
+                badge.textContent = String(cnt);
+                badge.classList.toggle('has-active', cnt > 0);
+            }
+            if (kpiHost) {
+                const totalAmt = rows.reduce((s, r) => s + r.total, 0);
+                const paidAmt = rows.reduce((s, r) => s + r.paid, 0);
+                const dueAmt = rows.reduce((s, r) => s + r.sell_due, 0);
+                const retAmt = rows.reduce((s, r) => s + r.return_due, 0);
+                kpiHost.style.display = '';
+                kpiHost.innerHTML = [
+                    OkwUI.kpiCard({ label: 'Total Sales', value: fmt(totalAmt), subtext: `${rows.length} sales`, tone: 'primary' }),
+                    OkwUI.kpiCard({ label: 'Total Paid', value: fmt(paidAmt), tone: 'success' }),
+                    OkwUI.kpiCard({ label: 'Sell Due', value: fmt(dueAmt), tone: dueAmt > 0 ? 'warning' : 'info' }),
+                    OkwUI.kpiCard({ label: 'Sell Return Due', value: fmt(retAmt), tone: retAmt > 0 ? 'warning' : 'info' })
+                ].join('');
+            }
+            document.getElementById('sell-panel').innerHTML = `
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+                    <h2 style="margin:0;font-size:18px;">${OkwUI.escapeHtml(title)}</h2>
+                </div>
+                <div id="sell-tbl"></div>`;
+            OkwUI.dataTable('#sell-tbl', {
+                disableAutoFilter: true,
+                columns: [
+                    {
+                        key: 'id',
+                        label: 'Action',
+                        render: (id) => `<button type="button" class="sell-action-trigger" data-sale-menu-id="${id}" style="display:inline-flex;align-items:center;gap:5px;height:28px;padding:0 10px;border-radius:7px;border:1px solid #cbd5e1;background:#ffffff;color:#0f172a;font-size:12px;font-weight:600;cursor:pointer;white-space:nowrap;">Actions ▾</button>`
+                    },
+                    { key: 'date', label: 'Date' },
+                    { key: 'invoice_no', label: 'Invoice No.' },
+                    { key: 'customer', label: 'Customer name' },
+                    { key: 'contact', label: 'Contact Number' },
+                    { key: 'location', label: 'Location' },
+                    {
+                        key: 'payment_status',
+                        label: 'Payment Status',
+                        render: (v, r) => {
+                            const base = OkwUI.badge(v, v === 'Paid' ? 'success' : (v === 'Partial' ? 'warning' : 'danger'));
+                            if (r.is_return) return base + ' <span style="display:inline-block;margin-left:4px;padding:2px 7px;border-radius:999px;font-size:10.5px;font-weight:700;background:#ede9fe;color:#5b21b6;border:1px solid #ddd6fe;">Return</span>';
+                            if (r.is_returned_full || (r.has_returns && r.return_due >= r.total - 0.01 && r.total > 0)) return base + ' <span style="display:inline-block;margin-left:4px;padding:2px 7px;border-radius:999px;font-size:10.5px;font-weight:700;background:#ede9fe;color:#5b21b6;border:1px solid #ddd6fe;">Returned</span>';
+                            if (r.has_returns || r.is_returned_partial) return base + ' <span style="display:inline-block;margin-left:4px;padding:2px 7px;border-radius:999px;font-size:10.5px;font-weight:700;background:#fef3c7;color:#b45309;border:1px solid #fde68a;">Partial Return</span>';
+                            return base;
+                        }
+                    },
+                    {
+                        key: 'activity',
+                        label: 'Activity',
+                        render: (_, r) => {
+                            const acts = Array.isArray(r._activities) ? r._activities : [];
+                            if (!acts.length) return '<span style="color:#94a3b8;font-size:12px;">—</span>';
+                            const latest = acts[0];
+                            const toneStyle = (t) => {
+                                if (t === 'warning') return 'background:#fef3c7;color:#b45309;border:1px solid #fde68a;';
+                                if (t === 'purple') return 'background:#ede9fe;color:#5b21b6;border:1px solid #ddd6fe;';
+                                if (t === 'danger') return 'background:#fee2e2;color:#b91c1c;border:1px solid #fecaca;';
+                                if (t === 'success') return 'background:#dcfce7;color:#15803d;border:1px solid #bbf7d0;';
+                                if (t === 'info') return 'background:#e0f2fe;color:#0369a1;border:1px solid #bae6fd;';
+                                return 'background:#f1f5f9;color:#475569;border:1px solid #e2e8f0;';
+                            };
+                            const more = acts.length > 1 ? ` <span style="font-size:11px;color:#64748b;font-weight:700;">+${acts.length - 1}</span>` : '';
+                            const sub = latest.summary ? `<div style="font-size:11px;color:#64748b;max-width:190px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-top:2px;">${OkwUI.escapeHtml(latest.summary)}</div>` : '';
+                            return `<button type="button" class="sell-activity-btn" data-sale-act-id="${r.id}" title="View full activity history" style="background:none;border:none;padding:0;text-align:left;cursor:pointer;">
+                                <span style="display:inline-block;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:700;${toneStyle(latest.tone)}">${OkwUI.escapeHtml(latest.label || latest.action)}</span>${more}${sub}
+                            </button>`;
+                        }
+                    },
+                    { key: 'method', label: 'Payment Method' },
+                    { key: 'total', label: 'Total amount', numeric: true, render: fmt },
+                    { key: 'paid', label: 'Total paid', numeric: true, render: fmt },
+                    { key: 'sell_due', label: 'Sell Due', numeric: true, render: fmt },
+                    { key: 'return_due', label: 'Sell Return Due', numeric: true, render: fmt },
+                    { key: 'shipping_status', label: 'Shipping Status' },
+                    { key: 'total_items', label: 'Total Items', numeric: true },
+                    { key: 'added_by', label: 'Added By' },
+                    { key: 'sell_note', label: 'Sell note' },
+                    { key: 'staff_note', label: 'Staff note' },
+                    { key: 'shipping_details', label: 'Shipping Details' }
+                ],
+                rows,
+                onRowClick: openSaleViewModal,
+                exportFilename: filename,
+                printTitle: title
             });
+
+            const tblHost = document.getElementById('sell-tbl');
+            if (tblHost) {
+                tblHost.addEventListener('click', (e) => {
+                    const actBtn = e.target.closest('.sell-activity-btn');
+                    if (actBtn) {
+                        e.stopPropagation();
+                        const row = rows.find(r => String(r.id) === String(actBtn.dataset.saleActId));
+                        if (row) openSaleActivityModal(row);
+                        return;
+                    }
+                    const trigger = e.target.closest('.sell-action-trigger');
+                    if (!trigger) return;
+                    e.stopPropagation();
+                    const row = rows.find(r => String(r.id) === String(trigger.dataset.saleMenuId));
+                    if (row) openSaleActionMenu(trigger, row);
+                });
+            }
+        };
+
+        if (cfilterHost) {
+            const locOpts = uniqSorted(allTabRows.map(r => r.location));
+            const custOpts = uniqSorted(allTabRows.map(r => r.customer));
+            const userOpts = uniqSorted(allTabRows.map(r => r.added_by));
+            const shipOpts = uniqSorted(allTabRows.map(r => r.shipping_status));
+            const methodOpts = uniqSorted([...allTabRows.map(r => r.method), 'Cash', 'Mobile Money', 'Card', 'Bank Transfer', 'Credit', 'Split']);
+            const srcOpts = uniqSorted([...allTabRows.map(r => r.sale_source), 'POS', 'Add Sale', 'Import', 'Quotation', 'Company Portal']);
+            const wasOpen = lastCfilterMode === 'sales' && Boolean(cfilterHost.querySelector('details.okw-cfilter')?.open);
+            lastCfilterMode = 'sales';
+            cfilterHost.innerHTML = `
+                <details class="okw-cfilter"${wasOpen ? ' open' : ''}>
+                    <summary class="okw-cfilter-sum">
+                        <span class="okw-cfilter-left">&#9776; Filters <span class="okw-cfilter-badge" data-sf-badge>0</span></span>
+                        <span class="okw-cfilter-chev">&#9662;</span>
+                    </summary>
+                    <div class="okw-cfilter-body">
+                        <div class="okw-cfilter-grid">
+                            <div class="okw-cfilter-field">
+                                <label for="sf-location">Business Location:</label>
+                                <select id="sf-location" class="okw-select" data-sf="location">${optHtml(locOpts, salesFilters.location)}</select>
+                            </div>
+                            <div class="okw-cfilter-field">
+                                <label for="sf-customer">Customer:</label>
+                                <select id="sf-customer" class="okw-select" data-sf="customer">${optHtml(custOpts, salesFilters.customer)}</select>
+                            </div>
+                            <div class="okw-cfilter-field">
+                                <label for="sf-paystatus">Payment Status:</label>
+                                <select id="sf-paystatus" class="okw-select" data-sf="payment_status">
+                                    <option value="">All</option>
+                                    <option value="Paid"${salesFilters.payment_status === 'Paid' ? ' selected' : ''}>Paid</option>
+                                    <option value="Due"${salesFilters.payment_status === 'Due' ? ' selected' : ''}>Due</option>
+                                    <option value="Partial"${salesFilters.payment_status === 'Partial' ? ' selected' : ''}>Partial</option>
+                                    <option value="Overdue"${salesFilters.payment_status === 'Overdue' ? ' selected' : ''}>Overdue</option>
+                                </select>
+                            </div>
+                            <div class="okw-cfilter-field">
+                                <label>Date Range:</label>
+                                <div id="sf-date-picker"></div>
+                            </div>
+                            <div class="okw-cfilter-field">
+                                <label for="sf-user">User:</label>
+                                <select id="sf-user" class="okw-select" data-sf="user">${optHtml(userOpts, salesFilters.user)}</select>
+                            </div>
+                            <div class="okw-cfilter-field">
+                                <label for="sf-shipping">Shipping Status:</label>
+                                <select id="sf-shipping" class="okw-select" data-sf="shipping_status">${optHtml(shipOpts, salesFilters.shipping_status)}</select>
+                            </div>
+                            <div class="okw-cfilter-field">
+                                <label for="sf-subs">Subscriptions:</label>
+                                <select id="sf-subs" class="okw-select" data-sf="subscriptions">
+                                    <option value="">All</option>
+                                    <option value="yes"${salesFilters.subscriptions === 'yes' ? ' selected' : ''}>Subscriptions only</option>
+                                    <option value="no"${salesFilters.subscriptions === 'no' ? ' selected' : ''}>Non-subscriptions</option>
+                                </select>
+                            </div>
+                            <div class="okw-cfilter-field">
+                                <label for="sf-method">Payment Method:</label>
+                                <select id="sf-method" class="okw-select" data-sf="payment_method">${optHtml(methodOpts, salesFilters.payment_method)}</select>
+                            </div>
+                            <div class="okw-cfilter-field">
+                                <label for="sf-source">Sources:</label>
+                                <select id="sf-source" class="okw-select" data-sf="source">${optHtml(srcOpts, salesFilters.source)}</select>
+                            </div>
+                        </div>
+                        <div class="okw-cfilter-foot">
+                            <button type="button" class="okw-btn okw-btn-outline" id="sf-reset" style="height:30px;font-size:12px;">Reset Filters</button>
+                        </div>
+                    </div>
+                </details>`;
+            cfilterHost.querySelectorAll('[data-sf]').forEach(sel => {
+                sel.addEventListener('change', () => {
+                    salesFilters[sel.dataset.sf] = sel.value;
+                    drawSalesContent();
+                });
+            });
+            OkwUI.dateRangePicker('#sf-date-picker', (r) => {
+                dateRange = r;
+                drawSalesContent();
+            }, { defaultPreset: dateRange.preset || 'month' });
+            const sfReset = cfilterHost.querySelector('#sf-reset');
+            if (sfReset) {
+                sfReset.addEventListener('click', () => {
+                    Object.keys(salesFilters).forEach(k => { salesFilters[k] = ''; });
+                    dateRange = { from: '', to: '', preset: 'all' };
+                    cfilterHost.querySelectorAll('[data-sf]').forEach(sel => { sel.value = ''; });
+                    const pSel = cfilterHost.querySelector('#sf-date-picker [data-preset]');
+                    if (pSel) { pSel.value = 'all'; pSel.dispatchEvent(new Event('change')); }
+                    else drawSalesContent();
+                });
+            }
         }
+
+        drawSalesContent();
     }
 
     function openSaleActivityModal(row) {
@@ -2011,43 +2149,133 @@
             });
         };
 
-        document.getElementById('sell-panel').innerHTML = `
-            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
-                <h2 style="margin:0;font-size:18px;">List Drafts</h2>
-            </div>
-            <div id="sell-tbl"></div>`;
-        OkwUI.dataTable('#sell-tbl', {
-            columns: [
-                { key: 'display_date', label: 'Date', render: v => v ? new Date(v).toLocaleString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—' },
-                { key: 'reference_no', label: 'Reference No' },
-                { key: 'customer_name', label: 'Customer name', render: v => OkwUI.escapeHtml(v || 'Walk-In Customer') },
-                { key: 'contact_number', label: 'Contact Number' },
-                { key: 'location', label: 'Location' },
-                { key: 'total_items', label: 'Total Items', numeric: true },
-                { key: 'added_by', label: 'Added By' },
-                {
-                    key: 'id',
-                    label: 'Action',
-                    render: (id) => `<button type="button" class="sell-action-trigger" data-drf-menu-id="${id}" style="display:inline-flex;align-items:center;gap:5px;height:28px;padding:0 10px;border-radius:7px;border:1px solid #cbd5e1;background:#ffffff;color:#0f172a;font-size:12px;font-weight:600;cursor:pointer;white-space:nowrap;">Actions ▾</button>`
-                }
-            ],
-            rows: holds,
-            emptyText: 'No data available in table',
-            onRowClick: openDraftPrint,
-            exportFilename: 'okwesiwa-drafts.xlsx',
-            printTitle: 'List Drafts'
-        });
-
-        const host = document.getElementById('sell-tbl');
-        if (host) {
-            host.addEventListener('click', (e) => {
-                const trigger = e.target.closest('[data-drf-menu-id]');
-                if (!trigger) return;
-                e.stopPropagation();
-                const h = holds.find(x => String(x.id) === String(trigger.dataset.drfMenuId));
-                if (h) openDraftActionMenu(trigger, h);
+        const drawDraftsContent = () => {
+            const filteredHolds = holds.filter(h => {
+                if (!inDateRange(h.display_date, draftFilters)) return false;
+                if (draftFilters.location && h.location !== draftFilters.location) return false;
+                const cname = h.customer_name || 'Walk-In Customer';
+                if (draftFilters.customer && cname !== draftFilters.customer) return false;
+                if (draftFilters.user && h.added_by !== draftFilters.user) return false;
+                return true;
             });
+            const badge = cfilterHost ? cfilterHost.querySelector('[data-df-badge]') : null;
+            if (badge) {
+                let cnt = 0;
+                if (draftFilters.location) cnt++;
+                if (draftFilters.customer) cnt++;
+                if (draftFilters.user) cnt++;
+                if (draftFilters.preset !== 'all' && (draftFilters.from || draftFilters.to)) cnt++;
+                badge.textContent = String(cnt);
+                badge.classList.toggle('has-active', cnt > 0);
+            }
+            document.getElementById('sell-panel').innerHTML = `
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+                    <h2 style="margin:0;font-size:18px;">List Drafts</h2>
+                </div>
+                <div id="sell-tbl"></div>`;
+            OkwUI.dataTable('#sell-tbl', {
+                disableAutoFilter: true,
+                columns: [
+                    { key: 'display_date', label: 'Date', render: v => v ? new Date(v).toLocaleString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—' },
+                    { key: 'reference_no', label: 'Reference No' },
+                    { key: 'customer_name', label: 'Customer name', render: v => OkwUI.escapeHtml(v || 'Walk-In Customer') },
+                    { key: 'contact_number', label: 'Contact Number' },
+                    { key: 'location', label: 'Location' },
+                    { key: 'total_items', label: 'Total Items', numeric: true },
+                    { key: 'added_by', label: 'Added By' },
+                    {
+                        key: 'id',
+                        label: 'Action',
+                        render: (id) => `<button type="button" class="sell-action-trigger" data-drf-menu-id="${id}" style="display:inline-flex;align-items:center;gap:5px;height:28px;padding:0 10px;border-radius:7px;border:1px solid #cbd5e1;background:#ffffff;color:#0f172a;font-size:12px;font-weight:600;cursor:pointer;white-space:nowrap;">Actions ▾</button>`
+                    }
+                ],
+                rows: filteredHolds,
+                emptyText: 'No data available in table',
+                onRowClick: openDraftPrint,
+                exportFilename: 'okwesiwa-drafts.xlsx',
+                printTitle: 'List Drafts'
+            });
+
+            const host = document.getElementById('sell-tbl');
+            if (host) {
+                host.addEventListener('click', (e) => {
+                    const trigger = e.target.closest('[data-drf-menu-id]');
+                    if (!trigger) return;
+                    e.stopPropagation();
+                    const h = filteredHolds.find(x => String(x.id) === String(trigger.dataset.drfMenuId));
+                    if (h) openDraftActionMenu(trigger, h);
+                });
+            }
+        };
+
+        if (cfilterHost) {
+            const uniqD = (vals) => [...new Set(vals.map(v => String(v || '').trim()).filter(v => v && v !== '—' && v !== '-'))].sort((a, b) => a.localeCompare(b));
+            const optD = (vals, cur) => `<option value="">All</option>` + vals.map(v => `<option value="${OkwUI.escapeHtml(v)}"${v === cur ? ' selected' : ''}>${OkwUI.escapeHtml(v)}</option>`).join('');
+            const locOpts = uniqD(holds.map(h => h.location));
+            const custOpts = uniqD(holds.map(h => h.customer_name || 'Walk-In Customer'));
+            const userOpts = uniqD(holds.map(h => h.added_by));
+            const wasOpen = lastCfilterMode === 'drafts' && Boolean(cfilterHost.querySelector('details.okw-cfilter')?.open);
+            lastCfilterMode = 'drafts';
+            cfilterHost.innerHTML = `
+                <details class="okw-cfilter"${wasOpen ? ' open' : ''}>
+                    <summary class="okw-cfilter-sum">
+                        <span class="okw-cfilter-left">&#9776; Filters <span class="okw-cfilter-badge" data-df-badge>0</span></span>
+                        <span class="okw-cfilter-chev">&#9662;</span>
+                    </summary>
+                    <div class="okw-cfilter-body">
+                        <div class="okw-cfilter-grid">
+                            <div class="okw-cfilter-field">
+                                <label for="df-location">Business Location:</label>
+                                <select id="df-location" class="okw-select" data-df="location">${optD(locOpts, draftFilters.location)}</select>
+                            </div>
+                            <div class="okw-cfilter-field">
+                                <label for="df-customer">Customer:</label>
+                                <select id="df-customer" class="okw-select" data-df="customer">${optD(custOpts, draftFilters.customer)}</select>
+                            </div>
+                            <div class="okw-cfilter-field">
+                                <label>Date Range:</label>
+                                <div id="df-date-picker"></div>
+                            </div>
+                            <div class="okw-cfilter-field">
+                                <label for="df-user">User:</label>
+                                <select id="df-user" class="okw-select" data-df="user">${optD(userOpts, draftFilters.user)}</select>
+                            </div>
+                        </div>
+                        <div class="okw-cfilter-foot">
+                            <button type="button" class="okw-btn okw-btn-outline" id="df-reset" style="height:30px;font-size:12px;">Reset Filters</button>
+                        </div>
+                    </div>
+                </details>`;
+            cfilterHost.querySelectorAll('[data-df]').forEach(sel => {
+                sel.addEventListener('change', () => {
+                    draftFilters[sel.dataset.df] = sel.value;
+                    drawDraftsContent();
+                });
+            });
+            OkwUI.dateRangePicker('#df-date-picker', (r) => {
+                draftFilters.from = r.from || '';
+                draftFilters.to = r.to || '';
+                draftFilters.preset = r.preset || 'all';
+                drawDraftsContent();
+            }, { defaultPreset: draftFilters.preset || 'all' });
+            const dfReset = cfilterHost.querySelector('#df-reset');
+            if (dfReset) {
+                dfReset.addEventListener('click', () => {
+                    draftFilters.location = '';
+                    draftFilters.customer = '';
+                    draftFilters.user = '';
+                    draftFilters.from = '';
+                    draftFilters.to = '';
+                    draftFilters.preset = 'all';
+                    cfilterHost.querySelectorAll('[data-df]').forEach(sel => { sel.value = ''; });
+                    const pSel = cfilterHost.querySelector('#df-date-picker [data-preset]');
+                    if (pSel) { pSel.value = 'all'; pSel.dispatchEvent(new Event('change')); }
+                    else drawDraftsContent();
+                });
+            }
         }
+
+        drawDraftsContent();
     }
 
     async function renderQuotations() {
@@ -2719,6 +2947,7 @@
     function render() {
         const actionBar = document.querySelector('.okw-action-bar');
         if (actionBar) actionBar.style.display = ['add', 'add_draft', 'add_quotation'].includes(activeView) ? 'none' : '';
+        if (!['all', 'list_pos', 'returns', 'drafts'].includes(activeView)) clearCollapsibleFilter();
         const openPosBtn = document.getElementById('sell-open-pos-btn');
         if (openPosBtn) openPosBtn.style.display = ['quotations', 'returns', 'shipments'].includes(activeView) ? 'none' : '';
         if (activeView === 'all') return renderSalesTable(() => true, 'All Sales', 'okwesiwa-all-sales.xlsx');

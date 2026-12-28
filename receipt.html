@@ -867,6 +867,12 @@
                 const rParams = new URLSearchParams(location.search);
                 if (rParams.get('print') === '1') {
                     const isDirect = rParams.get('direct') === '1';
+                    // If opened directly in a top-level tab (fallback), return to POS after printing
+                    if (isDirect && window.self === window.top) {
+                        window.addEventListener('afterprint', () => {
+                            try { window.location.href = '/pos'; } catch (_) { }
+                        }, { once: true });
+                    }
                     setTimeout(() => {
                         try { window.focus(); } catch (_) { }
                         window.print();

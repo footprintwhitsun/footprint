@@ -4825,3 +4825,223 @@ input[data-okw-fp-hidden="1"],
         padding: 6px 10px !important;
     }
 }
+
+/* Collapsible Filters Panel (always collapsed by default across all pages) */
+details.okw-cfilter {
+    background: var(--sheet, #fff);
+    border: 1px solid var(--edge, #e2e8f0);
+    border-radius: 10px;
+    margin-bottom: 12px;
+    overflow: visible;
+}
+
+details.okw-cfilter > summary.okw-cfilter-sum {
+    list-style: none;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 9px 14px;
+    cursor: pointer;
+    user-select: none;
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--brand, #273990);
+}
+
+details.okw-cfilter > summary.okw-cfilter-sum::-webkit-details-marker {
+    display: none;
+}
+
+details.okw-cfilter > summary.okw-cfilter-sum .okw-cfilter-left {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+}
+
+details.okw-cfilter > summary.okw-cfilter-sum .okw-cfilter-badge {
+    display: none;
+    padding: 1px 7px;
+    border-radius: 999px;
+    background: #273990;
+    color: #fff;
+    font-size: 10.5px;
+    font-weight: 700;
+}
+
+details.okw-cfilter > summary.okw-cfilter-sum .okw-cfilter-badge.has-active {
+    display: inline-block;
+}
+
+details.okw-cfilter > summary.okw-cfilter-sum .okw-cfilter-chev {
+    font-size: 12px;
+    color: var(--muted, #64748b);
+    transition: transform 0.16s ease;
+}
+
+details.okw-cfilter[open] > summary.okw-cfilter-sum {
+    border-bottom: 1px solid var(--edge, #e2e8f0);
+}
+
+details.okw-cfilter[open] > summary.okw-cfilter-sum .okw-cfilter-chev {
+    transform: rotate(180deg);
+}
+
+.okw-cfilter-body {
+    padding: 12px 14px 14px;
+}
+
+.okw-cfilter-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 10px 12px;
+    align-items: end;
+}
+
+.okw-cfilter-field {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+}
+
+.okw-cfilter-field > label {
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--ink-2, #334155);
+    white-space: nowrap;
+}
+
+.okw-cfilter-field > select,
+.okw-cfilter-field > input {
+    width: 100% !important;
+    min-width: 0 !important;
+    height: 32px !important;
+    padding: 0 8px !important;
+    font-size: 12px !important;
+    box-sizing: border-box !important;
+}
+
+.okw-cfilter-field .okw-date-row {
+    width: 100% !important;
+    margin-left: 0 !important;
+    flex-wrap: wrap !important;
+}
+
+.okw-cfilter-field .okw-date-row > select[data-preset] {
+    width: 100% !important;
+    min-width: 0 !important;
+}
+
+.okw-cfilter-field .okw-date-row.is-custom {
+    display: grid !important;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) !important;
+    gap: 5px !important;
+    align-items: center !important;
+}
+
+.okw-cfilter-field .okw-date-row.is-custom > select[data-preset] {
+    grid-column: 1 / -1 !important;
+}
+
+.okw-cfilter-field .okw-date-row.is-custom > input:is([type="date"], .okw-dp):not([data-okw-fp-hidden="1"]) {
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: 100% !important;
+}
+
+.okw-cfilter-foot {
+    display: flex;
+    justify-content: flex-end;
+    align-items: center;
+    gap: 8px;
+    margin-top: 10px;
+}
+
+@media (max-width: 1100px) {
+    .okw-cfilter-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 640px) {
+    .okw-cfilter-grid {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .okw-cfilter-field > select,
+    .okw-cfilter-field > input {
+        height: 38px !important;
+        font-size: 14px !important;
+    }
+}
+
+/* Make hub toolbar collapsible filterDropdown panels match full-width .okw-cfilter */
+.okw-hub-bar:has(details.okw-cfilter-bar) {
+    flex-wrap: wrap !important;
+    align-items: flex-start !important;
+}
+
+.okw-hub-toolbar:has(details.okw-cfilter-bar) {
+    width: 100% !important;
+    display: flex !important;
+    flex-wrap: wrap !important;
+    align-items: flex-start !important;
+    gap: 8px !important;
+}
+
+details.okw-cfilter.okw-cfilter-bar {
+    flex: 1 1 100% !important;
+    width: 100% !important;
+    margin-bottom: 4px !important;
+}
+
+details.okw-cfilter.okw-cfilter-bar .okw-filter-field {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+}
+
+details.okw-cfilter.okw-cfilter-bar .okw-filter-field > label {
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--ink-2, #334155);
+}
+
+details.okw-cfilter.okw-cfilter-bar .okw-filter-field > select,
+details.okw-cfilter.okw-cfilter-bar .okw-filter-field > input {
+    width: 100% !important;
+    min-width: 0 !important;
+    height: 32px !important;
+    font-size: 12px !important;
+}
+
+details.okw-cfilter.okw-cfilter-bar .okw-date-row {
+    width: 100% !important;
+    margin-left: 0 !important;
+    flex-wrap: wrap !important;
+}
+
+details.okw-cfilter.okw-cfilter-bar .okw-date-row > select[data-preset] {
+    width: 100% !important;
+    min-width: 0 !important;
+}
+
+details.okw-cfilter.okw-cfilter-bar .okw-date-row.is-custom {
+    display: grid !important;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) !important;
+    gap: 5px !important;
+    align-items: center !important;
+}
+
+details.okw-cfilter.okw-cfilter-bar .okw-date-row.is-custom > select[data-preset] {
+    grid-column: 1 / -1 !important;
+}
+
+details.okw-cfilter.okw-cfilter-bar .okw-filter-actions {
+    display: flex;
+    align-items: flex-end;
+    justify-content: flex-end;
+    grid-column: 1 / -1;
+}

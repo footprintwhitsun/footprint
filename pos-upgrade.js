@@ -273,6 +273,7 @@
                 <div style="position:relative;display:flex;flex-direction:column;gap:6px;" id="okw-cust-container">
                     <div style="display:flex;gap:6px;align-items:center;">
                         <input type="search" id="okw-cust-search" aria-label="Customer" class="okw-input" placeholder="Customer name or phone…" style="flex:1;height:38px;">
+                        <button type="button" class="okw-btn okw-btn-outline" id="okw-btn-owing-cust" title="View customers with balance due" style="height:38px;padding:0 10px;white-space:nowrap;border-color:#fca5a5;color:#b91c1c;background:#fef2f2;font-weight:700;">Owing</button>
                         <button type="button" class="okw-btn okw-btn-outline" id="okw-btn-new-cust" style="height:38px;padding:0 12px;white-space:nowrap;">+ Add</button>
                         <div id="okw-cust-chip" style="display:inline-flex;align-items:center;padding:0 10px;height:38px;border-radius:8px;background:var(--sheet-2, #f8fafc);color:var(--ink, #0f172a);border:1px solid var(--edge, #e2e8f0);font-size:12.5px;white-space:nowrap;"></div>
                     </div>
@@ -389,10 +390,15 @@
             return;
         }
         const c = t.customer;
+        const dueAmt = Math.max(Number(c.due_amount || 0), Number(c.current_balance || 0));
+        const dueBadge = dueAmt > 0.009
+            ? `<a href="/pos-transactions" title="Customer owes ${OkwUI.escapeHtml(fmtMoney(dueAmt))} — click to collect payment" style="display:inline-flex;align-items:center;padding:2px 7px;border-radius:999px;font-size:10.5px;font-weight:800;background:#fee2e2;color:#b91c1c;border:1px solid #fca5a5;text-decoration:none;white-space:nowrap;">Owes ${OkwUI.escapeHtml(fmtMoney(dueAmt))}</a>`
+            : '';
         chip.innerHTML = `
             <div style="display:inline-flex;align-items:center;gap:6px;">
                 <strong style="color:#273990;">${OkwUI.escapeHtml(c.name)}</strong>
                 <span class="okw-badge okw-badge-info" style="font-size:10.5px;padding:1px 6px;">${OkwUI.escapeHtml(c.customer_type || 'Client')}</span>
+                ${dueBadge}
                 <button type="button" class="okw-btn okw-btn-outline" id="okw-btn-buy-again" style="padding:2px 7px;min-height:24px;font-size:11px;" title="Repeat earlier order">History</button>
                 <button type="button" id="okw-btn-clear-cust" style="background:none;border:none;color:#64748b;cursor:pointer;font-size:15px;line-height:1;padding:0 2px;" title="Clear customer">&times;</button>
             </div>
@@ -590,23 +596,38 @@
         renderAll();
     }
 
-    async function searchCustomers(q) {
+    const fmtMoney = (n) => 'GH₵ ' + Number(n || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+    async function searchCustomers(q, opts = {}) {
         const box = document.getElementById('okw-cust-results');
         if (!box) return;
-        if (!q.trim()) { box.style.display = 'none'; return; }
-        const res = await fetch(`/api/pos/customers/search?q=${encodeURIComponent(q)}`, { headers: authHeaders() });
+        const term = String(q || '').trim();
+        const owingOnly = Boolean(opts.owingOnly);
+        if (!term && !owingOnly) { box.style.display = 'none'; return; }
+        const url = owingOnly && !term
+            ? '/api/pos/customers/search?owing=1'
+            : `/api/pos/customers/search?q=${encodeURIComponent(term)}`;
+        const res = await fetch(url, { headers: authHeaders() });
         if (!res.ok) return;
         const data = await res.json();
         const list = data.customers || [];
         box.style.display = 'block';
-        box.innerHTML = list.length
-            ? list.map(c => `
-                <div style="padding:8px 12px;border-bottom:1px solid var(--color-border);cursor:pointer;display:flex;justify-content:space-between;" data-pick-cust="${c.id}">
-                    <span><strong>${OkwUI.escapeHtml(c.name)}</strong> (${OkwUI.escapeHtml(c.phone || 'No phone')})</span>
-                    <span class="okw-badge okw-badge-neutral">${OkwUI.escapeHtml(c.customer_type || 'Walk-in')}</span>
-                </div>
-            `).join('')
-            : '<div style="padding:10px;color:var(--color-text-muted);font-size:13px;">No customer found. Click + Add.</div>';
+        const hdr = owingOnly && !term
+            ? `<div style="padding:6px 12px;background:#fef2f2;border-bottom:1px solid #fecaca;font-size:11px;font-weight:800;color:#b91c1c;display:flex;justify-content:space-between;align-items:center;"><span>CUSTOMERS WITH BALANCE DUE (${list.length})</span><a href="/pos-transactions" style="color:#b91c1c;text-decoration:underline;">Collect Due</a></div>`
+            : '';
+        box.innerHTML = hdr + (list.length
+            ? list.map(c => {
+                const due = Math.max(Number(c.due_amount || 0), Number(c.current_balance || 0));
+                const dueHtml = due > 0.009
+                    ? `<span style="display:inline-block;padding:2px 7px;border-radius:999px;font-size:10.5px;font-weight:800;background:#fee2e2;color:#b91c1c;border:1px solid #fca5a5;margin-right:6px;">Owes ${OkwUI.escapeHtml(fmtMoney(due))}${c.open_due_count > 0 ? ` (${c.open_due_count})` : ''}</span>`
+                    : '';
+                return `
+                <div style="padding:8px 12px;border-bottom:1px solid var(--color-border);cursor:pointer;display:flex;justify-content:space-between;align-items:center;gap:8px;" data-pick-cust="${c.id}">
+                    <span style="min-width:0;"><strong>${OkwUI.escapeHtml(c.name)}</strong> (${OkwUI.escapeHtml(c.phone || 'No phone')})</span>
+                    <span style="display:inline-flex;align-items:center;flex-shrink:0;">${dueHtml}<span class="okw-badge okw-badge-neutral">${OkwUI.escapeHtml(c.customer_type || 'Walk-in')}</span></span>
+                </div>`;
+            }).join('')
+            : `<div style="padding:10px;color:var(--color-text-muted);font-size:13px;">${owingOnly && !term ? 'No customers currently owe any balance.' : 'No customer found. Click + Add.'}</div>`);
 
         box.querySelectorAll('[data-pick-cust]').forEach(row => {
             row.onclick = () => {
@@ -622,6 +643,19 @@
                 }
             };
         });
+    }
+
+    async function refreshOwingCountBadge() {
+        const btn = document.getElementById('okw-btn-owing-cust');
+        if (!btn) return;
+        try {
+            const res = await fetch('/api/pos/customers/search?owing=1', { headers: authHeaders() });
+            if (!res.ok) return;
+            const data = await res.json();
+            const n = Array.isArray(data.customers) ? data.customers.length : 0;
+            btn.textContent = n > 0 ? `Owing (${n})` : 'Owing';
+            btn.style.display = 'inline-flex';
+        } catch (_) { }
     }
 
     function openNewCustomerModal() {
@@ -1494,7 +1528,22 @@
             if (posSearch.value.trim()) searchProducts(posSearch.value);
         });
 
-        document.getElementById('okw-cust-search').addEventListener('input', (e) => searchCustomers(e.target.value));
+        const custSearchEl = document.getElementById('okw-cust-search');
+        custSearchEl.addEventListener('input', (e) => searchCustomers(e.target.value));
+        const owingBtn = document.getElementById('okw-btn-owing-cust');
+        if (owingBtn) {
+            owingBtn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                const box = document.getElementById('okw-cust-results');
+                if (box && box.style.display === 'block' && !custSearchEl.value.trim()) {
+                    box.style.display = 'none';
+                    return;
+                }
+                custSearchEl.value = '';
+                searchCustomers('', { owingOnly: true });
+            });
+            refreshOwingCountBadge();
+        }
         document.getElementById('okw-btn-new-cust').onclick = openNewCustomerModal;
 
         const discBtn = document.getElementById('okw-btn-discount');

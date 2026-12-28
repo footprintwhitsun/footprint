@@ -23,8 +23,8 @@
     <script src="offline-queue.js"></script>
     <script src="auth-guard.js"></script>
     <link rel="stylesheet" href="/tokens.css">
-    <script src="/ui-components.js?v=26"></script>
-    <script src="/pos-upgrade.js?v=22"></script>
+    <script src="/ui-components.js?v=28"></script>
+    <script src="/pos-upgrade.js?v=28"></script>
     <script>
         (function () {
             if ('serviceWorker' in navigator) {
@@ -1569,7 +1569,7 @@
     </style>
     <link rel="stylesheet" href="sidebar.css">
     <script src="/layout.js"></script>
-    <link rel="stylesheet" href="/portal-skin.css">
+    <link rel="stylesheet" href="/portal-skin.css?v=28">
     <style id="pos-face">
         /* the total is the loudest thing on the till; Cash is the primary action */
         .cart-summary .summary-row.total {
@@ -5293,12 +5293,17 @@
                 (c.phone && c.phone.includes(query))
             );
 
-            list.innerHTML = matches.map(c => `
+            list.innerHTML = matches.map(c => {
+                const due = parseFloat(c.current_balance || 0);
+                const duePill = due > 0.009
+                    ? ` <span style="display:inline-block;padding:1px 7px;border-radius:999px;font-size:10.5px;font-weight:800;background:#fee2e2;color:#b91c1c;border:1px solid #fca5a5;">Owes ${window.escapeHtml(formatCurrency(due))}</span>`
+                    : '';
+                return `
         <div class="customer-item" data-onclick="selectCreditCustomer(${c.id})">
-            <strong>${window.escapeHtml(c.name)}</strong>
+            <strong>${window.escapeHtml(c.name)}${duePill}</strong>
             <span>${window.escapeHtml(c.phone || '')}</span>
-        </div>
-    `).join('');
+        </div>`;
+            }).join('');
 
             list.style.display = matches.length ? 'block' : 'none';
         }
