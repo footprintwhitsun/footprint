@@ -1813,6 +1813,147 @@
             font-size: 14px;
             font-weight: 600;
         }
+
+        /* Payment & Change Box Modal */
+        .okw-pay-modal {
+            display: none;
+            position: fixed;
+            inset: 0;
+            z-index: 10050;
+            align-items: center;
+            justify-content: center;
+            padding: 16px;
+            background: rgba(15, 23, 42, 0.58);
+            backdrop-filter: blur(2px);
+        }
+        .okw-pay-modal.active { display: flex; }
+        .okw-pay-card {
+            width: 100%;
+            max-width: 420px;
+            padding: 24px;
+            background: #ffffff;
+            color: #0f172a;
+            border-radius: 18px;
+            text-align: center;
+            box-shadow: 0 24px 64px rgba(15, 23, 42, 0.28);
+            box-sizing: border-box;
+        }
+        .okw-pay-card h3 {
+            margin: 0;
+            font-size: 18px;
+            font-weight: 800;
+            color: #0f172a;
+        }
+        .okw-pay-amount {
+            font-size: 40px;
+            font-weight: 800;
+            letter-spacing: -0.035em;
+            margin: 6px 0 16px;
+            color: #182888;
+            font-variant-numeric: tabular-nums;
+        }
+        .okw-pay-quick {
+            display: grid;
+            grid-template-columns: repeat(4, minmax(0, 1fr));
+            gap: 8px;
+            margin-bottom: 14px;
+        }
+        .okw-pay-quick-btn {
+            padding: 0 6px;
+            min-height: 44px;
+            border-radius: 10px;
+            border: 1px solid #cbd5e1;
+            background: #f8fafc;
+            color: #0f172a;
+            font-weight: 700;
+            font-size: 13.5px;
+            cursor: pointer;
+            transition: all 0.15s ease;
+        }
+        .okw-pay-quick-btn:hover {
+            border-color: #273990;
+            background: #eff6ff;
+            color: #182888;
+        }
+        #okwTenderInput {
+            width: 100%;
+            min-height: 58px;
+            margin-bottom: 14px;
+            padding: 0 14px;
+            border: 2px solid #cbd5e1;
+            border-radius: 12px;
+            text-align: center;
+            font-size: 26px;
+            font-weight: 800;
+            color: #0f172a;
+            box-sizing: border-box;
+            outline: none;
+            font-variant-numeric: tabular-nums;
+        }
+        #okwTenderInput:focus {
+            border-color: #273990;
+            box-shadow: 0 0 0 3px rgba(39, 57, 144, 0.14);
+        }
+        .okw-change-box {
+            display: flex;
+            justify-content: space-between;
+            align-items: baseline;
+            gap: 10px;
+            padding: 12px 16px;
+            margin-bottom: 14px;
+            border-radius: 12px;
+            background: #e5f5ec;
+            color: #0d7441;
+            font-weight: 700;
+        }
+        .okw-change-box strong {
+            font-size: 28px;
+            font-weight: 800;
+            font-variant-numeric: tabular-nums;
+        }
+        .okw-change-box.short {
+            background: #fff3dc;
+            color: #8a5200;
+        }
+        .okw-pay-hint {
+            margin: 0 0 16px;
+            font-size: 13px;
+            color: #64748b;
+            line-height: 1.4;
+        }
+        .okw-pay-buttons {
+            display: grid;
+            grid-template-columns: 1fr 2fr;
+            gap: 10px;
+        }
+        .okw-pay-btn {
+            min-height: 48px;
+            border-radius: 12px;
+            border: 1px solid #cbd5e1;
+            background: #fff;
+            color: #0f172a;
+            font-weight: 700;
+            font-size: 14.5px;
+            cursor: pointer;
+        }
+        .okw-pay-btn.ok {
+            background: #0d7441;
+            border-color: #0d7441;
+            color: #fff;
+        }
+        .okw-pay-btn.ok:hover:not(:disabled) {
+            background: #0a5d34;
+        }
+        .okw-pay-btn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+        @media (max-width: 480px) {
+            .okw-pay-card { padding: 18px 16px; border-radius: 14px; }
+            .okw-pay-amount { font-size: 32px; }
+            #okwTenderInput { min-height: 52px; font-size: 22px; }
+            .okw-change-box strong { font-size: 22px; }
+        }
     </style>
     <script src="/okw-events.js"></script>
 </head>
@@ -2216,6 +2357,27 @@
             </div>
         </div>
     </footer>
+
+    <!-- Payment & Change Modal -->
+    <div id="okwPaymentModal" class="okw-pay-modal" role="dialog" aria-modal="true" aria-labelledby="okwPayTitle">
+        <form id="okwPaymentForm" class="okw-pay-card">
+            <h3 id="okwPayTitle">Cash payment</h3>
+            <div class="okw-pay-amount" id="okwPayAmount">GH₵0.00</div>
+            <div id="okwCashFields">
+                <div class="okw-pay-quick" id="okwQuickCash"></div>
+                <input id="okwTenderInput" type="number" step="0.01" min="0" inputmode="decimal" aria-label="Cash received" placeholder="Cash received">
+                <div class="okw-change-box" id="okwChangeRow" aria-live="polite">
+                    <span id="okwChangeLabel">Change</span>
+                    <strong id="okwChangeDue">GH₵0.00</strong>
+                </div>
+            </div>
+            <p id="okwPayHint" class="okw-pay-hint"></p>
+            <div class="okw-pay-buttons">
+                <button type="button" class="okw-pay-btn" id="okwPayCancel">Cancel</button>
+                <button type="submit" class="okw-pay-btn ok" id="okwPayConfirm">Complete sale</button>
+            </div>
+        </form>
+    </div>
 
     <!-- Include barcode scanning library (deferred so it never blocks POS render) -->
     <script src="/vendor/html5-qrcode-2.3.8.min.js" defer></script>
@@ -3709,30 +3871,141 @@
         }
 
         let saleInFlight = false;
+        let _okwPayMethod = 'cash';
+        let _okwPayTotal = 0;
+
+        function computeQuickCartTotal() {
+            const sub = cart.reduce((sum, item) => {
+                const base = (parseFloat(item.price) || 0) * (parseInt(item.qty) || 1);
+                let itemDiscount = 0;
+                if (item.promoCode && item.promoType) {
+                    if (item.promoType === 'percentage') itemDiscount = base * (parseFloat(item.promoValue) || 0) / 100;
+                    else if (item.promoType === 'fixed') itemDiscount = parseFloat(item.promoValue) || 0;
+                }
+                return sum + base - itemDiscount;
+            }, 0);
+            return Math.max(0, Number((sub - (sub * discountRate)).toFixed(2)));
+        }
+
+        function updateOkwChange() {
+            const tenderEl = document.getElementById('okwTenderInput');
+            const rowEl = document.getElementById('okwChangeRow');
+            const labelEl = document.getElementById('okwChangeLabel');
+            const dueEl = document.getElementById('okwChangeDue');
+            const confirmBtn = document.getElementById('okwPayConfirm');
+            if (!tenderEl || !rowEl || !labelEl || !dueEl || !confirmBtn) return;
+            const raw = tenderEl.value;
+            const received = raw === '' ? _okwPayTotal : (parseFloat(raw) || 0);
+            const diff = Number((received - _okwPayTotal).toFixed(2));
+            const isShort = diff < -0.009;
+            rowEl.classList.toggle('short', isShort);
+            labelEl.textContent = isShort ? 'Still owed' : 'Change';
+            dueEl.textContent = formatCurrency(Math.abs(diff));
+            confirmBtn.disabled = _okwPayMethod === 'cash' && isShort;
+        }
+
+        function closeOkwPaymentModal() {
+            const m = document.getElementById('okwPaymentModal');
+            if (m) m.classList.remove('active');
+        }
+
+        function openOkwPaymentModal(method) {
+            const modal = document.getElementById('okwPaymentModal');
+            if (!modal) return submitQuickPayment(method, null);
+            _okwPayMethod = method;
+            _okwPayTotal = computeQuickCartTotal();
+            const labels = {
+                cash: ['Cash payment', ''],
+                momo: ['Mobile Money', 'Confirm the money has arrived on the phone before completing.'],
+                card: ['Card payment', 'Confirm the card terminal shows approved before completing.']
+            };
+            const [title, hint] = labels[method] || ['Payment', ''];
+            document.getElementById('okwPayTitle').textContent = title;
+            document.getElementById('okwPayHint').textContent = hint;
+            document.getElementById('okwPayHint').style.display = hint ? 'block' : 'none';
+            document.getElementById('okwPayAmount').textContent = formatCurrency(_okwPayTotal);
+            document.getElementById('okwCashFields').style.display = method === 'cash' ? 'block' : 'none';
+
+            if (method === 'cash') {
+                const notes = [...new Set([_okwPayTotal, ...[5, 10, 20, 50, 100, 200].map(n => Math.ceil(_okwPayTotal / n) * n)])]
+                    .filter(n => n >= _okwPayTotal)
+                    .slice(0, 4);
+                const qHost = document.getElementById('okwQuickCash');
+                qHost.innerHTML = notes.map((n, i) => `<button type="button" class="okw-pay-quick-btn" data-okw-tender="${Number(n).toFixed(2)}">${i === 0 ? 'Exact' : Number(n).toLocaleString()}</button>`).join('');
+                qHost.querySelectorAll('[data-okw-tender]').forEach(btn => {
+                    btn.addEventListener('click', () => {
+                        const t = document.getElementById('okwTenderInput');
+                        t.value = Number(btn.getAttribute('data-okw-tender')).toFixed(2);
+                        updateOkwChange();
+                        document.getElementById('okwPayConfirm').focus();
+                    });
+                });
+            }
+
+            const tenderEl = document.getElementById('okwTenderInput');
+            tenderEl.value = '';
+            updateOkwChange();
+            modal.classList.add('active');
+            emitCustomerDisplay({ type: 'PAYMENT_SELECTED', method });
+            setTimeout(() => (method === 'cash' ? tenderEl : document.getElementById('okwPayConfirm')).focus(), 60);
+        }
+
+        (function bindOkwPaymentModal() {
+            const modal = document.getElementById('okwPaymentModal');
+            const form = document.getElementById('okwPaymentForm');
+            const tenderEl = document.getElementById('okwTenderInput');
+            const cancelBtn = document.getElementById('okwPayCancel');
+            if (!modal || !form || !tenderEl || !cancelBtn) return;
+            tenderEl.addEventListener('input', updateOkwChange);
+            cancelBtn.addEventListener('click', closeOkwPaymentModal);
+            modal.addEventListener('click', (e) => { if (e.target === modal) closeOkwPaymentModal(); });
+            document.addEventListener('keydown', (e) => {
+                if (e.key === 'Escape' && modal.classList.contains('active')) closeOkwPaymentModal();
+            });
+            form.addEventListener('submit', (e) => {
+                e.preventDefault();
+                const confirmBtn = document.getElementById('okwPayConfirm');
+                if (confirmBtn && confirmBtn.disabled) return;
+                const raw = tenderEl.value;
+                const tendered = _okwPayMethod === 'cash'
+                    ? (raw === '' ? _okwPayTotal : Number((parseFloat(raw) || 0).toFixed(2)))
+                    : _okwPayTotal;
+                closeOkwPaymentModal();
+                submitQuickPayment(_okwPayMethod, tendered);
+            });
+        })();
 
         async function processQuickPayment(method) {
             if (!cart.length) return notify("Cart is empty", "error");
             if (saleInFlight) return notify("Payment already in progress", "error");
 
             const isReturn = cart.some(item => item.returnMode);
-            const originalTransactionId = isReturn ? cart[0].originalTransactionId : null;
-
-            if (method !== 'credit') {
-                emitCustomerDisplay({ type: 'PAYMENT_SELECTED', method });
-                const actionButtons = document.querySelectorAll('.actions .btn');
-                actionButtons.forEach(btn => {
-                    btn.disabled = true;
-                    btn.style.opacity = '0.5';
-                });
-                notify(`Processing ${method.toUpperCase()} payment...`, "success");
-            } else {
-                emitCustomerDisplay({ type: 'PAYMENT_SELECTED', method: 'credit' });
-            }
-
             if (method === 'credit') {
+                emitCustomerDisplay({ type: 'PAYMENT_SELECTED', method: 'credit' });
                 openCreditPortal();
                 return;
             }
+            if (!isReturn && (method === 'cash' || method === 'momo' || method === 'card')) {
+                openOkwPaymentModal(method);
+                return;
+            }
+            return submitQuickPayment(method, null);
+        }
+
+        async function submitQuickPayment(method, amountTendered) {
+            if (!cart.length) return notify("Cart is empty", "error");
+            if (saleInFlight) return notify("Payment already in progress", "error");
+
+            const isReturn = cart.some(item => item.returnMode);
+            const originalTransactionId = isReturn ? cart[0].originalTransactionId : null;
+
+            emitCustomerDisplay({ type: 'PAYMENT_SELECTED', method });
+            const actionButtons = document.querySelectorAll('.actions .btn');
+            actionButtons.forEach(btn => {
+                btn.disabled = true;
+                btn.style.opacity = '0.5';
+            });
+            notify(`Processing ${method.toUpperCase()} payment...`, "success");
 
             saleInFlight = true;
 
@@ -3807,6 +4080,7 @@
                 tax: totalTax,
                 taxBreakdown: taxBreakdown,
                 paymentMethod: method,
+                amountTendered: (!isReturn && typeof amountTendered === 'number' && Number.isFinite(amountTendered)) ? amountTendered : null,
                 items: adjustedItemsQ,
                 status: 'completed',
                 promoCode: currentPromoCode,

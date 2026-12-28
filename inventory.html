@@ -907,9 +907,10 @@
                 <label style="display:inline-flex; align-items:center; gap:8px; font-size:13px; color:#475569; font-weight:500;">
                     <span>Show</span>
                     <select id="poRowsPerPage" data-onchange="changePoRows()" style="height:34px; padding:0 10px; border:1px solid #cbd5e1; border-radius:6px; background:#fff; outline:none;">
-                        <option value="25" selected>25</option>
+                        <option value="25">25</option>
                         <option value="50">50</option>
                         <option value="100">100</option>
+                        <option value="500" selected>500</option>
                         <option value="all">All</option>
                     </select>
                     <span>entries</span>
@@ -2233,7 +2234,7 @@
         let categories = []; let filteredCategories = []; let catPage = 1; let catRows = 10;
         let filteredSuppliers = []; let supPage = 1; let supRows = 10;
         let filteredStock = []; let stockPage = 1; let stockRows = 10;
-        let filteredPOs = []; let poPage = 1; let poRows = 10;
+        let filteredPOs = []; let poPage = 1; let poRows = 500;
         let filteredReceiving = []; let recvPage = 1; let recvRows = 10;
         let transfers = []; let filteredTransfers = []; let transPage = 1; let transRows = 10;
         let filteredAnalytics = []; let analPage = 1; let analRows = 10;

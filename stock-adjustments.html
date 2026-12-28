@@ -503,7 +503,7 @@
 
         const edits = new Map(); // barcode -> newQty string/number
         let page = 1;
-        let pageSize = 25;
+        let pageSize = 500;
         let query = '';
 
         const panel = document.getElementById('sa-panel');
@@ -530,9 +530,10 @@
                         <label style="display:inline-flex;align-items:center;gap:6px;font-size:12.5px;">
                             Rows:
                             <select id="baPageSize" class="sa-select" style="height:30px;padding:0 8px;font-size:12.5px;width:auto;">
-                                <option value="25" selected>25</option>
+                                <option value="25">25</option>
                                 <option value="50">50</option>
                                 <option value="100">100</option>
+                                <option value="500" selected>500</option>
                                 <option value="all">All</option>
                             </select>
                         </label>

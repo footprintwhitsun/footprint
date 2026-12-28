@@ -53,8 +53,8 @@
     --font-ui: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
 
     /* re-point the legacy variables every page already reads */
-    --sidebar-width: 236px;
-    --topbar-height: 48px;
+    --sidebar-width: 208px;
+    --topbar-height: 42px;
     --color-bg: var(--frame);
     --color-surface: var(--sheet);
     --color-surface-muted: var(--sheet-2);
@@ -4578,5 +4578,250 @@ input[data-okw-fp-hidden="1"],
 
     .okw-cal-badge-word {
         display: none;
+    }
+}
+
+/* ==========================================================================
+   Option B — Compact Density (crisp ~85% visual feel without CSS zoom)
+   Applies across desktop & tablet (>= 641px). Mobile touch readability,
+   thermal receipts (.receipt-container), labels, and print stay untouched.
+   ========================================================================== */
+@media screen and (min-width: 641px) {
+    body {
+        font-size: 12px;
+        line-height: 1.4;
+    }
+
+    /* Compact topbar & sidebar rail */
+    .okw-topbar {
+        height: var(--topbar-height) !important;
+        min-height: var(--topbar-height) !important;
+        padding: 0 14px !important;
+    }
+
+    .okw-topbar-title {
+        font-size: 13px !important;
+    }
+
+    .okw-topbar-sub {
+        font-size: 11px !important;
+    }
+
+    .okw-topbar .okw-icon-btn,
+    .okw-search-trigger,
+    #okw-today-profit-btn,
+    #okw-theme-toggle {
+        height: 30px !important;
+        min-height: 30px !important;
+        font-size: 11.5px !important;
+    }
+
+    .sidebar .brand {
+        padding: 10px 12px !important;
+    }
+
+    .sidebar .nav-item,
+    .sidebar .nav-links a {
+        min-height: 30px !important;
+        padding: 4px 9px !important;
+        gap: 8px !important;
+        font-size: 12px !important;
+        line-height: 1.25 !important;
+    }
+
+    .sidebar .nav-section,
+    .sidebar .nav-group-title {
+        font-size: 10px !important;
+        padding: 6px 9px 3px !important;
+    }
+
+    /* Tighter page canvas & headers */
+    .main-content > .page-wrap,
+    .main-content > .content,
+    .main-content > main {
+        padding: 14px 16px !important;
+    }
+
+    .main-content > header.okw-page-header,
+    .okw-page-header {
+        padding-bottom: 11px !important;
+        margin-bottom: 14px !important;
+        gap: 8px 12px !important;
+    }
+
+    .okw-page-title,
+    .okw-hub-head h1,
+    .main-content .page-header h1 {
+        font-size: 18px !important;
+        line-height: 1.2 !important;
+    }
+
+    .okw-page-subtitle,
+    .okw-hub-head p,
+    .main-content .page-header p {
+        font-size: 12px !important;
+        margin-top: 2px !important;
+    }
+
+    .okw-chart-title,
+    .card-title,
+    .section-title {
+        font-size: 13.5px !important;
+    }
+
+    /* Compact cards & KPI strips (keep table-flush cards like .sr-card/.tx-card edge-to-edge) */
+    .okw-card,
+    .inventory-card,
+    .sa-card,
+    .st-card,
+    .panel-card {
+        padding: 12px 14px !important;
+        border-radius: 10px !important;
+    }
+
+    .kpi-strip,
+    .okw-kpi-row,
+    .sr-kpis,
+    .um-kpis,
+    .tx-kpis,
+    .cust-kpis,
+    .pf-kpi-strip {
+        margin-bottom: 12px !important;
+    }
+
+    .kpi-cell,
+    .okw-kpi,
+    .sr-kpi,
+    .um-kpi,
+    .tx-kpi,
+    .cust-kpi,
+    .pf-kpi-cell {
+        padding: 9px 13px !important;
+    }
+
+    .kpi-label,
+    .kpi-title,
+    .okw-kpi-label,
+    .sr-kpi-lbl {
+        font-size: 10.5px !important;
+        margin-bottom: 3px !important;
+    }
+
+    .kpi-value,
+    .okw-kpi-value,
+    .sr-kpi-val {
+        font-size: 19px !important;
+        line-height: 1.2 !important;
+    }
+
+    /* Compact buttons, inputs & selects */
+    .okw-btn,
+    .okw-page-header-actions .okw-btn,
+    .okw-page-header-actions .super-btn,
+    .okw-page-header-actions .um-btn,
+    .okw-page-header-actions .btn-add,
+    .okw-action-bar .okw-btn,
+    .okw-hub-bar .okw-btn,
+    .okw-toolbar .okw-btn,
+    .btn-control,
+    .super-btn {
+        height: 31px !important;
+        min-height: 31px !important;
+        padding: 0 11px !important;
+        font-size: 12px !important;
+        border-radius: 6px !important;
+        gap: 5px !important;
+    }
+
+    .okw-input,
+    .okw-select,
+    .super-select,
+    .control-select,
+    .sr-input,
+    .sr-select,
+    .sa-input,
+    .sa-select,
+    .st-input,
+    .st-select,
+    .tx-select,
+    .okw-filter-bar .okw-select,
+    .okw-filter-bar .okw-input,
+    .okw-date-row .okw-select,
+    .okw-date-row .okw-input,
+    .okw-date-row input:is([type="date"], .okw-dp),
+    .okw-rows-top select {
+        height: 30px !important;
+        min-height: 30px !important;
+        padding: 0 8px !important;
+        font-size: 12px !important;
+        line-height: 28px !important;
+        border-radius: 6px !important;
+    }
+
+    textarea.okw-input,
+    textarea.sa-textarea,
+    textarea.st-textarea {
+        height: auto !important;
+        line-height: 1.4 !important;
+        padding: 8px 10px !important;
+    }
+
+    /* Compact, razor-sharp data tables (never touches thermal receipts) */
+    table:not(.items-table):not(.receipt-table) th,
+    table:not(.items-table):not(.receipt-table) thead th {
+        padding: 7px 9px !important;
+        font-size: 10.5px !important;
+        line-height: 1.25 !important;
+        letter-spacing: 0.03em !important;
+    }
+
+    table:not(.items-table):not(.receipt-table) td,
+    table:not(.items-table):not(.receipt-table) tbody td {
+        padding: 6px 9px !important;
+        font-size: 12px !important;
+        line-height: 1.3 !important;
+    }
+
+    table:not(.items-table):not(.receipt-table) tfoot td {
+        padding: 7px 9px !important;
+        font-size: 12px !important;
+    }
+
+    /* Compact pagers & toolbars */
+    .okw-auto-pager,
+    .okw-auto-pager-top,
+    .okw-rows-top,
+    .pagination-controls,
+    .pagination-container,
+    .exp-pager,
+    .um-pager,
+    .tx-pager,
+    .sa-pager,
+    #bp-pager,
+    #bp-pager-top,
+    #srPager,
+    #srPagerTop,
+    #ov-ytd-pager-top,
+    #ov-ytd-pager-bottom {
+        font-size: 12px !important;
+        gap: 6px 8px !important;
+    }
+
+    .okw-auto-pager,
+    #bp-pager,
+    #srPager {
+        padding: 8px 12px !important;
+    }
+
+    .okw-badge,
+    .badge,
+    .status-badge {
+        font-size: 10.5px !important;
+        padding: 2px 7px !important;
+    }
+
+    .okw-menu-item {
+        font-size: 12px !important;
+        padding: 6px 10px !important;
     }
 }

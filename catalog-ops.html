@@ -733,7 +733,7 @@
         const esc = (v) => OkwUI.escapeHtml(v == null ? '' : String(v));
         let changedOnly = false;
         let bpPage = 1;
-        let bpPageSize = 25;
+        let bpPageSize = 500;
         let bpSortKey = 'name';
         let bpSortDir = 1;
         const bpHiddenCols = new Set();
@@ -1054,6 +1054,7 @@
                                 <option value="25"${String(bpPageSize) === '25' ? ' selected' : ''}>25</option>
                                 <option value="50"${String(bpPageSize) === '50' ? ' selected' : ''}>50</option>
                                 <option value="100"${String(bpPageSize) === '100' ? ' selected' : ''}>100</option>
+                                <option value="500"${String(bpPageSize) === '500' ? ' selected' : ''}>500</option>
                                 <option value="all"${String(bpPageSize) === 'all' ? ' selected' : ''}>All</option>
                             </select>
                         </label>

@@ -340,7 +340,7 @@
         }
         let ytdRows = [];
         let ytdPage = 1;
-        let ytdPageSize = 25;
+        let ytdPageSize = 500;
         function renderYtdTable() {
             const host = panel.querySelector('#ov-ytd-table');
             const pagerTop = panel.querySelector('#ov-ytd-pager-top');
@@ -395,6 +395,7 @@
                             <option value="25"${String(ytdPageSize) === '25' ? ' selected' : ''}>25</option>
                             <option value="50"${String(ytdPageSize) === '50' ? ' selected' : ''}>50</option>
                             <option value="100"${String(ytdPageSize) === '100' ? ' selected' : ''}>100</option>
+                            <option value="500"${String(ytdPageSize) === '500' ? ' selected' : ''}>500</option>
                             <option value="all"${String(ytdPageSize) === 'all' ? ' selected' : ''}>All</option>
                         </select>
                     </label>`;
@@ -677,11 +678,11 @@
                                     <div style="display:flex;align-items:center;gap:6px;font-size:13px;color:var(--color-text-muted,#64748b);">
                                         <span>Show</span>
                                         <select id="pnl-page-size" class="okw-select" style="width:auto;min-width:78px;">
-                                            <option value="25" selected>25</option>
+                                            <option value="25">25</option>
                                             <option value="50">50</option>
                                             <option value="100">100</option>
                                             <option value="200">200</option>
-                                            <option value="500">500</option>
+                                            <option value="500" selected>500</option>
                                             <option value="1000">1,000</option>
                                             <option value="all">All</option>
                                         </select>
@@ -697,7 +698,7 @@
                         `;
 
                         let activeTabKey = "products";
-                        let pageSize = 25;
+                        let pageSize = 500;
                         let page = 1;
                         let searchQ = "";
 
@@ -1002,11 +1003,11 @@
                                     <div style="display:flex;align-items:center;gap:6px;font-size:13px;color:var(--color-text-muted,#64748b);">
                                         <span>Show</span>
                                         <select id="tax-page-size" class="okw-select" style="width:auto;min-width:78px;">
-                                            <option value="25" selected>25</option>
+                                            <option value="25">25</option>
                                             <option value="50">50</option>
                                             <option value="100">100</option>
                                             <option value="200">200</option>
-                                            <option value="500">500</option>
+                                            <option value="500" selected>500</option>
                                             <option value="1000">1,000</option>
                                             <option value="all">All</option>
                                         </select>
@@ -1018,7 +1019,7 @@
                             </div>`;
 
                         let activeTaxTab = "inputTax";
-                        let taxPageSize = 25;
+                        let taxPageSize = 500;
                         let taxPage = 1;
                         let taxSearch = "";
 
@@ -1692,7 +1693,7 @@
                     const renderStyledReportTable = (container, cfg) => {
                         const allRows = Array.isArray(cfg.rows) ? cfg.rows : [];
                         const cols = cfg.columns || [];
-                        let pageSize = 25;
+                        let pageSize = 500;
                         let page = 1;
                         let query = "";
                         const uid = "rpt_" + Math.random().toString(36).slice(2, 8);
@@ -1708,11 +1709,11 @@
                                     <label style="font-size:13px;color:var(--color-text-muted);display:flex;align-items:center;gap:6px;">
                                         Show
                                         <select id="${uid}_size" class="okw-select" style="width:auto;min-width:74px;padding:4px 8px;">
-                                            <option value="25" selected>25</option>
+                                            <option value="25">25</option>
                                             <option value="50">50</option>
                                             <option value="100">100</option>
                                             <option value="200">200</option>
-                                            <option value="500">500</option>
+                                            <option value="500" selected>500</option>
                                             <option value="1000">1,000</option>
                                             <option value="all">All</option>
                                         </select>

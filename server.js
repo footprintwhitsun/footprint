@@ -10234,6 +10234,31 @@ app.post('/api/transactions', authenticateToken, async (req, res) => {
             }
             const authoritativeTotal = isReturn ? -Math.abs(Number(total)) : Math.max(0, Number((serverSubtotal - safeDiscount).toFixed(2)));
 
+            // Compute tendered / paid / change / balance due server-authoritatively
+            const rawTendered = req.body.amountTendered !== undefined ? req.body.amountTendered : req.body.paidAmount;
+            const hasTendered = rawTendered !== undefined && rawTendered !== null && rawTendered !== '';
+            const parsedTendered = hasTendered ? Number(rawTendered) : null;
+            if (!isReturn && hasTendered && (!Number.isFinite(parsedTendered) || parsedTendered < 0)) {
+                await client.query('ROLLBACK');
+                return res.status(400).json({ message: 'Invalid tendered amount' });
+            }
+            const safeTendered = isReturn
+                ? 0
+                : (hasTendered ? Number(parsedTendered.toFixed(2)) : authoritativeTotal);
+            const computedBalanceDue = (!isReturn && safeTendered < authoritativeTotal)
+                ? Number((authoritativeTotal - safeTendered).toFixed(2))
+                : 0;
+            const computedChange = (!isReturn && safeTendered > authoritativeTotal)
+                ? Number((safeTendered - authoritativeTotal).toFixed(2))
+                : 0;
+            const normalizedMethod = String(paymentMethod || '').toLowerCase();
+            if (!isReturn && computedBalanceDue > 0.009 && normalizedMethod !== 'credit' && normalizedMethod !== 'customer_credit') {
+                await client.query('ROLLBACK');
+                return res.status(400).json({
+                    message: `Amount received (${safeTendered.toFixed(2)}) is less than total due (${authoritativeTotal.toFixed(2)}). Still owed: ${computedBalanceDue.toFixed(2)}.`
+                });
+            }
+
             const tempReceipt = (isReturn ? 'REF' : 'RCP') + 'T' + crypto.randomInt(100000, 999999);
             // Resolve canonical store for the logged-in seller (manager or teller)
             let sellerStoreLoc = req.user.store_location || null;
@@ -10258,9 +10283,9 @@ app.post('/api/transactions', authenticateToken, async (req, res) => {
 
             const txnRes = await client.query(
                 `INSERT INTO transactions
-                (tenant_id, user_id, store_location, total_amount, original_total, current_total, payment_method, receipt_number, items, created_at, customer_id, customer_name, status, tax_breakdown, is_return, original_transaction_id, return_items)
-                VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, NOW(), $10, $11, $12, $13, $14, $15, $16) RETURNING id`,
-                [tenantId, req.user.id, canonicalStoreLoc, authoritativeTotal, isReturn ? 0 : authoritativeTotal, authoritativeTotal, paymentMethod, tempReceipt, JSON.stringify(verifiedItems), parsedCustomerId, customerName, status || 'pending', JSON.stringify(taxBreakdown || []), isReturn || false, originalTransactionId || null, JSON.stringify(returnItems || [])]
+                (tenant_id, user_id, store_location, total_amount, original_total, current_total, payment_method, paid_amount, balance_due, change_amount, receipt_number, items, created_at, customer_id, customer_name, status, tax_breakdown, is_return, original_transaction_id, return_items)
+                VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, NOW(), $13, $14, $15, $16, $17, $18, $19) RETURNING id`,
+                [tenantId, req.user.id, canonicalStoreLoc, authoritativeTotal, isReturn ? 0 : authoritativeTotal, authoritativeTotal, paymentMethod, safeTendered, computedBalanceDue, computedChange, tempReceipt, JSON.stringify(verifiedItems), parsedCustomerId, customerName, status || 'pending', JSON.stringify(taxBreakdown || []), isReturn || false, originalTransactionId || null, JSON.stringify(returnItems || [])]
             );
             const receiptNumber = (isReturn ? 'REF' : 'RCP') + String(txnRes.rows[0].id).padStart(6, '0');
             await client.query('UPDATE transactions SET receipt_number = $1 WHERE id = $2', [receiptNumber, txnRes.rows[0].id]);
@@ -10485,12 +10510,22 @@ app.post('/api/transactions', authenticateToken, async (req, res) => {
                     subtotal: Number(serverSubtotal.toFixed(2)),
                     discount_amount: safeDiscount,
                     total: authoritativeTotal,
+                    paid_amount: safeTendered,
+                    change_amount: computedChange,
+                    balance_due: computedBalanceDue,
                     item_count: mappedItems.length,
                     items: mappedItems
                 });
             }
 
-            res.json({ success: true, receiptNumber, transactionId: txnRes.rows[0].id });
+            res.json({
+                success: true,
+                receiptNumber,
+                transactionId: txnRes.rows[0].id,
+                paidAmount: safeTendered,
+                changeAmount: computedChange,
+                balanceDue: computedBalanceDue
+            });
         } catch (e) {
             await client.query('ROLLBACK');
             throw e;

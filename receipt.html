@@ -807,18 +807,32 @@
                     `;
                 }
 
-                // Render split payments, change, and delivery info
+                // Render split payments, amount received/paid, change, and balance due (for ALL payment types)
                 const splitsEl = document.getElementById('rPaymentSplits');
                 const splits = Array.isArray(data.payment_splits) ? data.payment_splits : [];
-                if (splitsEl && splits.length) {
-                    splitsEl.innerHTML = splits.map(s => `
-                        <div class="total-row">
-                            <span>${escHtml(String(s.method || '').replace(/_/g, ' ').toUpperCase())}${s.reference ? ' (' + escHtml(s.reference) + ')' : ''}</span>
-                            <span>${formatCurrency(s.amount || 0)}</span>
-                        </div>
-                    `).join('')
-                        + (Number(data.change_amount) > 0 ? `<div class="total-row"><span>Change (Cash)</span><span>${formatCurrency(data.change_amount)}</span></div>` : '')
-                        + (Number(data.balance_due) > 0 ? `<div class="total-row"><span>Balance Due</span><span>${formatCurrency(data.balance_due)}</span></div>` : '');
+                const paidAmt = Number(data.paid_amount ?? 0);
+                const changeAmt = Number(data.change_amount ?? 0);
+                const balanceDueAmt = Number(data.balance_due ?? 0);
+                const isSingleCashTender = !splits.length && paidAmt > 0 && (changeAmt > 0.009 || balanceDueAmt > 0.009 || String(data.payment_method || '').toLowerCase() === 'cash');
+                if (splitsEl && (splits.length || changeAmt > 0.009 || balanceDueAmt > 0.009 || isSingleCashTender)) {
+                    let payHtml = '';
+                    if (splits.length) {
+                        payHtml += splits.map(s => `
+                            <div class="total-row">
+                                <span>${escHtml(String(s.method || '').replace(/_/g, ' ').toUpperCase())}${s.reference ? ' (' + escHtml(s.reference) + ')' : ''}</span>
+                                <span>${formatCurrency(s.amount || 0)}</span>
+                            </div>
+                        `).join('');
+                    } else if (isSingleCashTender) {
+                        payHtml += `<div class="total-row"><span>${String(data.payment_method || '').toLowerCase() === 'cash' ? 'Cash Received' : 'Amount Paid'}</span><span>${formatCurrency(paidAmt)}</span></div>`;
+                    }
+                    if (changeAmt > 0.009) {
+                        payHtml += `<div class="total-row" style="font-weight:800;"><span>Change</span><span>${formatCurrency(changeAmt)}</span></div>`;
+                    }
+                    if (balanceDueAmt > 0.009) {
+                        payHtml += `<div class="total-row" style="font-weight:800;"><span>Balance Due (Still Owed)</span><span>${formatCurrency(balanceDueAmt)}</span></div>`;
+                    }
+                    splitsEl.innerHTML = payHtml;
                 }
                 const delBox = document.getElementById('rDeliveryBox');
                 if (delBox && data.delivery_info && data.delivery_info.enabled) {

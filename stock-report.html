@@ -258,7 +258,7 @@
         let branches = [];
         let branchesLoaded = false;
         let srPage = 1;
-        let srPageSize = 25;
+        let srPageSize = 500;
         let srSortKey = 'product';
         let srSortDir = 1;
         const SR_NUM_KEYS = new Set(['unit_selling_price', 'current_stock', 'stock_value_purchase', 'stock_value_sale', 'potential_profit', 'total_unit_sold', 'total_unit_transferred', 'total_unit_adjusted', 'manufacturing_stock']);
@@ -393,6 +393,7 @@
                                 <option value="25"${String(srPageSize) === '25' ? ' selected' : ''}>25</option>
                                 <option value="50"${String(srPageSize) === '50' ? ' selected' : ''}>50</option>
                                 <option value="100"${String(srPageSize) === '100' ? ' selected' : ''}>100</option>
+                                <option value="500"${String(srPageSize) === '500' ? ' selected' : ''}>500</option>
                                 <option value="all"${String(srPageSize) === 'all' ? ' selected' : ''}>All</option>
                             </select>
                         </label>

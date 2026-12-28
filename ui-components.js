@@ -1285,7 +1285,7 @@
             searchPlaceholder = 'Search...',
             exportFilename = 'okwesiwa-report.xlsx',
             printTitle = '',
-            pageSize = 25,
+            pageSize = 500,
             emptyText = 'No matching records found.'
         } = opts;
 
@@ -1474,6 +1474,7 @@
                                 <option value="25"${String(pageSize) === '25' ? ' selected' : ''}>25</option>
                                 <option value="50"${String(pageSize) === '50' ? ' selected' : ''}>50</option>
                                 <option value="100"${String(pageSize) === '100' ? ' selected' : ''}>100</option>
+                                <option value="500"${String(pageSize) === '500' ? ' selected' : ''}>500</option>
                                 <option value="all"${String(pageSize) === 'all' ? ' selected' : ''}>All</option>
                             </select>
                         </label>
@@ -1714,7 +1715,7 @@
         let autoPager = null;
         let autoPagerTop = null;
         let autoPage = 1;
-        let autoPageSize = 25;
+        let autoPageSize = 500;
         let autoUpdating = false;
 
         if (!hasNativePager && anchor.parentNode) {
@@ -1784,6 +1785,7 @@
                                     <option value="25"${String(autoPageSize) === '25' ? ' selected' : ''}>25</option>
                                     <option value="50"${String(autoPageSize) === '50' ? ' selected' : ''}>50</option>
                                     <option value="100"${String(autoPageSize) === '100' ? ' selected' : ''}>100</option>
+                                    <option value="500"${String(autoPageSize) === '500' ? ' selected' : ''}>500</option>
                                     <option value="all"${String(autoPageSize) === 'all' ? ' selected' : ''}>All</option>
                                 </select>
                             </label>

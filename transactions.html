@@ -267,7 +267,7 @@
         let allTransactions = [];
         let currentShift = null;
         let currentPage = 1;
-        let rowsPerPage = 25;
+        let rowsPerPage = 500;
         let sortKey = 'created_at';
         let sortDir = -1;
 
@@ -408,6 +408,7 @@
                             <option value="25"${String(rowsPerPage) === '25' ? ' selected' : ''}>25</option>
                             <option value="50"${String(rowsPerPage) === '50' ? ' selected' : ''}>50</option>
                             <option value="100"${String(rowsPerPage) === '100' ? ' selected' : ''}>100</option>
+                            <option value="500"${String(rowsPerPage) === '500' ? ' selected' : ''}>500</option>
                             <option value="all"${String(rowsPerPage) === 'all' ? ' selected' : ''}>All</option>
                         </select>
                     </label>
