@@ -5057,15 +5057,15 @@ details.okw-cfilter.okw-cfilter-bar .okw-filter-actions {
     grid-column: 1 / -1;
 }
 
-/* Exact Register Details & Current Register / Close Register Sheet Layout */
+/* Exact Register Details & Current Register / Close Register Sheet Layout (theme-aware) */
 .reg-sheet {
-    background: #ffffff;
-    border: 1px solid #e2e8f0;
+    background: var(--sheet, #ffffff);
+    border: 1px solid var(--edge, #e2e8f0);
     border-radius: 10px;
     padding: 0;
     overflow: hidden;
     box-shadow: 0 2px 10px rgba(15, 23, 42, 0.05);
-    color: #0f172a;
+    color: var(--ink, #0f172a);
 }
 .reg-sheet-hdr {
     display: flex;
@@ -5073,25 +5073,25 @@ details.okw-cfilter.okw-cfilter-bar .okw-filter-actions {
     justify-content: space-between;
     gap: 12px;
     padding: 16px 22px 14px;
-    border-bottom: 1px solid #e5e7eb;
+    border-bottom: 1px solid var(--edge, #e5e7eb);
 }
 .reg-sheet-hdr h2 {
     margin: 0;
     font-size: 18px;
-    font-weight: 500;
-    color: #1e293b;
+    font-weight: 600;
+    color: var(--brand, #1e293b);
 }
 .reg-sheet-close {
     font-size: 20px;
     line-height: 1;
-    color: #9ca3af;
+    color: var(--muted, #9ca3af);
     text-decoration: none;
     background: none;
     border: none;
     cursor: pointer;
     padding: 2px 6px;
 }
-.reg-sheet-close:hover { color: #374151; }
+.reg-sheet-close:hover { color: var(--ink, #374151); }
 .reg-sheet-body {
     padding: 18px 22px 14px;
 }
@@ -5103,8 +5103,8 @@ details.okw-cfilter.okw-cfilter-bar .okw-filter-actions {
     padding: 0 0 6px;
     font-size: 13.5px;
     font-weight: 700;
-    color: #1e1b4b;
-    border-bottom: 2px solid #1e1b4b;
+    color: var(--brand, #1e1b4b);
+    border-bottom: 2px solid var(--brand, #1e1b4b);
 }
 .reg-tbl {
     width: 100%;
@@ -5113,8 +5113,8 @@ details.okw-cfilter.okw-cfilter-bar .okw-filter-actions {
 }
 .reg-tbl td {
     padding: 8px 6px;
-    border-bottom: 1px solid #f1f5f9;
-    color: #1e293b;
+    border-bottom: 1px solid var(--edge, #f1f5f9);
+    color: var(--ink-2, #1e293b);
 }
 .reg-tbl td.num {
     text-align: right;
@@ -5122,34 +5122,34 @@ details.okw-cfilter.okw-cfilter-bar .okw-filter-actions {
     white-space: nowrap;
 }
 .reg-tbl tr.reg-row-green td {
-    background: #dff0d8;
+    background: var(--frame-active, #dff0d8);
     font-weight: 700;
-    color: #0f172a;
-    border-bottom: 1px solid #d0e5c8;
+    color: var(--brand, #0f172a);
+    border-bottom: 1px solid var(--edge, #d0e5c8);
 }
 .reg-tbl tr.reg-row-cream td {
-    background: #fcf8e3;
+    background: var(--warn-bg, #fcf8e3);
     font-weight: 700;
-    color: #0f172a;
-    border-bottom: 1px solid #f2eac4;
+    color: var(--warn, #0f172a);
+    border-bottom: 1px solid var(--edge, #f2eac4);
 }
 .reg-no-data {
     text-align: center;
     padding: 12px 6px;
     font-size: 13px;
-    color: #64748b;
-    border-bottom: 1px solid #f1f5f9;
+    color: var(--muted, #64748b);
+    border-bottom: 1px solid var(--edge, #f1f5f9);
 }
 .reg-divider {
     border: 0;
-    border-top: 1px solid #cbd5e1;
+    border-top: 1px solid var(--edge-strong, #cbd5e1);
     margin: 18px 0 14px;
 }
 .reg-sub-title {
     margin: 0 0 10px;
     font-size: 16px;
-    font-weight: 500;
-    color: #1e1b4b;
+    font-weight: 600;
+    color: var(--brand, #1e1b4b);
 }
 .reg-grid-wrap {
     overflow-x: auto;
@@ -5163,14 +5163,15 @@ details.okw-cfilter.okw-cfilter-bar .okw-filter-actions {
     text-align: left;
     padding: 7px 8px;
     font-weight: 700;
-    color: #0f172a;
-    border-bottom: 1px solid #e2e8f0;
+    color: var(--brand, #0f172a);
+    background: var(--frame, transparent);
+    border-bottom: 1.5px solid var(--brand, #e2e8f0);
     white-space: nowrap;
 }
 .reg-grid-tbl td {
     padding: 7px 8px;
-    border-bottom: 1px solid #f1f5f9;
-    color: #1e293b;
+    border-bottom: 1px solid var(--edge, #f1f5f9);
+    color: var(--ink-2, #1e293b);
 }
 .reg-grid-tbl th.num,
 .reg-grid-tbl td.num {
@@ -5178,9 +5179,9 @@ details.okw-cfilter.okw-cfilter-bar .okw-filter-actions {
     font-variant-numeric: tabular-nums;
 }
 .reg-grid-tbl tfoot td {
-    background: #dff0d8;
+    background: var(--frame-active, #dff0d8);
     font-weight: 700;
-    color: #0f172a;
+    color: var(--brand, #0f172a);
     border-bottom: 0;
     padding: 8px;
 }
@@ -5196,7 +5197,7 @@ details.okw-cfilter.okw-cfilter-bar .okw-filter-actions {
     gap: 5px;
     font-size: 13px;
     font-weight: 700;
-    color: #0f172a;
+    color: var(--ink, #0f172a);
     margin-bottom: 6px;
 }
 .reg-field .reg-info {
@@ -5206,7 +5207,7 @@ details.okw-cfilter.okw-cfilter-bar .okw-filter-actions {
     width: 15px;
     height: 15px;
     border-radius: 50%;
-    background: #06b6d4;
+    background: var(--brand, #06b6d4);
     color: #fff;
     font-size: 10px;
     font-weight: 800;
@@ -5215,13 +5216,13 @@ details.okw-cfilter.okw-cfilter-bar .okw-filter-actions {
 .reg-field textarea {
     width: 100%;
     box-sizing: border-box;
-    border: 1px solid #cbd5e1;
+    border: 1px solid var(--edge-strong, #cbd5e1);
     border-radius: 5px;
     padding: 7px 10px;
     font-size: 13.5px;
     font-family: inherit;
-    color: #0f172a;
-    background: #fff;
+    color: var(--ink, #0f172a);
+    background: var(--sheet, #fff);
 }
 .reg-field textarea {
     min-height: 76px;
@@ -5230,19 +5231,19 @@ details.okw-cfilter.okw-cfilter-bar .okw-filter-actions {
 .reg-denom-title {
     margin: 4px 0 4px;
     font-size: 15px;
-    font-weight: 500;
-    color: #1e1b4b;
+    font-weight: 600;
+    color: var(--brand, #1e1b4b);
 }
 .reg-denom-help {
     margin: 0 0 12px;
     font-size: 12.5px;
-    color: #64748b;
+    color: var(--muted, #64748b);
 }
 .reg-meta {
     margin-top: 16px;
     font-size: 13.5px;
     line-height: 1.6;
-    color: #0f172a;
+    color: var(--ink, #0f172a);
 }
 .reg-sheet-foot {
     display: flex;
@@ -5260,14 +5261,14 @@ details.okw-cfilter.okw-cfilter-bar .okw-filter-actions {
     padding: 0 16px;
     border: 0;
     border-radius: 6px;
-    background: #6b7cff;
+    background: var(--brand, #6b7cff);
     color: #ffffff;
     font-size: 13px;
     font-weight: 700;
     cursor: pointer;
     text-decoration: none;
 }
-.reg-btn-indigo:hover { background: #5568f0; }
+.reg-btn-indigo:hover { background: var(--brand-hover, var(--brand, #5568f0)); filter: brightness(0.96); }
 .reg-btn-indigo:disabled { opacity: 0.6; cursor: not-allowed; }
 .reg-btn-dark {
     display: inline-flex;
@@ -5275,16 +5276,16 @@ details.okw-cfilter.okw-cfilter-bar .okw-filter-actions {
     gap: 7px;
     height: 36px;
     padding: 0 18px;
-    border: 0;
+    border: 1px solid var(--edge-strong, transparent);
     border-radius: 6px;
-    background: #1f2937;
-    color: #ffffff;
+    background: var(--sheet-2, #1f2937);
+    color: var(--ink, #ffffff);
     font-size: 13px;
     font-weight: 700;
     cursor: pointer;
     text-decoration: none;
 }
-.reg-btn-dark:hover { background: #111827; }
+.reg-btn-dark:hover { background: var(--frame-active, #111827); }
 @media (max-width: 720px) {
     .reg-close-inputs { grid-template-columns: 1fr; }
     .reg-sheet-hdr, .reg-sheet-body, .reg-sheet-foot { padding-left: 14px; padding-right: 14px; }

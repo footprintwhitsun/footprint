@@ -11,9 +11,9 @@
     <script src="/currency.js"></script>
     <script src="/telemetry-guard.js"></script>
     <script src="/instant-nav.js"></script>
-    <script src="/layout.js"></script>
-    <script src="/ui-components.js?v=37"></script>
-    <link rel="stylesheet" href="/portal-skin.css?v=36">
+    <script src="/layout.js?v=40"></script>
+    <script src="/ui-components.js?v=40"></script>
+    <link rel="stylesheet" href="/portal-skin.css?v=40">
     <style>
         .tx-kpis {
             display: grid;
@@ -195,70 +195,9 @@
             </div>
         </div>
 
-        <section id="registerDetailsCard" class="tx-card" style="padding:18px 20px;margin-bottom:16px;">
-            <div style="color:var(--muted,#64748b);font-size:13px;">Loading Register Details...</div>
+        <section id="registerDetailsCard" class="tx-card" style="padding:0;margin-bottom:16px;">
+            <div style="color:var(--muted,#64748b);font-size:13px;padding:18px 20px;">Loading Register Details...</div>
         </section>
-
-        <div id="shiftPill" class="tx-shift-pill none" style="display:none;">
-            <i class="fas fa-clock"></i>
-            <span id="shiftStatusText">Checking shift...</span>
-        </div>
-
-        <section class="tx-kpis">
-            <div class="tx-kpi">
-                <div class="tx-kpi-lbl">Receipts</div>
-                <div id="kpiCount" class="tx-kpi-val"><span class="okw-sk-bar" style="width:48px;height:22px;"></span></div>
-                <div class="tx-kpi-sub">In current view</div>
-            </div>
-            <div class="tx-kpi">
-                <div class="tx-kpi-lbl">Total Sales</div>
-                <div id="kpiTotal" class="tx-kpi-val" style="color:var(--brand,#273990);"><span class="okw-sk-bar" style="width:110px;height:22px;"></span></div>
-                <div class="tx-kpi-sub">Gross shift receipts</div>
-            </div>
-            <div class="tx-kpi">
-                <div class="tx-kpi-lbl">Cash Sales</div>
-                <div id="kpiCash" class="tx-kpi-val" style="color:#15803d;"><span class="okw-sk-bar" style="width:100px;height:22px;"></span></div>
-                <div class="tx-kpi-sub">Cash drawer intake</div>
-            </div>
-            <div class="tx-kpi">
-                <div class="tx-kpi-lbl">MoMo &amp; Card</div>
-                <div id="kpiDigital" class="tx-kpi-val"><span class="okw-sk-bar" style="width:100px;height:22px;"></span></div>
-                <div class="tx-kpi-sub">Electronic payments</div>
-            </div>
-        </section>
-
-        <div class="tx-toolbar">
-            <input type="search" id="txSearch" class="tx-search" placeholder="Search by receipt number or payment method...">
-            <select id="txMethodFilter" class="tx-select" aria-label="Filter by payment method">
-                <option value="">All Payment Methods</option>
-                <option value="cash">Cash</option>
-                <option value="momo">Mobile Money (MoMo)</option>
-                <option value="card">Card</option>
-                <option value="credit">Credit</option>
-            </select>
-        </div>
-
-        <div class="tx-card">
-            <div class="tx-table-wrap">
-                <table class="tx-table" id="txTable" data-no-table-tools="1">
-                    <thead>
-                        <tr>
-                            <th data-tx-sort="created_at">Date &amp; Time <span class="tx-sort-ind"></span></th>
-                            <th data-tx-sort="receipt_number">Receipt # <span class="tx-sort-ind"></span></th>
-                            <th data-tx-sort="payment_method">Payment Method <span class="tx-sort-ind"></span></th>
-                            <th class="num" data-tx-sort="total_amount">Amount <span class="tx-sort-ind"></span></th>
-                            <th style="text-align:right;cursor:default;">Action</th>
-                        </tr>
-                    </thead>
-                    <tbody id="historyTable">
-                        <tr class="okw-sk-tr" aria-hidden="true"><td><span class="okw-sk-bar" style="width:130px;"></span></td><td><span class="okw-sk-bar" style="width:96px;"></span></td><td><span class="okw-sk-bar" style="width:68px;"></span></td><td class="num"><span class="okw-sk-bar" style="width:82px;"></span></td><td style="text-align:right;"><span class="okw-sk-bar" style="width:74px;"></span></td></tr>
-                        <tr class="okw-sk-tr" aria-hidden="true"><td><span class="okw-sk-bar" style="width:124px;"></span></td><td><span class="okw-sk-bar" style="width:88px;"></span></td><td><span class="okw-sk-bar" style="width:64px;"></span></td><td class="num"><span class="okw-sk-bar" style="width:76px;"></span></td><td style="text-align:right;"><span class="okw-sk-bar" style="width:74px;"></span></td></tr>
-                        <tr class="okw-sk-tr" aria-hidden="true"><td><span class="okw-sk-bar" style="width:136px;"></span></td><td><span class="okw-sk-bar" style="width:92px;"></span></td><td><span class="okw-sk-bar" style="width:68px;"></span></td><td class="num"><span class="okw-sk-bar" style="width:86px;"></span></td><td style="text-align:right;"><span class="okw-sk-bar" style="width:74px;"></span></td></tr>
-                    </tbody>
-                </table>
-            </div>
-            <div id="txPager" class="tx-pager" style="border-top:1px solid var(--edge,#e2e8f0);border-bottom:none;"></div>
-        </div>
     </main>
 
     <script>
@@ -449,7 +388,7 @@
             }
         }
 
-        document.getElementById('historyTable').addEventListener('click', (e) => {
+        document.getElementById('historyTable')?.addEventListener('click', (e) => {
             const btn = e.target.closest('[data-reprint]');
             if (!btn) return;
             const ref = btn.getAttribute('data-reprint');
@@ -469,8 +408,8 @@
             });
         });
 
-        document.getElementById('txSearch').addEventListener('input', () => { currentPage = 1; renderTable(); });
-        document.getElementById('txMethodFilter').addEventListener('change', () => { currentPage = 1; renderTable(); });
+        document.getElementById('txSearch')?.addEventListener('input', () => { currentPage = 1; renderTable(); });
+        document.getElementById('txMethodFilter')?.addEventListener('change', () => { currentPage = 1; renderTable(); });
         function fmtRegDate(iso) {
             if (!iso) return '—';
             const d = new Date(iso);
@@ -591,9 +530,9 @@
 
         document.getElementById('btnPrintRegMini')?.addEventListener('click', () => lastRegisterDetails && OkwUI.printRegisterDetails(lastRegisterDetails, 'mini'));
         document.getElementById('btnPrintRegDetailed')?.addEventListener('click', () => lastRegisterDetails && OkwUI.printRegisterDetails(lastRegisterDetails, 'detailed'));
-        document.getElementById('btnRefreshTx').addEventListener('click', () => Promise.all([loadShiftInfo(), loadHistory(), loadRegisterDetails()]));
+        document.getElementById('btnRefreshTx')?.addEventListener('click', () => loadRegisterDetails());
 
-        loadShiftInfo().then(() => Promise.all([loadHistory(), loadRegisterDetails()]));
+        loadRegisterDetails();
     })();
     </script>
 </body>

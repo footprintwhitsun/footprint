@@ -11,9 +11,9 @@
     <script src="/currency.js"></script>
     <script src="/telemetry-guard.js"></script>
     <script src="/instant-nav.js"></script>
-    <script src="/layout.js"></script>
-    <script src="/ui-components.js?v=37"></script>
-    <link rel="stylesheet" href="/portal-skin.css?v=36">
+    <script src="/layout.js?v=40"></script>
+    <script src="/ui-components.js?v=40"></script>
+    <link rel="stylesheet" href="/portal-skin.css?v=40">
     <style>
         .cs-wrap { max-width: 1240px; display: flex; flex-direction: column; gap: 18px; }
         .cs-kpis {
@@ -212,37 +212,6 @@
                         <div style="color:var(--muted,#64748b);font-size:13px;padding:12px 0;">Loading Current Register...</div>
                     </div>
 
-                    <hr class="reg-divider">
-                    <div class="reg-close-inputs">
-                        <div class="reg-field">
-                            <label for="actualCash">Total Cash:*</label>
-                            <div style="display:flex;gap:6px;align-items:center;">
-                                <input type="number" id="actualCash" step="0.01" min="0" value="0.00" placeholder="0.00" required>
-                                <button type="button" id="btnMatchExpected" class="okw-btn okw-btn-outline" style="height:33px;padding:0 9px;font-size:11.5px;white-space:nowrap;" title="Fill with Expected Cash">Match</button>
-                            </div>
-                            <div id="diffDisplay" class="cs-diff" style="margin-top:6px;padding:4px 8px;font-size:11.5px;">
-                                <span>Variance</span>
-                                <span>—</span>
-                            </div>
-                        </div>
-                        <div class="reg-field">
-                            <label for="totalCardSlips">Total Card Slips:* <span class="reg-info" title="Number of card payment slips collected during this shift">i</span></label>
-                            <input type="number" id="totalCardSlips" min="0" step="1" value="0">
-                        </div>
-                        <div class="reg-field">
-                            <label for="totalCheques">Total cheques:* <span class="reg-info" title="Number of cheques collected during this shift">i</span></label>
-                            <input type="number" id="totalCheques" min="0" step="1" value="0">
-                        </div>
-                    </div>
-
-                    <h3 class="reg-denom-title">Cash Denominations</h3>
-                    <p class="reg-denom-help">Add denominations in Settings -&gt; Business Settings -&gt; POS -&gt; Cash Denominations</p>
-
-                    <div class="reg-field">
-                        <label for="notes">Closing Note:</label>
-                        <textarea id="notes" placeholder="Closing Note"></textarea>
-                    </div>
-
                     <div class="reg-meta" id="csRegMeta"></div>
                 </div>
                 <div class="reg-sheet-foot">
@@ -276,18 +245,7 @@
         let expectedCash = 0;
         let submitting = false;
 
-        function calculateDifference() {
-            const raw = document.getElementById('actualCash').value;
-            const actual = raw === '' ? 0 : (parseFloat(raw) || 0);
-            const diff = Number((actual - expectedCash).toFixed(2));
-            const el = document.getElementById('diffDisplay');
-            let status = 'Balanced';
-            let cls = 'balanced';
-            if (diff > 0.004) { status = 'Overage'; cls = 'over'; }
-            else if (diff < -0.004) { status = 'Shortage'; cls = 'short'; }
-            el.className = `cs-diff ${cls}`;
-            el.innerHTML = `<span>${status}</span><span>${diff > 0 ? '+' : ''}${money(diff)}</span>`;
-        }
+        function calculateDifference() {}
 
         async function bootstrap() {
             try {
@@ -400,31 +358,14 @@
             }
         }
 
-        document.getElementById('actualCash').addEventListener('input', calculateDifference);
-        document.getElementById('btnMatchExpected').addEventListener('click', () => {
-            document.getElementById('actualCash').value = expectedCash.toFixed(2);
-            calculateDifference();
-        });
-
         document.getElementById('closeShiftForm').addEventListener('submit', async (e) => {
             e.preventDefault();
             if (submitting) return;
-            const endCash = document.getElementById('actualCash').value;
-            if (endCash === '' || Number.isNaN(parseFloat(endCash))) {
-                if (window.OkwUI && OkwUI.toast) OkwUI.toast('Enter the actual cash counted', 'warning');
-                document.getElementById('actualCash').focus();
-                return;
-            }
             submitting = true;
             const btn = document.getElementById('btnSubmitClose');
             btn.disabled = true;
-            const rawNotes = document.getElementById('notes').value.trim();
-            const cardSlips = Number(document.getElementById('totalCardSlips')?.value || 0);
-            const cheques = Number(document.getElementById('totalCheques')?.value || 0);
-            const extraParts = [];
-            if (cardSlips > 0) extraParts.push(`Card Slips: ${cardSlips}`);
-            if (cheques > 0) extraParts.push(`Cheques: ${cheques}`);
-            const notes = [rawNotes, extraParts.join(' | ')].filter(Boolean).join('\n');
+            const endCash = Number(expectedCash || 0).toFixed(2);
+            const notes = '';
             try {
                 const res = await fetch('/api/shifts/close', {
                     method: 'POST',

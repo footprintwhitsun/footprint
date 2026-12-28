@@ -44,6 +44,7 @@
         tag: svg('<path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/>'),
         briefcase: svg('<rect x="2" y="7" width="20" height="14" rx="2" ry="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/>'),
         squareX: svg('<rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/>'),
+        power: svg('<path d="M18.36 6.64a9 9 0 1 1-12.73 0"/><line x1="12" y1="2" x2="12" y2="12"/>'),
         clipboardCheck: svg('<path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1" ry="1"/><polyline points="9 14 11 16 15 12"/>'),
         folder: svg('<path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/>'),
         upload: svg('<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/>'),
@@ -115,7 +116,7 @@
 
         // Cash Register (Till — immediately under Sell)
         { label: 'Open Shift', url: '/open-shift', roles: ['admin', 'manager', 'store_manager', 'cashier', 'teller'], group: 'Till', icon: 'clock' },
-        { label: 'Close Shift', url: '/close-shift', roles: ['admin', 'manager', 'store_manager', 'cashier', 'teller'], group: 'Till', icon: 'logOut' },
+        { label: 'Close Shift', url: '/close-shift', roles: ['admin', 'manager', 'store_manager', 'cashier', 'teller'], group: 'Till', icon: 'power' },
         { label: 'Daily Close', url: '/daily-close', roles: ['admin', 'manager', 'store_manager'], group: 'Till', icon: 'fileCheck' },
         { label: 'Register Details', url: '/transactions', roles: ['admin', 'manager', 'store_manager', 'cashier', 'teller'], group: 'Till', icon: 'clipboardCheck' },
         { label: 'POS Transactions', url: '/pos-transactions', roles: ['admin', 'manager', 'store_manager', 'cashier', 'teller'], group: 'Till', icon: 'receipt' },
@@ -871,8 +872,8 @@
             </div>
             <div class="okw-topbar-right">
                 <span class="okw-reg-btns">
-                    <a href="/transactions" class="okw-icon-btn okw-reg-btn" id="okw-reg-details-btn" title="Register Details" aria-label="Register Details" style="text-decoration:none;">${ICONS.briefcase}</a>
-                    <a href="/close-shift" class="okw-icon-btn okw-reg-btn okw-reg-btn-close" id="okw-close-reg-btn" title="Close Register" aria-label="Close Register" style="text-decoration:none;">${ICONS.squareX}</a>
+                    <a href="/transactions" class="okw-icon-btn okw-reg-btn" id="okw-reg-details-btn" title="Register Details" aria-label="Register Details" style="text-decoration:none;">${ICONS.clipboardCheck}</a>
+                    <a href="/close-shift" class="okw-icon-btn okw-reg-btn okw-reg-btn-close" id="okw-close-reg-btn" title="Close Register" aria-label="Close Register" style="text-decoration:none;">${ICONS.power}</a>
                 </span>
                 <div class="okw-plus-wrap" style="position:relative;">
                     <button type="button" class="okw-icon-btn" id="okw-plus-btn" title="Quick Tools (Calendar, To Do, Tour)" aria-label="Quick Tools" aria-haspopup="true" aria-expanded="false" style="font-size:18px;font-weight:700;padding:0 11px;">+</button>

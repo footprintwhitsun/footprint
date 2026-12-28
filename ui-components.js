@@ -797,65 +797,19 @@
                     return;
                 }
                 const expected = Number((rd.cash_drawer || {}).expected_cash || 0);
-                body.innerHTML = sectionsHtml(rd) + `
-                    <hr class="reg-divider">
-                    <div class="reg-close-inputs">
-                        <div class="reg-field">
-                            <label for="okwRegCash">Total Cash:*</label>
-                            <div style="display:flex;gap:6px;align-items:center;">
-                                <input type="number" id="okwRegCash" step="0.01" min="0" value="0.00" required>
-                                <button type="button" id="okwRegMatch" class="okw-btn okw-btn-outline" style="height:33px;padding:0 9px;font-size:11.5px;white-space:nowrap;" title="Fill with Expected Cash">Match</button>
-                            </div>
-                            <div id="okwRegVar" class="reg-variance"><span>Variance</span><span>—</span></div>
-                        </div>
-                        <div class="reg-field">
-                            <label for="okwRegSlips">Total Card Slips:* <span class="reg-info" title="Number of card payment slips collected during this shift">i</span></label>
-                            <input type="number" id="okwRegSlips" min="0" step="1" value="0">
-                        </div>
-                        <div class="reg-field">
-                            <label for="okwRegCheques">Total cheques:* <span class="reg-info" title="Number of cheques collected during this shift">i</span></label>
-                            <input type="number" id="okwRegCheques" min="0" step="1" value="0">
-                        </div>
-                    </div>
-                    <h3 class="reg-denom-title">Cash Denominations</h3>
-                    <p class="reg-denom-help">Add denominations in Settings -&gt; Business Settings -&gt; POS -&gt; Cash Denominations</p>
-                    <div class="reg-field">
-                        <label for="okwRegNote">Closing Note:</label>
-                        <textarea id="okwRegNote" placeholder="Closing Note"></textarea>
-                    </div>` + metaHtml(rd);
+                body.innerHTML = sectionsHtml(rd) + metaHtml(rd);
                 foot.innerHTML = `
                     <button type="button" class="reg-btn-dark" data-reg-close>Cancel</button>
                     <button type="button" class="reg-btn-indigo" id="okwRegSubmit">Close Register</button>`;
-                const cashEl = body.querySelector('#okwRegCash');
-                const varEl = body.querySelector('#okwRegVar');
-                const calc = () => {
-                    const actual = cashEl.value === '' ? 0 : (parseFloat(cashEl.value) || 0);
-                    const diff = Number((actual - expected).toFixed(2));
-                    let status = 'Balanced', cls = 'balanced';
-                    if (diff > 0.004) { status = 'Overage'; cls = 'over'; } else if (diff < -0.004) { status = 'Shortage'; cls = 'short'; }
-                    varEl.className = `reg-variance ${cls}`;
-                    varEl.innerHTML = `<span>${status}</span><span>${diff > 0 ? '+' : ''}${money(diff)}</span>`;
-                };
-                cashEl.addEventListener('input', calc);
-                body.querySelector('#okwRegMatch').addEventListener('click', () => { cashEl.value = expected.toFixed(2); calc(); });
-                calc();
-                setTimeout(() => { cashEl.focus(); cashEl.select(); }, 30);
                 const submitBtn = foot.querySelector('#okwRegSubmit');
                 submitBtn.addEventListener('click', async () => {
                     if (busy) return;
-                    const endCash = cashEl.value;
-                    if (endCash === '' || Number.isNaN(parseFloat(endCash))) { toast('Enter the actual cash counted', 'warning'); cashEl.focus(); return; }
                     if (!confirm('Close this register now? You will be signed out after closing.')) return;
                     busy = true;
                     submitBtn.disabled = true;
                     submitBtn.textContent = 'Closing...';
-                    const rawNotes = body.querySelector('#okwRegNote').value.trim();
-                    const slips = Number(body.querySelector('#okwRegSlips').value || 0);
-                    const cheques = Number(body.querySelector('#okwRegCheques').value || 0);
-                    const extra = [];
-                    if (slips > 0) extra.push(`Card Slips: ${slips}`);
-                    if (cheques > 0) extra.push(`Cheques: ${cheques}`);
-                    const notes = [rawNotes, extra.join(' | ')].filter(Boolean).join('\n');
+                    const endCash = expected.toFixed(2);
+                    const notes = '';
                     try {
                         const r = await fetch('/api/shifts/close', { method: 'POST', headers: hdrs(true), credentials: 'include', body: JSON.stringify({ endCash, notes }) });
                         if (!r.ok) { const er = await r.json().catch(() => ({})); throw new Error(er.message || 'Error closing shift'); }
