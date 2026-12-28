@@ -5103,8 +5103,8 @@ details.okw-cfilter.okw-cfilter-bar .okw-filter-actions {
     padding: 0 0 6px;
     font-size: 13.5px;
     font-weight: 700;
-    color: var(--brand, #1e1b4b);
-    border-bottom: 2px solid var(--brand, #1e1b4b);
+    color: var(--brand, #273990);
+    border-bottom: 2px solid var(--brand, #273990);
 }
 .reg-tbl {
     width: 100%;
@@ -5122,16 +5122,16 @@ details.okw-cfilter.okw-cfilter-bar .okw-filter-actions {
     white-space: nowrap;
 }
 .reg-tbl tr.reg-row-green td {
-    background: var(--frame-active, #dff0d8);
+    background: var(--frame-active, rgba(39, 57, 144, 0.10));
     font-weight: 700;
-    color: var(--brand, #0f172a);
-    border-bottom: 1px solid var(--edge, #d0e5c8);
+    color: var(--brand, #273990);
+    border-bottom: 1px solid var(--edge-strong, #cbd5e1);
 }
 .reg-tbl tr.reg-row-cream td {
-    background: var(--warn-bg, #fcf8e3);
+    background: var(--warn-bg, #FEF3C7);
     font-weight: 700;
-    color: var(--warn, #0f172a);
-    border-bottom: 1px solid var(--edge, #f2eac4);
+    color: var(--warn, #B45309);
+    border-bottom: 1px solid var(--edge-strong, #cbd5e1);
 }
 .reg-no-data {
     text-align: center;
@@ -5149,7 +5149,7 @@ details.okw-cfilter.okw-cfilter-bar .okw-filter-actions {
     margin: 0 0 10px;
     font-size: 16px;
     font-weight: 600;
-    color: var(--brand, #1e1b4b);
+    color: var(--brand, #273990);
 }
 .reg-grid-wrap {
     overflow-x: auto;
@@ -5179,9 +5179,9 @@ details.okw-cfilter.okw-cfilter-bar .okw-filter-actions {
     font-variant-numeric: tabular-nums;
 }
 .reg-grid-tbl tfoot td {
-    background: var(--frame-active, #dff0d8);
+    background: var(--frame-active, rgba(39, 57, 144, 0.10));
     font-weight: 700;
-    color: var(--brand, #0f172a);
+    color: var(--brand, #273990);
     border-bottom: 0;
     padding: 8px;
 }
@@ -5207,7 +5207,7 @@ details.okw-cfilter.okw-cfilter-bar .okw-filter-actions {
     width: 15px;
     height: 15px;
     border-radius: 50%;
-    background: var(--brand, #06b6d4);
+    background: var(--brand, #273990);
     color: #fff;
     font-size: 10px;
     font-weight: 800;
@@ -5232,7 +5232,7 @@ details.okw-cfilter.okw-cfilter-bar .okw-filter-actions {
     margin: 4px 0 4px;
     font-size: 15px;
     font-weight: 600;
-    color: var(--brand, #1e1b4b);
+    color: var(--brand, #273990);
 }
 .reg-denom-help {
     margin: 0 0 12px;
@@ -5261,14 +5261,14 @@ details.okw-cfilter.okw-cfilter-bar .okw-filter-actions {
     padding: 0 16px;
     border: 0;
     border-radius: 6px;
-    background: var(--brand, #6b7cff);
+    background: var(--brand, #273990);
     color: #ffffff;
     font-size: 13px;
     font-weight: 700;
     cursor: pointer;
     text-decoration: none;
 }
-.reg-btn-indigo:hover { background: var(--brand-hover, var(--brand, #5568f0)); filter: brightness(0.96); }
+.reg-btn-indigo:hover { background: var(--brand-hover, var(--brand, #1c2b70)); filter: brightness(0.96); }
 .reg-btn-indigo:disabled { opacity: 0.6; cursor: not-allowed; }
 .reg-btn-dark {
     display: inline-flex;
@@ -5276,16 +5276,16 @@ details.okw-cfilter.okw-cfilter-bar .okw-filter-actions {
     gap: 7px;
     height: 36px;
     padding: 0 18px;
-    border: 1px solid var(--edge-strong, transparent);
+    border: 1px solid var(--edge-strong, #cbd5e1);
     border-radius: 6px;
-    background: var(--sheet-2, #1f2937);
-    color: var(--ink, #ffffff);
+    background: var(--sheet-2, #eef1f8);
+    color: var(--ink, #0f172a);
     font-size: 13px;
     font-weight: 700;
     cursor: pointer;
     text-decoration: none;
 }
-.reg-btn-dark:hover { background: var(--frame-active, #111827); }
+.reg-btn-dark:hover { background: var(--frame-active, rgba(39, 57, 144, 0.10)); }
 @media (max-width: 720px) {
     .reg-close-inputs { grid-template-columns: 1fr; }
     .reg-sheet-hdr, .reg-sheet-body, .reg-sheet-foot { padding-left: 14px; padding-right: 14px; }

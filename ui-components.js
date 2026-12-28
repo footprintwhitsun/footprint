@@ -657,18 +657,18 @@
                 #okw-reg-modal .reg-tbl td, #okw-reg-modal .reg-grid-tbl td, #okw-reg-modal .reg-grid-tbl th {
                     font-size: 13.5px !important; padding: 8px 6px !important; line-height: 1.4 !important; font-weight: inherit;
                     border-left: 0 !important; border-right: 0 !important; border-top: 0 !important; text-transform: none !important; letter-spacing: 0 !important;
-                    vertical-align: middle !important; color: #1e293b !important; background-color: transparent;
+                    vertical-align: middle !important; color: var(--ink-2, #334155) !important; background-color: transparent;
                 }
-                #okw-reg-modal .reg-tbl td { border-bottom: 1px solid #f1f5f9 !important; }
-                #okw-reg-modal .reg-grid-tbl th { font-weight: 700 !important; color: #0f172a !important; border-bottom: 1px solid #e2e8f0 !important; background: transparent !important; }
-                #okw-reg-modal tr.reg-row-green td, #okw-reg-modal .reg-grid-tbl tfoot td { background: #dff0d8 !important; font-weight: 700 !important; color: #0f172a !important; }
-                #okw-reg-modal tr.reg-row-cream td { background: #fcf8e3 !important; font-weight: 700 !important; color: #0f172a !important; }
+                #okw-reg-modal .reg-tbl td { border-bottom: 1px solid var(--edge, #e3e7f1) !important; }
+                #okw-reg-modal .reg-grid-tbl th { font-weight: 700 !important; color: var(--brand, #273990) !important; border-bottom: 1.5px solid var(--brand, #273990) !important; background: var(--frame, transparent) !important; }
+                #okw-reg-modal tr.reg-row-green td, #okw-reg-modal .reg-grid-tbl tfoot td { background: var(--frame-active, rgba(39, 57, 144, 0.10)) !important; font-weight: 700 !important; color: var(--brand, #273990) !important; border-bottom-color: var(--edge-strong, #cbd5e1) !important; }
+                #okw-reg-modal tr.reg-row-cream td { background: var(--warn-bg, #FEF3C7) !important; font-weight: 700 !important; color: var(--warn, #B45309) !important; border-bottom-color: var(--edge-strong, #cbd5e1) !important; }
                 #okw-reg-modal tbody tr, #okw-reg-modal tbody tr:hover { background: transparent !important; }
-                #okw-reg-modal .reg-foot-link { margin-right: auto; font-size: 12.5px; color: #475569; text-decoration: underline; }
-                #okw-reg-modal .reg-variance { margin-top: 6px; display: flex; justify-content: space-between; font-size: 11.5px; padding: 4px 8px; border-radius: 5px; background: #f1f5f9; color: #334155; }
-                #okw-reg-modal .reg-variance.over { background: #e0f2fe; color: #075985; }
-                #okw-reg-modal .reg-variance.short { background: #fee2e2; color: #991b1b; }
-                #okw-reg-modal .reg-variance.balanced { background: #dcfce7; color: #166534; }
+                #okw-reg-modal .reg-foot-link { margin-right: auto; font-size: 12.5px; color: var(--muted, #586679); text-decoration: underline; }
+                #okw-reg-modal .reg-variance { margin-top: 6px; display: flex; justify-content: space-between; font-size: 11.5px; padding: 4px 8px; border-radius: 5px; background: var(--sheet-2, #eef1f8); color: var(--ink-2, #334155); }
+                #okw-reg-modal .reg-variance.over { background: var(--info-bg, #dbeafe); color: var(--info, #1d4ed8); }
+                #okw-reg-modal .reg-variance.short { background: var(--bad-bg, #fee2e2); color: var(--bad, #b91c1c); }
+                #okw-reg-modal .reg-variance.balanced { background: var(--ok-bg, #e4f3e9); color: var(--ok, #15803d); }
                 body.okw-reg-modal-open { overflow: hidden; }
                 @media (max-width: 720px) { #okw-reg-modal { padding: 10px 6px; } }`;
             document.head.appendChild(st);
@@ -684,7 +684,7 @@
                     <h2 id="okwRegTitle">${isClose ? 'Current Register' : 'Register Details'}</h2>
                     <button type="button" class="reg-sheet-close" data-reg-close aria-label="Close">&times;</button>
                 </div>
-                <div class="reg-sheet-body" id="okwRegBody"><div style="color:#64748b;font-size:13px;padding:12px 0;">Loading...</div></div>
+                <div class="reg-sheet-body" id="okwRegBody"><div style="color:var(--muted,#586679);font-size:13px;padding:12px 0;">Loading...</div></div>
                 <div class="reg-sheet-foot" id="okwRegFoot"><button type="button" class="reg-btn-dark" data-reg-close>Cancel</button></div>
             </div>`;
         document.body.appendChild(overlay);
@@ -769,8 +769,8 @@
         const noShift = () => {
             title.textContent = isClose ? 'Close Register' : 'Register Details';
             body.innerHTML = `<div style="text-align:center;padding:28px 10px;">
-                <h3 style="margin:0 0 6px;font-size:17px;color:#0f172a;">No Active Shift Found</h3>
-                <p style="margin:0;font-size:13.5px;color:#64748b;">You do not have an open register right now.</p></div>`;
+                <h3 style="margin:0 0 6px;font-size:17px;color:var(--ink,#0f172a);">No Active Shift Found</h3>
+                <p style="margin:0;font-size:13.5px;color:var(--muted,#586679);">You do not have an open register right now.</p></div>`;
             foot.innerHTML = `<a href="/open-shift" class="reg-btn-indigo">Open New Shift</a><button type="button" class="reg-btn-dark" data-reg-close>Cancel</button>`;
         };
 
@@ -815,9 +815,9 @@
                         if (!r.ok) { const er = await r.json().catch(() => ({})); throw new Error(er.message || 'Error closing shift'); }
                         try { new BroadcastChannel('footprint_customer_display').postMessage({ type: 'CLOSE' }); } catch (_) { }
                         body.innerHTML = `<div style="text-align:center;padding:36px 10px;">
-                            <div style="font-size:52px;color:#15803d;margin-bottom:10px;"><i class="fas fa-check-circle"></i></div>
-                            <h3 style="margin:0 0 6px;font-size:20px;color:#0f172a;">Shift Closed</h3>
-                            <p style="margin:0;font-size:13.5px;color:#64748b;">Your register has been closed. Signing you out...</p></div>`;
+                            <div style="font-size:52px;color:var(--ok,#15803d);margin-bottom:10px;"><i class="fas fa-check-circle"></i></div>
+                            <h3 style="margin:0 0 6px;font-size:20px;color:var(--ink,#0f172a);">Shift Closed</h3>
+                            <p style="margin:0;font-size:13.5px;color:var(--muted,#586679);">Your register has been closed. Signing you out...</p></div>`;
                         foot.innerHTML = '';
                         if (window.authGuard && typeof window.authGuard.logout === 'function') {
                             setTimeout(() => window.authGuard.logout(), 1800);
@@ -833,7 +833,7 @@
                     }
                 });
             } catch (e) {
-                body.innerHTML = '<div style="color:#dc2626;font-size:13px;padding:12px 0;">Could not load the register. Check your connection and try again.</div>';
+                body.innerHTML = '<div style="color:var(--bad,#b91c1c);font-size:13px;padding:12px 0;">Could not load the register. Check your connection and try again.</div>';
             }
         })();
     }
@@ -865,10 +865,21 @@
         const bTot = rd.brands_totals || { total_qty: 0, grand_total: 0 };
         const rangeLabel = `( ${fmtD(win.start_time)} - ${fmtD(win.end_time || new Date().toISOString())} )`;
 
+        const cs = getComputedStyle(document.documentElement);
+        const tv = (k, fb) => (cs.getPropertyValue(k) || '').trim() || fb;
+        const tBrand = isMini ? '#000' : tv('--brand', '#273990');
+        const tFrameActive = isMini ? '#f1f5f9' : tv('--frame-active', 'rgba(39, 57, 144, 0.10)');
+        const tWarnBg = isMini ? '#f8fafc' : tv('--warn-bg', '#FEF3C7');
+        const tWarn = isMini ? '#000' : tv('--warn', '#B45309');
+        const tEdge = isMini ? '#cbd5e1' : tv('--edge', '#e2e8f0');
+        const tFrame = isMini ? '#f8fafc' : tv('--frame', '#f8fafc');
+        const tInk = '#0f172a';
+        const tMuted = isMini ? '#334155' : tv('--muted', '#64748b');
+
         const kvRow = (lbl, val, tone = '') => {
-            const bg = tone === 'green' ? 'background:#dff0d8;' : (tone === 'cream' ? 'background:#fcf8e3;' : '');
+            const bg = tone === 'green' ? `background:${tFrameActive};color:${tBrand};` : (tone === 'cream' ? `background:${tWarnBg};color:${tWarn};` : '');
             const fw = tone ? 'font-weight:700;' : '';
-            return `<tr style="${bg}"><td style="padding:${isMini ? '4px 3px' : '6px 8px'};border-bottom:1px solid ${isMini ? '#cbd5e1' : '#e2e8f0'};${fw}">${escapeHtml(lbl)}</td><td style="padding:${isMini ? '4px 3px' : '6px 8px'};border-bottom:1px solid ${isMini ? '#cbd5e1' : '#e2e8f0'};text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap;${tone ? 'font-weight:800;' : 'font-weight:600;'}">${escapeHtml(fmtC(val))}</td></tr>`;
+            return `<tr style="${bg}"><td style="padding:${isMini ? '4px 3px' : '6px 8px'};border-bottom:1px solid ${tEdge};${fw}">${escapeHtml(lbl)}</td><td style="padding:${isMini ? '4px 3px' : '6px 8px'};border-bottom:1px solid ${tEdge};text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap;${tone ? 'font-weight:800;' : 'font-weight:600;'}">${escapeHtml(fmtC(val))}</td></tr>`;
         };
 
         const sectionsHtml = `
@@ -938,21 +949,21 @@
             <style>
                 @page { size: ${isMini ? '80mm auto' : 'A4 portrait'}; margin: ${isMini ? '3mm' : '12mm'}; }
                 * { box-sizing: border-box; }
-                body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: #0f172a; margin: 0; padding: ${isMini ? '6px' : '16px'}; font-size: ${isMini ? '11px' : '12px'}; }
-                .hdr { text-align: center; border-bottom: ${isMini ? '1px dashed #000' : '2px solid #273990'}; padding-bottom: 8px; margin-bottom: 10px; }
-                .hdr h1 { margin: 0; font-size: ${isMini ? '14px' : '19px'}; text-transform: uppercase; letter-spacing: 0.02em; }
-                .hdr .sub { font-size: ${isMini ? '10.5px' : '12px'}; color: #334155; margin-top: 2px; }
-                .hdr .title { display: inline-block; margin-top: 6px; padding: 2px 10px; border: 1.5px solid #0f172a; font-weight: 800; font-size: ${isMini ? '11px' : '12.5px'}; letter-spacing: 0.04em; }
+                body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: ${tInk}; margin: 0; padding: ${isMini ? '6px' : '16px'}; font-size: ${isMini ? '11px' : '12px'}; }
+                .hdr { text-align: center; border-bottom: ${isMini ? '1px dashed #000' : `2px solid ${tBrand}`}; padding-bottom: 8px; margin-bottom: 10px; }
+                .hdr h1 { margin: 0; font-size: ${isMini ? '14px' : '19px'}; text-transform: uppercase; letter-spacing: 0.02em; color: ${tBrand}; }
+                .hdr .sub { font-size: ${isMini ? '10.5px' : '12px'}; color: ${tMuted}; margin-top: 2px; }
+                .hdr .title { display: inline-block; margin-top: 6px; padding: 2px 10px; border: 1.5px solid ${tBrand}; color: ${tBrand}; font-weight: 800; font-size: ${isMini ? '11px' : '12.5px'}; letter-spacing: 0.04em; }
                 .range { text-align: center; font-weight: 700; font-size: ${isMini ? '10.5px' : '12.5px'}; margin: 6px 0 10px; }
                 .sec { margin-bottom: ${isMini ? '8px' : '14px'}; page-break-inside: avoid; }
-                .sec h3 { margin: 0 0 4px; font-size: ${isMini ? '11px' : '13px'}; font-weight: 800; color: ${isMini ? '#000' : '#1e1b4b'}; border-bottom: ${isMini ? '1px solid #000' : '2px solid #1e1b4b'}; padding-bottom: 3px; }
+                .sec h3 { margin: 0 0 4px; font-size: ${isMini ? '11px' : '13px'}; font-weight: 800; color: ${tBrand}; border-bottom: ${isMini ? '1px solid #000' : `2px solid ${tBrand}`}; padding-bottom: 3px; }
                 table { width: 100%; border-collapse: collapse; }
-                table.grid th, table.grid td { border: 1px solid #e2e8f0; padding: 6px 8px; text-align: left; }
-                table.grid th { background: #f8fafc; font-weight: 700; }
-                table.grid tfoot td { background: #dff0d8; font-weight: 700; }
+                table.grid th, table.grid td { border: 1px solid ${tEdge}; padding: 6px 8px; text-align: left; }
+                table.grid th { background: ${tFrame}; color: ${tBrand}; font-weight: 700; }
+                table.grid tfoot td { background: ${tFrameActive}; color: ${tBrand}; font-weight: 700; }
                 .num { text-align: right !important; font-variant-numeric: tabular-nums; white-space: nowrap; }
-                .muted { color: #64748b; padding: 4px 0; font-size: 11px; }
-                .meta { margin-top: 12px; padding-top: 8px; border-top: ${isMini ? '1px dashed #000' : '1.5px solid #0f172a'}; font-size: ${isMini ? '10.5px' : '12px'}; line-height: 1.6; }
+                .muted { color: ${tMuted}; padding: 4px 0; font-size: 11px; }
+                .meta { margin-top: 12px; padding-top: 8px; border-top: ${isMini ? '1px dashed #000' : `1.5px solid ${tBrand}`}; font-size: ${isMini ? '10.5px' : '12px'}; line-height: 1.6; }
                 .sigs { display: flex; justify-content: space-between; gap: 20px; margin-top: ${isMini ? '18px' : '28px'}; font-size: 11px; }
                 .sig { flex: 1; border-top: 1px solid #475569; padding-top: 4px; text-align: center; }
             </style></head><body>

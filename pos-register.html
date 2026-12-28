@@ -15,8 +15,8 @@
     <script src="instant-nav.js"></script>
     <link rel="stylesheet" href="sidebar.css">
     <script src="/layout.js?v=40"></script>
-    <script src="/ui-components.js?v=40"></script>
-    <link rel="stylesheet" href="/portal-skin.css?v=40">
+    <script src="/ui-components.js?v=41"></script>
+    <link rel="stylesheet" href="/portal-skin.css?v=41">
     <style>
         :root {
             --primary-color: #273990;
@@ -62,7 +62,7 @@
             background: var(--sheet, #fff); color: var(--ink, #0f172a); font-size: 13px; outline: none;
         }
         .um-search-wrap .um-input { width: 100%; padding-left: 34px; }
-        .um-input:focus, .um-select:focus { border-color: #273990; box-shadow: 0 0 0 3px rgba(39, 57, 144, 0.1); }
+        .um-input:focus, .um-select:focus { border-color: var(--brand, #273990); box-shadow: 0 0 0 3px var(--frame-active, rgba(39, 57, 144, 0.1)); }
         .um-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 
         /* Table Card */
@@ -82,7 +82,7 @@
 
         .role-pill {
             display: inline-block; padding: 3px 9px; border-radius: 999px; font-size: 11px; font-weight: 700;
-            text-transform: uppercase; letter-spacing: 0.03em; background: rgba(39, 57, 144, 0.09); color: #273990;
+            text-transform: uppercase; letter-spacing: 0.03em; background: var(--frame-active, rgba(39, 57, 144, 0.09)); color: var(--brand, #273990);
         }
         .status-badge { display: inline-flex; align-items: center; gap: 5px; padding: 3px 10px; border-radius: 999px; font-size: 11.5px; font-weight: 700; }
         .status-active { background: #DCFCE7; color: #15803D; }
@@ -95,7 +95,7 @@
             background: var(--sheet, #fff); color: var(--ink, #334155); font-size: 12px; font-weight: 600;
             display: inline-flex; align-items: center; gap: 5px; cursor: pointer; transition: all 0.14s ease;
         }
-        .act-btn:hover { border-color: #273990; color: #273990; background: #EFF4FB; }
+        .act-btn:hover { border-color: var(--brand, #273990); color: var(--brand, #273990); background: var(--frame-active, #EFF4FB); }
         .act-suspend { border-color: #FCD34D; background: #FFFBEB; color: #B45309; }
         .act-suspend:hover { background: #F59E0B; border-color: #F59E0B; color: #fff; }
         .act-activate { border-color: #86EFAC; background: #F0FDF4; color: #15803D; }
@@ -113,16 +113,16 @@
         .um-form-card { background: var(--sheet, #fff); border: 1px solid var(--edge, #e2e8f0); border-radius: 14px; padding: 24px; max-width: 1200px; }
         .um-form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
         .um-form-box { padding: 18px; border: 1px solid var(--edge, #e2e8f0); border-radius: 10px; background: var(--frame, #f8fafc); display: flex; flex-direction: column; gap: 14px; }
-        .um-box-title { font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em; color: #273990; }
+        .um-box-title { font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em; color: var(--brand, #273990); }
         .form-group { display: flex; flex-direction: column; gap: 5px; }
         .form-group label { font-size: 12.5px; font-weight: 600; color: var(--ink-2, #334155); }
         .form-group input, .form-group select {
             height: 38px; padding: 0 12px; border: 1px solid var(--edge, #cbd5e1); border-radius: 8px;
             background: var(--sheet, #fff); color: var(--ink, #0f172a); font-size: 13.5px; outline: none;
         }
-        .form-group input:focus, .form-group select:focus { border-color: #273990; box-shadow: 0 0 0 3px rgba(39, 57, 144, 0.1); }
-        .btn-submit { height: 42px; border: 0; border-radius: 8px; background: #273990; color: #fff; font-size: 14px; font-weight: 700; cursor: pointer; width: 100%; }
-        .btn-submit:hover { background: #1c2b70; }
+        .form-group input:focus, .form-group select:focus { border-color: var(--brand, #273990); box-shadow: 0 0 0 3px var(--frame-active, rgba(39, 57, 144, 0.1)); }
+        .btn-submit { height: 42px; border: 0; border-radius: 8px; background: var(--brand, #273990); color: #fff; font-size: 14px; font-weight: 700; cursor: pointer; width: 100%; }
+        .btn-submit:hover { background: var(--brand-hover, #1c2b70); }
         .btn-submit:disabled { opacity: 0.6; cursor: not-allowed; }
 
         /* Modals */

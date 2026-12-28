@@ -647,9 +647,9 @@
         .sidebar-logout-btn { margin-left: auto; flex-shrink: 0; background: none; border: none; color: rgba(255,255,255,0.65); cursor: pointer; padding: 7px; border-radius: 6px; font-size: 16px; line-height: 1; transition: color 0.2s ease, background 0.2s ease; } .sidebar-logout-btn:hover { color: white; background: rgba(220,53,69,0.6); }
         </style>
     <script src="/layout.js?v=40"></script>
-    <script src="/ui-components.js?v=40"></script>
+    <script src="/ui-components.js?v=41"></script>
     <script src="/vendor/rich-editor.js" defer></script>
-    <link rel="stylesheet" href="/portal-skin.css?v=40">
+    <link rel="stylesheet" href="/portal-skin.css?v=41">
     <script src="/okw-events.js"></script>
 </head>
 <body>
@@ -4718,13 +4718,13 @@ document.getElementById('btnCloseSupStmt').addEventListener('click', function(){
                 menu.innerHTML = `
                     <button type="button" role="menuitem" data-sup-act="pay" style="${itemStyle}color:#047857;font-weight:600;"><i class="fas fa-money-bill-wave" style="width:15px;"></i> Pay</button>
                     <button type="button" role="menuitem" data-sup-act="view" style="${itemStyle}"><i class="fas fa-eye" style="width:15px;color:#475569;"></i> View</button>
-                    <button type="button" role="menuitem" data-sup-act="edit" style="${itemStyle}color:#273990;"><i class="fas fa-edit" style="width:15px;"></i> Edit</button>
+                    <button type="button" role="menuitem" data-sup-act="edit" style="${itemStyle}color:var(--brand,#273990);"><i class="fas fa-edit" style="width:15px;"></i> Edit</button>
                     <button type="button" role="menuitem" data-sup-act="delete" style="${itemStyle}color:#b91c1c;"><i class="fas fa-trash" style="width:15px;"></i> Delete</button>
                     <button type="button" role="menuitem" data-sup-act="toggle-status" style="${itemStyle}color:${isInactive ? '#047857' : '#b45309'};"><i class="fas ${isInactive ? 'fa-check-circle' : 'fa-ban'}" style="width:15px;"></i> ${isInactive ? 'Activate' : 'Deactivate'}</button>
                     <div style="height:1px;background:#e2e8f0;margin:3px 4px;"></div>
-                    <button type="button" role="menuitem" data-sup-act="ledger" style="${itemStyle}"><i class="fas fa-book" style="width:15px;color:#273990;"></i> Ledger</button>
+                    <button type="button" role="menuitem" data-sup-act="ledger" style="${itemStyle}"><i class="fas fa-book" style="width:15px;color:var(--brand,#273990);"></i> Ledger</button>
                     <button type="button" role="menuitem" data-sup-act="purchases" style="${itemStyle}"><i class="fas fa-shopping-bag" style="width:15px;color:#0f766e;"></i> Purchases</button>
-                    <button type="button" role="menuitem" data-sup-act="stock-report" style="${itemStyle}"><i class="fas fa-boxes" style="width:15px;color:#4338ca;"></i> Stock Report</button>
+                    <button type="button" role="menuitem" data-sup-act="stock-report" style="${itemStyle}"><i class="fas fa-boxes" style="width:15px;color:var(--brand,#273990);"></i> Stock Report</button>
                     <button type="button" role="menuitem" data-sup-act="docs" style="${itemStyle}"><i class="fas fa-folder-open" style="width:15px;color:#64748b;"></i> Documents &amp; Note</button>
                 `;
                 document.body.appendChild(menu);
