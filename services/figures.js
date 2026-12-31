@@ -128,6 +128,18 @@ const RECEIVED_LINES_SQL = `
         WHERE g.reference_id = po.id AND g.reference_type = 'Purchase Order' AND g.action_type = 'Stock In') si ON true
     WHERE LOWER(COALESCE(po.status, '')) IN ('received', 'partial return', 'returned')`;
 
+// Value of the goods sent back on each purchase, at what they were bought for (after the purchase's own discount and
+// tax). Returns name their purchase in reference_no; older ones only in the reason ("Return of <reference>").
+const PO_RETURNED_SQL = `
+    SELECT po.id AS po_id, LEAST(COALESCE(po.total_amount, 0), ROUND(SUM(ABS(sa.quantity_adjusted) * COALESCE(NULLIF(li.unit_cost, 0), 0))
+               * COALESCE((COALESCE(po.total_amount, 0) - COALESCE(po.shipping_cost, 0)) / NULLIF((SELECT SUM(quantity * unit_cost) FROM purchase_order_items WHERE po_id = po.id), 0), 1), 2)) AS returned
+    FROM purchase_orders po
+    JOIN stock_adjustments sa ON sa.adjustment_type = 'Purchase Return' AND COALESCE(sa.tenant_id, 1) = COALESCE(po.tenant_id, 1)
+        AND CASE WHEN COALESCE(sa.reference_no, '') <> '' THEN LOWER(sa.reference_no) = LOWER(COALESCE(NULLIF(po.reference_no, ''), 'PO-' || po.id))
+                 ELSE POSITION('return of ' || LOWER(COALESCE(NULLIF(po.reference_no, ''), 'PO-' || po.id)) || ' ' IN LOWER(COALESCE(sa.reason, '')) || ' ') > 0 END
+    JOIN LATERAL (SELECT unit_cost FROM purchase_order_items WHERE po_id = po.id AND product_barcode = sa.product_barcode ORDER BY id LIMIT 1) li ON true
+    GROUP BY po.id`;
+
 // Every correction to stock: adjustments, plus the differences found by an approved stock take (kept only in the audit log)
 const STOCK_CHANGES_SQL = `
     SELECT sa.product_barcode AS barcode, sa.quantity_adjusted AS qty, sa.created_at AS at, COALESCE(sa.adjustment_date, sa.created_at) AS entered_for,
@@ -438,6 +450,6 @@ function saleFacts(tx, products) {
 
 module.exports = {
     SALE_STATUSES, SALE_STATUS_SQL, isSaleStatus, round2, num, arr, factsCte, saleWhere, 
-    EXPENSE_AMOUNT_SQL, EXPENSE_PAID_SQL, expenseWhere, RECEIVED_LINES_SQL, STOCK_CHANGES_SQL, OWED_SQL, customerAccount, profitSummary, salesTrend, stockPosition,
+    EXPENSE_AMOUNT_SQL, EXPENSE_PAID_SQL, expenseWhere, RECEIVED_LINES_SQL, STOCK_CHANGES_SQL, PO_RETURNED_SQL, OWED_SQL, customerAccount, profitSummary, salesTrend, stockPosition,
     paymentParts, taxParts, taxOf, deliveryOf, parseJson, productMap, addReturnTax, saleFacts
 };

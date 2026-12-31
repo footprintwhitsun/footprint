@@ -4338,6 +4338,7 @@
                 ${hasOpening ? `<tr><td>Opening Balance Owed</td><td>${supEsc(supMoney(s.opening_balance))}</td></tr>` : ''}
                 <tr><td>Total Purchased (${supEsc(s.period_orders || 0)} orders)</td><td>${supEsc(supMoney(s.period_billed))}</td></tr>
                 <tr><td>Total Paid</td><td>&minus; ${supEsc(supMoney(s.period_paid))}</td></tr>
+                ${Number(s.period_returned) > 0 ? `<tr><td>Goods Sent Back</td><td>&minus; ${supEsc(supMoney(s.period_returned))}</td></tr>` : ''}
                 <tr class="total"><td>Balance Owed to Supplier</td><td>${supEsc(supMoney(s.closing_balance))}</td></tr>
                 <tr><td style="padding-top:6px;color:#64748b;">Pending Deliveries (${supEsc(s.pending_count || 0)})</td><td style="padding-top:6px;color:#64748b;">${supEsc(supMoney(s.pending_value || 0))}</td></tr>
             </table>
@@ -4364,7 +4365,7 @@
             <tr class="foot-row">
                 <td colspan="6">Period Totals &amp; Balance Owed</td>
                 <td class="num">${supEsc(supMoney(s.period_billed))}</td>
-                <td class="num">${supEsc(supMoney(s.period_paid))}</td>
+                <td class="num">${supEsc(supMoney(Number(s.period_paid || 0) + Number(s.period_returned || 0)))}</td>
                 <td class="num">${supEsc(supMoney(s.closing_balance))}</td>
             </tr>
         </tbody>
@@ -4529,7 +4530,7 @@ document.getElementById('btnCloseSupStmt').addEventListener('click', function(){
                         <tr style="background:var(--frame,#f8fafc);font-weight:700;">
                             <td colspan="6" style="padding:10px;">Period Totals (${supEsc(s.period_orders || 0)} orders) &amp; Balance Owed</td>
                             <td style="padding:10px;text-align:right;white-space:nowrap;">${supEsc(supMoney(s.period_billed))}</td>
-                            <td style="padding:10px;text-align:right;white-space:nowrap;">${supEsc(supMoney(s.period_paid))}</td>
+                            <td style="padding:10px;text-align:right;white-space:nowrap;">${supEsc(supMoney(Number(s.period_paid || 0) + Number(s.period_returned || 0)))}</td>
                             <td style="padding:10px;text-align:right;white-space:nowrap;color:#b45309;">${supEsc(supMoney(s.closing_balance))}</td>
                         </tr>`;
 
@@ -5613,7 +5614,7 @@ document.getElementById('btnCloseSupStmt').addEventListener('click', function(){
                 const st = String(p.Status || p.status || 'Pending').toLowerCase();
                 if (st === 'pending') pendingCount++;
                 const payStatusRaw = String(p.payment_status || (paid >= gt && gt > 0 ? 'Paid' : (paid > 0 ? 'Partial' : 'Due'))).toLowerCase();
-                const due = payStatusRaw === 'paid' ? 0 : Math.max(0, gt - paid);
+                const due = payStatusRaw === 'paid' ? 0 : Math.max(0, gt - Number(p.returned_value || 0) - paid);
                 sumGrand += gt;
                 sumDue += due;
             });
@@ -5645,7 +5646,7 @@ document.getElementById('btnCloseSupStmt').addEventListener('click', function(){
                 const paid = Number(p.paid_amount ?? 0);
                 const status = p.Status || p.status || 'Pending';
                 const payStatus = p.payment_status || (paid >= total && total > 0 ? 'Paid' : (paid > 0 ? 'Partial' : 'Due'));
-                const due = String(payStatus).toLowerCase() === 'paid' ? 0 : Math.max(0, total - paid);
+                const due = String(payStatus).toLowerCase() === 'paid' ? 0 : Math.max(0, total - Number(p.returned_value || 0) - paid);
                 const addedBy = p.added_by_name || p.created_by_name || '—';
                 const isPending = ['pending', 'ordered'].includes(String(status).toLowerCase());
                 const payCls = String(payStatus).toLowerCase() === 'paid' ? 'stock-ok' : 'stock-low';
@@ -6022,8 +6023,8 @@ document.getElementById('btnCloseSupStmt').addEventListener('click', function(){
             const poStatusLc = String(poRow.Status || poRow.status || '').toLowerCase();
             const poTotal = Number(poRow.TotalValue ?? poRow.total_amount ?? 0);
             const poPaid = Number(poRow.paid_amount ?? 0);
-            const poDue = Math.max(0, poTotal - poPaid);
-            const poReceived = poStatusLc === 'received';
+            const poDue = Math.max(0, poTotal - Number(poRow.returned_value || 0) - poPaid);
+            const poReceived = ['received', 'partial return', 'returned'].includes(poStatusLc); // goods came in
             const sep = '<div style="height:1px;background:#e2e8f0;margin:4px 2px;"></div>';
             const mi = (act, label, color) => `<button type="button" role="menuitem" data-po-act="${act}" style="${itemStyle} color:${color || '#0f172a'};">${OkwUI.escapeHtml(label)}</button>`;
             menu.innerHTML = `
@@ -6035,7 +6036,7 @@ document.getElementById('btnCloseSupStmt').addEventListener('click', function(){
                 ${sep}
                 ${poDue > 0 ? mi('add-payment', 'Add payment', '#15803d') : ''}
                 ${mi('view-payments', 'View payments')}
-                ${poReceived ? mi('return', 'Purchase return', '#b45309') : ''}
+                ${poReceived && poStatusLc !== 'returned' ? mi('return', 'Purchase return', '#b45309') : ''}
                 ${poReceived ? '' : mi('status', 'Update status')}
                 ${isPending ? mi('receive', 'Receive goods', '#15803d') : ''}
             `;
@@ -6195,7 +6196,7 @@ document.getElementById('btnCloseSupStmt').addEventListener('click', function(){
                 const subtotal = items.reduce((s, it) => s + Number(it.quantity || 0) * Number(it.unit_cost || 0), 0);
                 const netTotal = Number(po.total_amount ?? subtotal);
                 const paid = Number(po.paid_amount || 0);
-                const balance = Math.max(0, netTotal - paid);
+                const balance = payInfo ? Number(payInfo.due || 0) : Math.max(0, netTotal - paid);
 
                 if (window.OkwUI && typeof OkwUI.openPrintableRecord === 'function') {
                     const metaRows = [];
@@ -6258,13 +6259,13 @@ document.getElementById('btnCloseSupStmt').addEventListener('click', function(){
                         poActions.push({ label: 'Add Payment', className: 'okw-btn okw-btn-primary', onClick: () => poAddPayment(po.id) });
                     }
                     poActions.push({ label: 'View Payments', className: 'okw-btn okw-btn-outline', onClick: () => poViewPayments(po.id) });
-                    if (poStatusLc !== 'received' && poStatusLc !== 'completed' && poStatusLc !== 'cancelled') {
+                    if (!['received', 'completed', 'cancelled', 'partial return', 'returned'].includes(poStatusLc)) {
                         poActions.push({ label: 'Receive Goods', className: 'okw-btn okw-btn-outline', onClick: () => receiveGoods(po.id) });
                         poActions.push({ label: 'Update Status', className: 'okw-btn okw-btn-outline', onClick: () => poUpdateStatus(po.id) });
                     }
                     poActions.push({ label: 'Edit', className: 'okw-btn okw-btn-outline', onClick: () => { window.location.href = `/add-purchase?edit=${encodeURIComponent(po.id)}`; } });
                     poActions.push({ label: 'Labels', className: 'okw-btn okw-btn-outline', onClick: () => { window.location.href = `/print-labels?po=${encodeURIComponent(po.id)}`; } });
-                    if (poStatusLc === 'received' || poStatusLc === 'completed') {
+                    if (['received', 'completed', 'partial return'].includes(poStatusLc)) {
                         poActions.push({ label: 'Return', className: 'okw-btn okw-btn-outline', onClick: () => poPurchaseReturn(po.id) });
                     }
 

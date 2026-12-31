@@ -150,8 +150,8 @@ router.get('/api/reports/all', authenticateToken, async (req, res) => {
             () => safeQuery(`SELECT name FROM branches WHERE COALESCE(tenant_id, 1) = $1 AND deleted_at IS NULL ORDER BY name ASC`, [tenantId]),
             () => safeQuery(`SELECT * FROM daily_closes WHERE COALESCE(tenant_id, 1) = $1 AND close_date >= $2::date AND close_date <= $3::date ORDER BY close_date DESC, created_at DESC`, [tenantId, from, to]),
             () => safeQuery(`SELECT po.*, s.name AS supplier_name,
-                              LEAST(COALESCE(po.total_amount, 0), GREATEST(COALESCE(po.paid_amount, 0), (SELECT COALESCE(SUM(amount), 0) FROM supplier_payments WHERE purchase_order_id = po.id))) AS paid_so_far
-                       FROM purchase_orders po LEFT JOIN suppliers s ON s.id = po.supplier_id
+                              LEAST(COALESCE(po.total_amount, 0), GREATEST(COALESCE(po.paid_amount, 0), (SELECT COALESCE(SUM(amount), 0) FROM supplier_payments WHERE purchase_order_id = po.id))) AS paid_so_far, COALESCE(rt.returned, 0) AS returned_value
+                       FROM purchase_orders po LEFT JOIN suppliers s ON s.id = po.supplier_id LEFT JOIN (${figures.PO_RETURNED_SQL}) rt ON rt.po_id = po.id
                        WHERE COALESCE(po.tenant_id, 1) = $1 AND COALESCE(po.purchase_date::timestamp, po.created_at) >= $2 AND COALESCE(po.purchase_date::timestamp, po.created_at) <= $3${poBranch}
                        ORDER BY COALESCE(po.purchase_date::timestamp, po.created_at) DESC`, poParams),
             () => safeQuery(`SELECT poi.*, COALESCE(po.purchase_date, po.created_at) AS purchase_date, po.created_at,
@@ -352,7 +352,7 @@ router.get('/api/reports/all', authenticateToken, async (req, res) => {
         // Build extended report datasets
         const liveStatus = (p) => !['cancelled', 'void', 'voided', 'deleted'].includes(String(p.status || '').toLowerCase());
         const wholeReturn = (p) => ['returned', 'return'].includes(String(p.status || '').toLowerCase());
-        const dueOn = (p) => (liveStatus(p) && !wholeReturn(p) ? Math.max(0, Number(p.total_amount || 0) - Number(p.paid_so_far || 0)) : 0);
+        const dueOn = (p) => (liveStatus(p) && !wholeReturn(p) ? Math.max(0, Number(p.total_amount || 0) - Number(p.returned_value || 0) - Number(p.paid_so_far || 0)) : 0);
         const totalPurchaseAmt = fig.purchases_total;
         const totalPurchaseReturnAmt = fig.purchase_returns;
         const totalPurchaseDue = poRows.reduce((sum, p) => sum + dueOn(p), 0);
@@ -383,7 +383,7 @@ router.get('/api/reports/all', authenticateToken, async (req, res) => {
                     contact: s.name,
                     type: 'Supplier',
                     total_purchase: totalPurchase,
-                    total_purchase_return: sumOf(sPos.filter(wholeReturn), p => Number(p.total_amount || 0)),
+                    total_purchase_return: sumOf(sPos, p => (wholeReturn(p) ? Number(p.total_amount || 0) : Number(p.returned_value || 0))),
                     total_sale: 0,
                     total_sell_return: 0,
                     opening_balance_due: openingDue,

@@ -1100,7 +1100,7 @@
                 OkwUI.toast(po.message || 'Could not load this purchase', 'danger');
                 return;
             }
-            const isReceivedPo = String(po.status || '').toLowerCase() === 'received';
+            const isReceivedPo = ['received', 'partial return', 'returned'].includes(String(po.status || '').toLowerCase());
             document.title = 'Edit Purchase';
             const h = document.querySelector('.okw-page-title');
             if (h) h.textContent = 'Edit Purchase';

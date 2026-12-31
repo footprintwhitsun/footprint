@@ -4,9 +4,13 @@ const { pool } = require('../db/pool');
 const { authenticateToken, MANAGER_ROLES } = require('../middleware/auth');
 const { logActivity } = require('../services/audit');
 
-let glSchemaReady = false;
-async function ensureGlSchema() {
-    if (glSchemaReady) return;
+// One shared run: two requests arriving together on a new database used to create the tables twice, and one failed
+let glSchemaRun = null;
+function ensureGlSchema() {
+    if (!glSchemaRun) glSchemaRun = createGlSchema().catch((e) => { glSchemaRun = null; throw e; });
+    return glSchemaRun;
+}
+async function createGlSchema() {
     await pool.query(`
         CREATE TABLE IF NOT EXISTS gl_accounts (
             id SERIAL PRIMARY KEY,
@@ -56,7 +60,6 @@ async function ensureGlSchema() {
             created_at TIMESTAMPTZ DEFAULT NOW()
         );
     `);
-    glSchemaReady = true;
 }
 
 const DEFAULT_ACCOUNTS = [

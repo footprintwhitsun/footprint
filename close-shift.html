@@ -249,12 +249,12 @@
 
         async function bootstrap() {
             try {
-                const sessionRes = await fetch('/api/session', { headers: authHeaders(), credentials: 'include' });
+                const sessionRes = await (window.okwFetchSure || fetch)('/api/session', { headers: authHeaders(), credentials: 'include' });
                 if (!sessionRes.ok) {
                     (window.top || window).location.href = '/login';
                     return;
                 }
-                const res = await fetch('/api/shifts/summary', { headers: authHeaders(), credentials: 'include' });
+                const res = await (window.okwFetchSure || fetch)('/api/shifts/summary', { headers: authHeaders(), credentials: 'include' });
                 if (!res.ok) {
                     document.getElementById('csMain').style.display = 'none';
                     document.getElementById('csNoShift').style.display = 'block';

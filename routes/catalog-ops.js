@@ -1178,6 +1178,10 @@ router.get('/api/purchase-returns', authenticateToken, requireRole(MANAGER_ROLES
     }
 });
 
+// A return belongs to a purchase by its reference; returns saved before that only name it in the reason ($3 = reference)
+const RETURN_OF_PO = `(LOWER(COALESCE(reference_no, '')) = LOWER($3)
+    OR (COALESCE(reference_no, '') = '' AND POSITION('return of ' || LOWER($3) || ' ' IN LOWER(COALESCE(reason, '')) || ' ') > 0))`;
+
 router.post('/api/purchase-returns', authenticateToken, requireRole(MANAGER_ROLES), requirePermission('stock', 'create'), async (req, res) => {
     const tenantId = req.user.tenant_id || 1;
     const { product_barcode, supplier_name = '', quantity, unit_cost = 0, reason = '', po_id = null } = req.body || {};
@@ -1197,7 +1201,9 @@ router.post('/api/purchase-returns', authenticateToken, requireRole(MANAGER_ROLE
             return res.status(404).json({ message: 'Product not found' });
         }
         const prod = pRes.rows[0];
-        const branchId = req.user.store_id || null;
+        // Goods leave the branch that received them, whoever records the return
+        const fromPo = po_id ? await client.query('SELECT branch_id FROM purchase_orders WHERE id = $1 AND COALESCE(tenant_id, 1) = $2', [parseInt(po_id, 10) || 0, tenantId]) : { rows: [] };
+        const branchId = (fromPo.rows[0] && fromPo.rows[0].branch_id) || req.user.store_id || null;
         const brRes = branchId
             ? await client.query('SELECT name FROM branches WHERE id = $1 AND COALESCE(tenant_id, 1) = $2 LIMIT 1', [branchId, tenantId])
             : await client.query('SELECT id, name FROM branches WHERE COALESCE(tenant_id, 1) = $1 ORDER BY is_main DESC NULLS LAST, id ASC LIMIT 1', [tenantId]);
@@ -1213,6 +1219,30 @@ router.post('/api/purchase-returns', authenticateToken, requireRole(MANAGER_ROLE
             fallbackName: branchName
         });
         const prevBranchQty = Object.prototype.hasOwnProperty.call(levels, branchKey) ? toQty(levels[branchKey]) : toQty(prod.stock);
+        if (qty > prevBranchQty + 0.0005) {
+            await client.query('ROLLBACK');
+            return res.status(400).json({ message: `Only ${Math.max(0, prevBranchQty)} of ${prod.name} in stock at ${branchName}, so ${qty} cannot be sent back` });
+        }
+        // Linked to a purchase: only goods that arrived, and never more than was bought less what already went back
+        let linkedRef = '';
+        const linkId = po_id ? parseInt(po_id, 10) : null;
+        if (Number.isFinite(linkId) && linkId > 0) {
+            const po = (await client.query('SELECT id, reference_no, status FROM purchase_orders WHERE id = $1 AND COALESCE(tenant_id, 1) = $2 FOR UPDATE', [linkId, tenantId])).rows[0];
+            if (!po) { await client.query('ROLLBACK'); return res.status(404).json({ message: 'Purchase not found' }); }
+            if (!['received', 'partial return'].includes(String(po.status || '').toLowerCase())) {
+                await client.query('ROLLBACK');
+                return res.status(400).json({ message: String(po.status || '').toLowerCase() === 'returned' ? 'This purchase has already been returned in full' : 'This purchase has not been received yet, so there is nothing to send back' });
+            }
+            linkedRef = po.reference_no || `PO-${po.id}`;
+            const bought = Number((await client.query('SELECT COALESCE(SUM(quantity), 0) AS q FROM purchase_order_items WHERE po_id = $1 AND product_barcode = $2', [linkId, prod.barcode])).rows[0].q);
+            const back = Number((await client.query(
+                `SELECT COALESCE(SUM(ABS(quantity_adjusted)), 0) AS q FROM stock_adjustments WHERE COALESCE(tenant_id, 1) = $1 AND adjustment_type = 'Purchase Return' AND product_barcode = $2 AND ${RETURN_OF_PO}`,
+                [tenantId, prod.barcode, linkedRef])).rows[0].q);
+            if (qty > bought - back + 0.0005) {
+                await client.query('ROLLBACK');
+                return res.status(400).json({ message: `Only ${Math.max(0, Number((bought - back).toFixed(3)))} of ${prod.name} can still be sent back on this purchase` });
+            }
+        }
         const newBranchQty = Math.max(0, Number((prevBranchQty - qty).toFixed(3)));
         const updatedLevels = { ...levels, [branchKey]: newBranchQty };
         const newTotalStock = Number(Object.values(updatedLevels).reduce((s, v) => s + Math.max(0, toQty(v)), 0).toFixed(3));
@@ -1227,9 +1257,9 @@ router.post('/api/purchase-returns', authenticateToken, requireRole(MANAGER_ROLE
 
         const fullReason = [supplier_name ? `Supplier: ${String(supplier_name).trim()}` : '', String(reason || '').trim()].filter(Boolean).join(' · ') || 'Returned to supplier';
         const ins = await client.query(
-            `INSERT INTO stock_adjustments (tenant_id, product_barcode, adjustment_type, quantity_adjusted, reason, approver_id, branch_id, approved_at)
-             VALUES ($1, $2, 'Purchase Return', $3, $4, $5, $6, CURRENT_TIMESTAMP) RETURNING id`,
-            [tenantId, prod.barcode, -qty, fullReason, req.user.id || null, effBranchId]
+            `INSERT INTO stock_adjustments (tenant_id, product_barcode, adjustment_type, quantity_adjusted, reason, approver_id, branch_id, approved_at, reference_no)
+             VALUES ($1, $2, 'Purchase Return', $3, $4, $5, $6, CURRENT_TIMESTAMP, $7) RETURNING id`,
+            [tenantId, prod.barcode, -qty, fullReason, req.user.id || null, effBranchId, linkedRef || null]
         );
 
         // Update linked Purchase Order status to 'Returned' or 'Partial Return'
@@ -1252,8 +1282,8 @@ router.post('/api/purchase-returns', authenticateToken, requireRole(MANAGER_ROLE
                      FROM stock_adjustments
                      WHERE COALESCE(tenant_id, 1) = $1
                        AND adjustment_type = 'Purchase Return'
-                       AND reason ILIKE $2`,
-                    [tenantId, `%Return of ${poRef}%`]
+                       AND ($2::text IS NOT NULL AND ${RETURN_OF_PO})`,
+                    [tenantId, 'all', poRef]
                 );
                 const totalBought = Number(boughtRes.rows[0]?.total_bought || 0);
                 const totalReturned = Number(retRes.rows[0]?.total_returned || 0);
@@ -1548,7 +1578,7 @@ router.get('/api/products/stock-report/:id/history', authenticateToken, requireR
                      LEFT JOIN suppliers s ON s.id = po.supplier_id
                      LEFT JOIN branches b ON b.id = po.branch_id
                      WHERE poi.product_barcode = $1 AND COALESCE(po.tenant_id, 1) = $2
-                       AND LOWER(COALESCE(po.status, '')) = 'received'
+                       AND LOWER(COALESCE(po.status, '')) IN ('received', 'partial return', 'returned')
                      ORDER BY po.created_at ASC`,
                     [barcode, tenantId]
                 );

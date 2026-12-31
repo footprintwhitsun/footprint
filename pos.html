@@ -2083,7 +2083,7 @@
         }
 
         /* Hide POS UI until active shift + Cash in hand are verified so POS never flashes before /open-shift */
-        body.pos-verifying>*:not(#posGateSplash) {
+        body.pos-verifying>*:not(#posGateSplash):not(#okwRetryNote) {
             display: none !important;
         }
 
@@ -5662,8 +5662,8 @@
 
                 // Run session, active shift, and active taxes requests in parallel for fast POS startup
                 const [sessionRes, shiftRes, taxesRes] = await Promise.all([
-                    fetch('/api/session', { headers: authHdr, credentials: 'include' }),
-                    fetch('/api/shifts/active', { headers: authHdr, credentials: 'include' }),
+                    (window.okwFetchSure || fetch)('/api/session', { headers: authHdr, credentials: 'include' }),
+                    (window.okwFetchSure || fetch)('/api/shifts/active', { headers: authHdr, credentials: 'include' }),
                     fetch('/api/taxes/active', { headers: authHdr, credentials: 'include' }).catch(() => null)
                 ]);
 

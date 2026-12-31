@@ -421,6 +421,29 @@
     // Exposed for page templates that interpolate server data into innerHTML.
     window.escapeHtml = escapeHtml;
 
+    // Asks again until the server gives a real answer. A dropped connection, a restart after a deploy or a busy server
+    // is not "signed out": it used to send staff to the login page in the middle of a sale.
+    window.okwFetchSure = async function (url, opts) {
+        let note = null;
+        for (let wait = 1000; ; wait = Math.min(wait * 2, 10000)) {
+            let res = null;
+            try { res = await fetch(url, opts); } catch (_) { /* no connection */ }
+            if (res && res.status !== 429 && res.status < 500) {
+                if (note) note.remove();
+                return res;
+            }
+            if (!note && document.body) {
+                note = document.createElement('div');
+                note.id = 'okwRetryNote';
+                note.setAttribute('role', 'status');
+                note.style.cssText = 'position:fixed;left:50%;bottom:24px;transform:translateX(-50%);max-width:calc(100vw - 32px);background:#0f172a;color:#ffffff;padding:12px 18px;border-radius:10px;font-size:14px;font-weight:600;z-index:9999999;';
+                note.textContent = 'Cannot reach the server. Trying again…';
+                document.body.appendChild(note);
+            }
+            await new Promise((done) => setTimeout(done, wait));
+        }
+    };
+
     // Universal Global Logout Function
     window.logout = async function() {
         try {

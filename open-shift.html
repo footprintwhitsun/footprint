@@ -245,7 +245,7 @@
 
         async function bootstrap() {
             try {
-                const res = await fetch('/api/session', { headers: authHeaders(), credentials: 'include' });
+                const res = await (window.okwFetchSure || fetch)('/api/session', { headers: authHeaders(), credentials: 'include' });
                 if (!res.ok) {
                     (window.top || window).location.href = '/login';
                     return;
@@ -260,7 +260,7 @@
                 document.getElementById('osStaffName').textContent = user.name || user.username || 'Staff';
                 document.getElementById('osBranchName').textContent = user.store_location || 'Main Branch';
 
-                const shiftRes = await fetch('/api/shifts/active', { headers: authHeaders(), credentials: 'include' });
+                const shiftRes = await (window.okwFetchSure || fetch)('/api/shifts/active', { headers: authHeaders(), credentials: 'include' });
                 if (shiftRes.ok) {
                     const sd = await shiftRes.json();
                     const hasRegisteredCash = Boolean(

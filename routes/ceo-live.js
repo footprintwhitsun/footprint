@@ -59,10 +59,11 @@ router.get('/api/ceo-live/overview', authenticateToken, async (req, res) => {
         safeQuery(`SELECT COALESCE(SUM(total_amount),0) AS sales FROM transactions WHERE COALESCE(tenant_id, 1) = $2 AND created_at::date = $1 AND COALESCE(is_return,false)=false AND LOWER(COALESCE(status,'')) IN (${figures.SALE_STATUS_SQL})`, [yesterday, tenantId]),
         safeQuery(`SELECT COALESCE(SUM(total_amount),0) AS sales FROM transactions WHERE COALESCE(tenant_id, 1) = $2 AND created_at::date = $1 AND COALESCE(is_return,false)=false AND LOWER(COALESCE(status,'')) IN (${figures.SALE_STATUS_SQL})`, [lastWeek, tenantId]),
         safeQuery(`SELECT COALESCE(SUM(current_balance),0) AS owed FROM customers WHERE COALESCE(tenant_id, 1) = $1 AND deleted_at IS NULL AND COALESCE(current_balance,0) > 0`, [tenantId]),
-        safeQuery(`SELECT COALESCE(SUM(GREATEST(po.total_amount - GREATEST(COALESCE(po.paid_amount, 0), COALESCE(sp.paid, 0)), 0)), 0) AS owed
+        safeQuery(`SELECT COALESCE(SUM(GREATEST(po.total_amount - COALESCE(rt.returned, 0) - GREATEST(COALESCE(po.paid_amount, 0), COALESCE(sp.paid, 0)), 0)), 0) AS owed
                    FROM purchase_orders po
                    LEFT JOIN (SELECT purchase_order_id, SUM(amount) AS paid FROM supplier_payments WHERE COALESCE(tenant_id, 1) = $1 GROUP BY purchase_order_id) sp
                           ON sp.purchase_order_id = po.id
+                   LEFT JOIN (${figures.PO_RETURNED_SQL}) rt ON rt.po_id = po.id
                    WHERE COALESCE(po.tenant_id, 1) = $1 AND LOWER(COALESCE(po.status,'')) IN ('ordered','pending','received','partial return')`, [tenantId]),
         safeQuery(`SELECT *, COALESCE(target_month, period_month) AS target_month FROM branch_targets WHERE COALESCE(tenant_id, 1) = $2 AND COALESCE(target_month, period_month) = $1`, [monthKey, tenantId]),
         safeQuery(`SELECT * FROM cash_drops WHERE COALESCE(tenant_id, 1) = $1 ORDER BY created_at DESC LIMIT 20`, [tenantId]),

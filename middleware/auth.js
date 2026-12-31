@@ -168,6 +168,10 @@ const guardPageRoute = (allowedRoles, htmlFile, rootDir) => (req, res) => {
     if (effectiveUser && effectiveUser.role) {
         const role = (effectiveUser.role || '').toLowerCase().trim().replace(/[\s-]+/g, '_');
         if (Array.isArray(allowedRoles) && !allowedRoles.includes(role)) {
+            // Send them to their own start page, still signed in: opening a manager's link used to sign a cashier out mid-shift
+            const home = { cashier: '/pos', teller: '/pos', storekeeper: '/operations', driver: '/operations' }[role]
+                || (MANAGER_ROLES.includes(role) ? '/dashboard' : null);
+            if (home && home !== req.path) return res.redirect(home);
             if (req.session) req.session.destroy(() => { });
             return res.redirect('/login?unauthorized=true');
         }

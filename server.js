@@ -2876,7 +2876,7 @@ app.get('/api/dashboard', authenticateToken, async (req, res) => {
             // Purchases, amount still owed on them, and goods sent back, on the purchase date
             const r = await pool.query(
                 `SELECT COALESCE(SUM(po.total_amount), 0) AS total_purchase,
-                        COALESCE(SUM(GREATEST(COALESCE(po.total_amount, 0) - GREATEST(COALESCE(po.paid_amount, 0), COALESCE(sp.paid, 0)), 0))
+                        COALESCE(SUM(GREATEST(COALESCE(po.total_amount, 0) - COALESCE(rt.returned, 0) - GREATEST(COALESCE(po.paid_amount, 0), COALESCE(sp.paid, 0)), 0))
                             FILTER (WHERE LOWER(COALESCE(po.status, '')) <> 'returned'), 0) AS purchase_due,
                         (SELECT COALESCE(SUM(ABS(c.qty) * COALESCE(p.cost_price, 0)), 0) FROM (${figures.STOCK_CHANGES_SQL}) c
                          LEFT JOIN LATERAL (SELECT cost_price FROM products WHERE barcode = c.barcode AND COALESCE(tenant_id, 1) = $1 ORDER BY (deleted_at IS NULL) DESC, id DESC LIMIT 1) p ON true
@@ -2884,6 +2884,7 @@ app.get('/api/dashboard', authenticateToken, async (req, res) => {
                            AND ($4::text IS NULL OR c.branch_id IN (SELECT id FROM branches WHERE name = $4 OR location = $4))) AS purchase_return
                  FROM purchase_orders po
                  LEFT JOIN (SELECT purchase_order_id, SUM(amount) AS paid FROM supplier_payments WHERE COALESCE(tenant_id, 1) = $1 GROUP BY purchase_order_id) sp ON sp.purchase_order_id = po.id
+                 LEFT JOIN (${figures.PO_RETURNED_SQL}) rt ON rt.po_id = po.id
                  WHERE COALESCE(po.tenant_id, 1) = $1 AND COALESCE(po.purchase_date::timestamp, po.created_at) >= $2 AND COALESCE(po.purchase_date::timestamp, po.created_at) <= $3
                    AND LOWER(COALESCE(po.status, '')) NOT IN ('cancelled', 'void', 'voided', 'deleted')
                    AND ($4::text IS NULL OR po.branch_id IN (SELECT id FROM branches WHERE name = $4 OR location = $4))`,
@@ -5260,7 +5261,7 @@ app.post('/api/products/:barcode/recalculate-stock', authenticateToken, requireR
                  FROM purchase_order_items poi
                  JOIN purchase_orders po ON po.id = poi.po_id
                  WHERE COALESCE(po.tenant_id, 1) = $1
-                   AND LOWER(COALESCE(po.status, '')) IN ('received', 'completed')
+                   AND LOWER(COALESCE(po.status, '')) IN ('received', 'completed', 'partial return', 'returned')
                    AND poi.product_barcode = $2`,
                 [tenantId, barcode]
             ).catch(() => ({ rows: [{ total_purchased: 0 }] })),
@@ -5870,11 +5871,13 @@ app.get('/api/suppliers', authenticateToken, async (req, res) => {
                 }
             } catch (_) { /* supplier_payments table may not exist yet */ }
 
+            const returned = await purchaseReturns(tenantId);
             for (const po of poRes.rows) {
                 if (!po.supplier_id) continue;
                 const st = statsBySupplier.get(po.supplier_id) || { purchase_count: 0, total_purchased: 0, total_paid: 0, pending_orders: 0 };
                 const total = Number(po.total_amount || 0);
                 const paid = Math.max(Number(po.paid_amount || 0), spByPo.get(po.id) || 0);
+                st.returned = (st.returned || 0) + purchaseReturned(po, returned);
                 st.purchase_count += 1;
                 st.total_purchased += total;
                 st.total_paid += paid;
@@ -5894,7 +5897,7 @@ app.get('/api/suppliers', authenticateToken, async (req, res) => {
             const st = statsBySupplier.get(s.id) || { purchase_count: 0, total_purchased: 0, total_paid: 0, pending_orders: 0 };
             const totalPurchased = Number(st.total_purchased.toFixed(2));
             const totalPaid = Number(st.total_paid.toFixed(2));
-            const purchaseDue = Math.max(0, Number((totalPurchased - totalPaid).toFixed(2)));
+            const purchaseDue = Math.max(0, Number((totalPurchased - Number(st.returned || 0) - totalPaid).toFixed(2)));
             const openingBal = Number(s.opening_balance || 0);
             const openingPaid = Number(s.opening_balance_paid || 0);
             const openingDue = Math.max(0, Number((openingBal - openingPaid).toFixed(2)));
@@ -5906,6 +5909,7 @@ app.get('/api/suppliers', authenticateToken, async (req, res) => {
                 purchase_count: st.purchase_count,
                 total_purchased: totalPurchased,
                 total_paid: totalPaid,
+                total_purchase_return: Number(Number(st.returned || 0).toFixed(2)),
                 total_purchase_due: purchaseDue,
                 opening_balance: openingBal,
                 opening_balance_paid: openingPaid,
@@ -6044,13 +6048,17 @@ app.get('/api/suppliers/:id/profile-statement', authenticateToken, requireRole(M
         let totalPaidAll = 0;
         const pendingOrders = [];
         const unpaidPos = [];
+        const returned = await purchaseReturns(tenantId);
+        let returnedAll = 0;
 
         for (const po of poRes.rows) {
             const total = Number(po.total_amount || 0);
+            const sentBack = purchaseReturned(po, returned);
+            returnedAll += sentBack;
             const poPaidField = Number(po.paid_amount || 0);
             const loggedPayments = spByPo.get(po.id) || 0;
             const effectivePaid = Math.max(poPaidField, loggedPayments);
-            const outstanding = Math.max(0, Number((total - effectivePaid).toFixed(2)));
+            const outstanding = Math.max(0, Number((total - sentBack - effectivePaid).toFixed(2)));
             const items = itemsByPo.get(po.id) || [];
             const ref = po.reference_no || `PO-${String(po.id).padStart(4, '0')}`;
             const status = po.status || 'Pending';
@@ -6098,6 +6106,15 @@ app.get('/api/suppliers/:id/profile-statement', authenticateToken, requireRole(M
                 credit: upfrontPaid,
                 balance_impact: Number((total - upfrontPaid).toFixed(2))
             });
+            if (sentBack > 0) {
+                const back = await pool.query(`SELECT MAX(created_at) AS at FROM stock_adjustments WHERE adjustment_type = 'Purchase Return' AND COALESCE(tenant_id, 1) = $1
+                    AND (LOWER(COALESCE(reference_no, '')) = LOWER($2) OR (COALESCE(reference_no, '') = '' AND POSITION('return of ' || LOWER($2) || ' ' IN LOWER(COALESCE(reason, '')) || ' ') > 0))`,
+                    [tenantId, po.reference_no || `PO-${po.id}`]);
+                events.push({
+                    date: back.rows[0].at || poDate, ref, branch: po.branch_name || '', type: 'Purchase Return', status: 'Returned', payment_method: '',
+                    description: `Goods sent back (${ref})`, items: [], debit: 0, credit: sentBack, balance_impact: -sentBack
+                });
+            }
         }
 
         for (const pay of paymentRows) {
@@ -6129,6 +6146,7 @@ app.get('/api/suppliers/:id/profile-statement', authenticateToken, requireRole(M
         let runningBalance = 0;
         let periodBilled = 0;
         let periodPaid = 0;
+        let periodReturned = 0;
         let periodOrders = 0;
         const entries = [];
 
@@ -6144,8 +6162,8 @@ app.get('/api/suppliers/:id/profile-statement', authenticateToken, requireRole(M
             }
             runningBalance += ev.balance_impact;
             periodBilled += ev.debit;
-            periodPaid += ev.credit;
-            if (ev.type !== 'Payment') periodOrders += 1;
+            if (ev.type === 'Purchase Return') periodReturned += ev.credit; else periodPaid += ev.credit;
+            if (ev.type.startsWith('Purchase (')) periodOrders += 1;
             entries.push({
                 ...ev,
                 running_balance: Number(runningBalance.toFixed(2))
@@ -6179,7 +6197,7 @@ app.get('/api/suppliers/:id/profile-statement', authenticateToken, requireRole(M
             } catch (_) { /* ignore if reorder_level column differs */ }
         }
 
-        const balanceOwed = Math.max(0, Number((lifetimePurchased - totalPaidAll).toFixed(2)));
+        const balanceOwed = Math.max(0, Number((lifetimePurchased - returnedAll - totalPaidAll).toFixed(2)));
         const pendingValue = Number(pendingOrders.reduce((sum, p) => sum + Number(p.total_amount || 0), 0).toFixed(2));
 
         res.json({
@@ -6205,6 +6223,7 @@ app.get('/api/suppliers/:id/profile-statement', authenticateToken, requireRole(M
                 opening_balance: Number(openingBalance.toFixed(2)),
                 period_billed: Number(periodBilled.toFixed(2)),
                 period_paid: Number(periodPaid.toFixed(2)),
+                period_returned: Number(periodReturned.toFixed(2)),
                 period_orders: periodOrders,
                 closing_balance: Number(runningBalance.toFixed(2)),
                 lifetime_purchased: Number(lifetimePurchased.toFixed(2)),
@@ -6285,7 +6304,7 @@ app.post('/api/suppliers/:id/payment', authenticateToken, requireRole(MANAGER_RO
                 ALTER TABLE purchase_orders ADD COLUMN IF NOT EXISTS payment_status VARCHAR(30) DEFAULT 'Unpaid';
             `);
             const poRes = await client.query(
-                'SELECT id, total_amount, COALESCE(paid_amount, 0) AS paid_amount FROM purchase_orders WHERE id = $1 AND supplier_id = $2 AND COALESCE(tenant_id, 1) = $3 FOR UPDATE',
+                'SELECT id, status, total_amount, COALESCE(paid_amount, 0) AS paid_amount FROM purchase_orders WHERE id = $1 AND supplier_id = $2 AND COALESCE(tenant_id, 1) = $3 FOR UPDATE',
                 [purchase_order_id, supplierId, tenantId]
             );
             if (poRes.rows.length === 0) {
@@ -6301,7 +6320,7 @@ app.post('/api/suppliers/:id/payment', authenticateToken, requireRole(MANAGER_RO
             const alreadyPaid = Math.max(Number(po.paid_amount || 0), Number(prevSpRes.rows[0].paid || 0));
             const newPaid = Number((alreadyPaid + amt).toFixed(2));
             const total = Number(po.total_amount || 0);
-            const newPayStatus = newPaid >= total - 0.01 ? 'Paid' : 'Partial';
+            const newPayStatus = newPaid >= total - purchaseReturned(po, await purchaseReturns(tenantId)) - 0.01 ? 'Paid' : 'Partial';
             await client.query(
                 'UPDATE purchase_orders SET paid_amount = $1, payment_status = $2 WHERE id = $3 AND COALESCE(tenant_id, 1) = $4',
                 [Math.min(newPaid, total), newPayStatus, po.id, tenantId]
@@ -6641,6 +6660,8 @@ app.get('/api/purchase-orders', authenticateToken, requireRole(MANAGER_ROLES), a
             `, params);
         }
         const poRows = result.rows;
+        const returned = await purchaseReturns(tenantId);
+        for (const p of poRows) p.returned_value = purchaseReturned(p, returned);
         if (poRows.length > 0) {
             try {
                 const [logRes, retAdjRes] = await Promise.all([
@@ -7256,7 +7277,12 @@ app.put('/api/purchase-orders/:id', authenticateToken, requireRole(MANAGER_ROLES
         if (!cur.rows.length) { await client.query('ROLLBACK'); return res.status(404).json({ message: 'Purchase not found' }); }
         const before = cur.rows[0];
         const beforeItems = (await client.query('SELECT product_barcode, quantity, unit_cost, selling_price FROM purchase_order_items WHERE po_id = $1 AND COALESCE(tenant_id, 1) = $2', [poIdParam, tenantId])).rows;
-        const isReceived = String(before.status || '').toLowerCase() === 'received';
+        const isReceived = poGoodsIn(before.status);
+        const sentBack = new Map((await client.query(
+            `SELECT product_barcode, SUM(ABS(quantity_adjusted)) AS q FROM stock_adjustments
+             WHERE COALESCE(tenant_id, 1) = $1 AND adjustment_type = 'Purchase Return'
+               AND (LOWER(COALESCE(reference_no, '')) = LOWER($2) OR (COALESCE(reference_no, '') = '' AND POSITION('return of ' || LOWER($2) || ' ' IN LOWER(COALESCE(reason, '')) || ' ') > 0))
+             GROUP BY product_barcode`, [tenantId, before.reference_no || `PO-${before.id}`])).rows.map((x) => [x.product_barcode, Number(x.q)]));
         const sup = await client.query('SELECT id FROM suppliers WHERE id = $1 AND COALESCE(tenant_id, 1) = $2', [b.supplierId, tenantId]);
         if (!sup.rows.length) { await client.query('ROLLBACK'); return res.status(404).json({ message: 'Supplier not found' }); }
 
@@ -7284,7 +7310,7 @@ app.put('/api/purchase-orders/:id', authenticateToken, requireRole(MANAGER_ROLES
         const tax = taxRate > 0 ? Number((afterDiscount * taxRate / 100).toFixed(2)) : Number(Math.max(0, Number(b.taxAmount || 0)).toFixed(2));
         const shipping = Number(Math.max(0, Number(b.shippingCost || 0)).toFixed(2));
         const total = Number(Math.max(0, afterDiscount + tax + shipping).toFixed(2));
-        const status = isReceived ? 'Received' : (['Pending', 'Ordered'].includes(String(b.purchaseStatus)) ? String(b.purchaseStatus) : 'Pending');
+        const status = isReceived ? before.status : (['Pending', 'Ordered'].includes(String(b.purchaseStatus)) ? String(b.purchaseStatus) : 'Pending');
         const paid = Number(before.paid_amount || 0);
         const payStatus = paid >= total && total > 0 ? 'Paid' : (paid > 0 ? 'Partial' : 'Unpaid');
         const termNum = b.payTermNumber !== null && b.payTermNumber !== '' && Number(b.payTermNumber) > 0 ? Math.floor(Number(b.payTermNumber)) : null;
@@ -7301,6 +7327,16 @@ app.put('/api/purchase-orders/:id', authenticateToken, requireRole(MANAGER_ROLES
             });
             const newQty = new Map();
             items.forEach((it) => newQty.set(it.barcode, Number(((newQty.get(it.barcode) || 0) + it.qty).toFixed(3))));
+            for (const [bc, back] of sentBack) {
+                if (oldQty.has(bc) && (newQty.get(bc) || 0) < back - 0.0005) {
+                    await client.query('ROLLBACK');
+                    return res.status(409).json({ message: `${back} of ${bc} already went back to the supplier, so this purchase cannot list fewer than that.` });
+                }
+            }
+            if (sentBack.size && String(b.referenceNo || '').trim() && String(b.referenceNo).trim() !== before.reference_no) {
+                await client.query('ROLLBACK');
+                return res.status(409).json({ message: 'Goods were already sent back under this reference number, so it cannot be changed.' });
+            }
             const brRow = before.branch_id ? await client.query('SELECT name FROM branches WHERE id = $1', [before.branch_id]) : { rows: [] };
             const branchName = (brRow.rows[0] && brRow.rows[0].name) || DEFAULT_BRANCH_NAME;
             for (const bc of new Set([...oldQty.keys(), ...newQty.keys()])) {
@@ -7339,7 +7375,7 @@ app.put('/api/purchase-orders/:id', authenticateToken, requireRole(MANAGER_ROLES
                         if (remaining > 0 && before.branch_id) {
                             if (delta > 0) {
                                 await client.query(
-                                    `UPDATE product_batches SET quantity = quantity + $1, quantity_available = quantity_available + $1, quantity_received = quantity_received + $1
+                                    `UPDATE product_batches SET quantity = quantity + $1::numeric, quantity_available = quantity_available + $1::numeric, quantity_received = quantity_received + $1::numeric
                                      WHERE id = (SELECT id FROM product_batches WHERE product_barcode = $2 AND branch_id = $3 AND COALESCE(tenant_id, 1) = $4 AND status = 'Active' ORDER BY created_at DESC, id DESC LIMIT 1)`,
                                     [remaining, bc, before.branch_id, tenantId]);
                             } else {
@@ -7349,7 +7385,7 @@ app.put('/api/purchase-orders/:id', authenticateToken, requireRole(MANAGER_ROLES
                                 for (const bt of bs.rows) {
                                     if (remaining <= 0) break;
                                     const take = Math.min(remaining, Number(bt.quantity_available));
-                                    await client.query('UPDATE product_batches SET quantity = GREATEST(0, quantity - $1), quantity_available = quantity_available - $1 WHERE id = $2', [take, bt.id]);
+                                    await client.query('UPDATE product_batches SET quantity = GREATEST(0, quantity - $1::numeric), quantity_available = quantity_available - $1::numeric WHERE id = $2', [take, bt.id]);
                                     remaining -= take;
                                 }
                             }
@@ -7449,7 +7485,7 @@ app.delete('/api/purchase-orders/:id', authenticateToken, requireRole(MANAGER_RO
             `SELECT poi.product_barcode, poi.quantity, poi.unit_cost, poi.line_total, p.name
              FROM purchase_order_items poi LEFT JOIN products p ON poi.product_barcode = p.barcode AND COALESCE(p.tenant_id, 1) = $2
              WHERE poi.po_id = $1 AND COALESCE(poi.tenant_id, 1) = $2`, [poIdParam, tenantId])).rows;
-        if (String(cur.rows[0].status || '').toLowerCase() === 'received') {
+        if (poGoodsIn(cur.rows[0].status)) {
             await client.query('ROLLBACK');
             return res.status(409).json({ message: 'Received purchases have already added stock and cannot be deleted. Record a Purchase Return instead.' });
         }
@@ -7490,7 +7526,7 @@ app.put('/api/purchase-orders/:id/status', authenticateToken, requireRole(MANAGE
              LEFT JOIN suppliers s ON po.supplier_id = s.id AND COALESCE(s.tenant_id, 1) = $2
              WHERE po.id = $1 AND COALESCE(po.tenant_id, 1) = $2`, [poIdParam, tenantId]);
         if (!cur.rows.length) return res.status(404).json({ message: 'Purchase not found' });
-        if (String(cur.rows[0].status || '').toLowerCase() === 'received') {
+        if (poGoodsIn(cur.rows[0].status)) {
             return res.status(409).json({ message: 'A received purchase cannot change status.' });
         }
         await pool.query('UPDATE purchase_orders SET status = $1 WHERE id = $2 AND COALESCE(tenant_id, 1) = $3', [next, poIdParam, tenantId]);
@@ -7508,7 +7544,7 @@ app.get('/api/purchase-orders/:id/payments', authenticateToken, requireRole(MANA
     if (!Number.isInteger(poIdParam)) return res.status(400).json({ message: 'Invalid purchase id' });
     try {
         const po = await pool.query(
-            `SELECT id, reference_no, total_amount, paid_amount, payment_method, paid_on, created_at, payment_status
+            `SELECT id, status, reference_no, total_amount, paid_amount, payment_method, paid_on, created_at, payment_status
              FROM purchase_orders WHERE id = $1 AND COALESCE(tenant_id, 1) = $2`, [poIdParam, tenantId]);
         if (!po.rows.length) return res.status(404).json({ message: 'Purchase not found' });
         const rows = (await pool.query(
@@ -7518,6 +7554,7 @@ app.get('/api/purchase-orders/:id/payments', authenticateToken, requireRole(MANA
              WHERE sp.purchase_order_id = $1 AND COALESCE(sp.tenant_id, 1) = $2
              ORDER BY sp.created_at ASC, sp.id ASC`, [poIdParam, tenantId])).rows;
         const p = po.rows[0];
+        const returned = await purchaseReturns(tenantId);
         const total = Number(p.total_amount || 0);
         const paid = Number(p.paid_amount || 0);
         const recorded = rows.reduce((t, r) => t + Number(r.amount || 0), 0);
@@ -7526,7 +7563,7 @@ app.get('/api/purchase-orders/:id/payments', authenticateToken, requireRole(MANA
         if (initial > 0.009) {
             payments.unshift({ id: null, initial: true, amount: initial, payment_method: p.payment_method || '', reference: '', notes: 'Paid when the purchase was created', created_at: p.paid_on || p.created_at, paid_by_name: '' });
         }
-        res.json({ po_id: p.id, reference_no: p.reference_no, total, paid, due: Number(Math.max(0, total - paid).toFixed(2)), payment_status: p.payment_status, payments });
+        res.json({ po_id: p.id, reference_no: p.reference_no, total, paid, returned: purchaseReturned(p, returned), due: Number(Math.max(0, total - purchaseReturned(p, returned) - paid).toFixed(2)), payment_status: p.payment_status, payments });
     } catch (err) {
         console.error('GET purchase payments error:', err);
         res.status(500).json({ message: 'Error loading payments' });
@@ -7548,14 +7585,15 @@ app.post('/api/purchase-orders/:id/payments', authenticateToken, requireRole(MAN
     try {
         await client.query('BEGIN');
         const po = await client.query(
-            `SELECT po.id, po.supplier_id, po.total_amount, po.paid_amount, po.payment_status, po.reference_no, s.name AS supplier_name
+            `SELECT po.id, po.status, po.supplier_id, po.total_amount, po.paid_amount, po.payment_status, po.reference_no, s.name AS supplier_name
              FROM purchase_orders po LEFT JOIN suppliers s ON po.supplier_id = s.id AND COALESCE(s.tenant_id, 1) = $2
              WHERE po.id = $1 AND COALESCE(po.tenant_id, 1) = $2 FOR UPDATE OF po`,
             [poIdParam, tenantId]);
         if (!po.rows.length) { await client.query('ROLLBACK'); return res.status(404).json({ message: 'Purchase not found' }); }
         const total = Number(po.rows[0].total_amount || 0);
         const paid = Number(po.rows[0].paid_amount || 0);
-        const due = Number(Math.max(0, total - paid).toFixed(2));
+        const net = total - purchaseReturned(po.rows[0], await purchaseReturns(tenantId)); // goods sent back need no payment
+        const due = Number(Math.max(0, net - paid).toFixed(2));
         if (due <= 0) { await client.query('ROLLBACK'); return res.status(409).json({ message: 'This purchase is already fully paid' }); }
         if (amount > due + 0.009) { await client.query('ROLLBACK'); return res.status(400).json({ message: `Payment is more than the amount due (${due.toFixed(2)})` }); }
         await client.query(
@@ -7563,7 +7601,7 @@ app.post('/api/purchase-orders/:id/payments', authenticateToken, requireRole(MAN
              VALUES ($1,$2,$3,$4,$5,$6,$7,$8, COALESCE($9::timestamptz, NOW()))`,
             [tenantId, po.rows[0].supplier_id, poIdParam, amount, method, reference, notes, req.user.id || null, paidOn]);
         const newPaid = Number((paid + amount).toFixed(2));
-        const newStatus = newPaid >= total && total > 0 ? 'Paid' : 'Partial';
+        const newStatus = newPaid >= net - 0.004 && total > 0 ? 'Paid' : 'Partial';
         await client.query(
             `UPDATE purchase_orders SET paid_amount = $1, payment_status = $2, payment_method = $3, paid_on = COALESCE($4::timestamp, NOW())
              WHERE id = $5 AND COALESCE(tenant_id, 1) = $6`,
@@ -7615,7 +7653,7 @@ app.post('/api/purchase-orders/:id/receive', authenticateToken, requireRole(MANA
             return res.status(404).json({ message: 'PO not found' });
         }
         const po = poRes.rows[0];
-        if ((po.status || '').toLowerCase() === 'received') {
+        if (poGoodsIn(po.status)) {
             await client.query('ROLLBACK');
             return res.status(409).json({ message: 'Purchase order has already been received' });
         }
@@ -7695,12 +7733,12 @@ app.post('/api/purchase-orders/:id/receive', authenticateToken, requireRole(MANA
 
             await client.query(`
                 INSERT INTO product_batches (product_barcode, batch_number, quantity, quantity_available, quantity_received, expiry_date, branch_id, tenant_id, status) 
-                VALUES ($1, $2, $3, $3, $3, $4, $5, $6, 'Active')
+                VALUES ($1, $2, $3::numeric, $3::numeric, $3::numeric, $4, $5, $6, 'Active')
                 ON CONFLICT (tenant_id, product_barcode, batch_number, branch_id) 
                 DO UPDATE SET 
-                    quantity = product_batches.quantity + $3,
-                    quantity_available = product_batches.quantity_available + $3,
-                    quantity_received = product_batches.quantity_received + $3
+                    quantity = product_batches.quantity + $3::numeric,
+                    quantity_available = product_batches.quantity_available + $3::numeric,
+                    quantity_received = product_batches.quantity_received + $3::numeric
             `, [item.product_barcode, finalBatchNum, totalUnits, finalExpiry, branchId, tenantId]);
 
             // Log to inventory_audit_log
@@ -8278,6 +8316,15 @@ app.get('/api/inventory/negative-analysis', authenticateToken, async (req, res) 
 // --- ANALYTICS & YTD ---
 // Year-to-date unit sales and revenue, all products or one barcode. Summed in the database: pulling
 // every sale of the year into Node took several seconds once a shop had a large catalogue.
+async function purchaseReturns(tenantId) {
+    const r = await pool.query(`SELECT rt.po_id, rt.returned FROM (${figures.PO_RETURNED_SQL}) rt JOIN purchase_orders po ON po.id = rt.po_id WHERE COALESCE(po.tenant_id, 1) = $1`, [tenantId]);
+    return new Map(r.rows.map(x => [x.po_id, Number(x.returned || 0)]));
+}
+// The goods of these purchases came in and added stock, also when some or all went back since
+const poGoodsIn = (status) => ['received', 'partial return', 'returned'].includes(String(status || '').toLowerCase());
+// Value of a purchase that went back to the supplier: what is still owed is total - this - paid
+const purchaseReturned = (po, returned) => (['returned', 'return'].includes(String(po.status || '').toLowerCase()) ? Number(po.total_amount || 0) : (returned.get(po.id) || 0));
+
 async function ytdSales(req, barcode) {
     const params = [req.user.tenant_id || 1];
     // ?all=1: every sale ever, for the Super Admin's running totals (the year's figures restart on 1 January)
