@@ -590,8 +590,7 @@
        Tax liability report (dedicated page)
        ==================================================================== */
     function mountTaxReport(panel, ctx) {
-        const monthStart = new Date().toISOString().slice(0, 8) + '01';
-        let range = { from: monthStart, to: new Date().toISOString().slice(0, 10) };
+        let range = OkwUI.defaultRange();
         let branch = 'All Branches';
         ctx.toolbar.innerHTML = OkwUI.filterDropdown({
             label: 'Filters',
@@ -618,7 +617,7 @@
             });
         }).catch(() => { });
         ctx.toolbar.querySelector('#tx-branch').addEventListener('change', (e) => { branch = e.target.value; report(); });
-        OkwUI.dateRangePicker('#tx-date-picker', (r) => { range = r; report(); });
+        OkwUI.dateRangePicker('#tx-date-picker', (r) => { range = r; report(); }, { defaultPreset: range.preset });
 
         async function report() {
             const host = panel.querySelector('#tx-report');
@@ -994,7 +993,7 @@
         OkwUI.dateRangePicker('#al-date-picker', (r) => {
             dateRange = r;
             load();
-        });
+        }, { defaultPreset: 'all' });
 
         function classifyAction(action) {
             const a = String(action || '').toUpperCase();

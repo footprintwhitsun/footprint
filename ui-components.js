@@ -2679,21 +2679,22 @@
             return { cols, rows };
         }
 
-        bar.querySelector('[data-t-csv]').onclick = () => {
+        // a table whose page has its own Export menu gets no export buttons here
+        (bar.querySelector('[data-t-csv]') || {}).onclick = () => {
             const { cols, rows } = snapshotTableData();
             const docTitle = resolveTableDocumentTitle();
             exportRowsToCsv(cols, rows, resolveFilename(docTitle));
         };
-        bar.querySelector('[data-t-excel]').onclick = () => {
+        (bar.querySelector('[data-t-excel]') || {}).onclick = () => {
             const { cols, rows } = snapshotTableData();
             const docTitle = resolveTableDocumentTitle();
             exportRowsToExcel(cols, rows, resolveFilename(docTitle), docTitle);
         };
-        bar.querySelector('[data-t-print]').onclick = () => {
+        (bar.querySelector('[data-t-print]') || {}).onclick = () => {
             const { cols, rows } = snapshotTableData();
             printRowsList(cols, rows, resolveTableDocumentTitle(), 'portrait');
         };
-        bar.querySelector('[data-t-pdf]').onclick = () => {
+        (bar.querySelector('[data-t-pdf]') || {}).onclick = () => {
             const { cols, rows } = snapshotTableData();
             const orient = bar.querySelector('[data-t-orient]')?.value || 'portrait';
             printRowsList(cols, rows, resolveTableDocumentTitle(), orient);

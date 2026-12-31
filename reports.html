@@ -64,6 +64,9 @@
 
         let range = OkwUI.defaultRange();
         let branch = 'All Branches';
+        // The Super Admin's product table keeps running totals; for others it covers this year
+        const allTime = range.preset === 'all';
+        const span = allTime ? 'All-time' : 'YTD';
 
         ctx.kpis.innerHTML = `<div class="okw-kpi-row" id="ov-kpis"></div>`;
         ctx.toolbar.innerHTML = OkwUI.filterDropdown({
@@ -83,9 +86,9 @@
             <div class="okw-card" id="ov-ytd-card" style="margin-top:20px;">
                 <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;margin-bottom:14px;">
                     <div>
-                        <h2 class="okw-chart-title" style="margin:0;">Year-to-Date (YTD) Product Performance</h2>
+                        <h2 class="okw-chart-title" style="margin:0;">${allTime ? 'All-Time' : 'Year-to-Date (YTD)'} Product Performance</h2>
                         <div style="display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin-top:4px;">
-                            <div id="ov-ytd-summary" style="font-size:13px;color:var(--color-text-muted);">Loading YTD sales...</div>
+                            <div id="ov-ytd-summary" style="font-size:13px;color:var(--color-text-muted);">Loading sales...</div>
                             <div id="ov-ytd-pager-top" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:13px;color:var(--color-text-muted);"></div>
                         </div>
                     </div>
@@ -351,7 +354,7 @@
                 ? ytdRows.filter(r => String(r.name || '').toLowerCase().includes(q) || String(r.barcode || '').toLowerCase().includes(q))
                 : ytdRows;
             if (!filtered.length) {
-                host.innerHTML = `<div class="okw-empty">${q ? 'No matching products.' : 'No YTD product sales recorded yet.'}</div>`;
+                host.innerHTML = `<div class="okw-empty">${q ? 'No matching products.' : 'No product sales recorded yet.'}</div>`;
                 if (pagerTop) pagerTop.innerHTML = '';
                 if (pagerBottom) pagerBottom.style.display = 'none';
                 return;
@@ -370,8 +373,8 @@
                             <tr>
                                 <th>Product</th>
                                 <th>Barcode</th>
-                                <th style="text-align:right;">YTD Units Sold</th>
-                                <th style="text-align:right;">YTD Revenue</th>
+                                <th style="text-align:right;">${span} Units Sold</th>
+                                <th style="text-align:right;">${span} Revenue</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -423,12 +426,12 @@
             const summaryEl = panel.querySelector('#ov-ytd-summary');
             const tableEl = panel.querySelector('#ov-ytd-table');
             try {
-                const res = await fetch('/api/analytics/ytd/all', { headers, credentials: 'include' });
+                const res = await fetch('/api/analytics/ytd/all' + (allTime ? '?all=1' : ''), { headers, credentials: 'include' });
                 if (!res.ok) throw new Error('Failed to load YTD analytics');
                 const ytd = await res.json();
                 ytdRows = Array.isArray(ytd.breakdown) ? ytd.breakdown : [];
                 if (summaryEl) {
-                    summaryEl.textContent = `${Number(ytd.totalUnits || 0).toLocaleString()} units sold · ${fmt(ytd.totalRevenue || 0)} YTD revenue (${ytdRows.length} products)`;
+                    summaryEl.textContent = `${Number(ytd.totalUnits || 0).toLocaleString()} units sold · ${fmt(ytd.totalRevenue || 0)} ${allTime ? 'total' : 'YTD'} revenue (${ytdRows.length} products)`;
                 }
                 renderYtdTable();
             } catch (err) {
@@ -440,13 +443,13 @@
         panel.querySelector('#ov-ytd-search')?.addEventListener('input', () => { ytdPage = 1; renderYtdTable(); });
         panel.querySelector('#ov-ytd-export')?.addEventListener('click', () => {
             if (!ytdRows.length) return;
-            const csv = [['Product', 'Barcode', 'YTD Units Sold', 'YTD Revenue'], ...ytdRows.map(r => [r.name || '', r.barcode || '', Number(r.qty || 0), Number(r.revenue || 0).toFixed(2)])]
+            const csv = [['Product', 'Barcode', `${span} Units Sold`, `${span} Revenue`], ...ytdRows.map(r => [r.name || '', r.barcode || '', Number(r.qty || 0), Number(r.revenue || 0).toFixed(2)])]
                 .map(row => row.map(cell => `"${String(cell).replace(/"/g, '""')}"`).join(','))
                 .join('\n');
             const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
             const a = document.createElement('a');
             a.href = URL.createObjectURL(blob);
-            a.download = `ytd-product-performance-${todayStr()}.csv`;
+            a.download = `${allTime ? 'all-time' : 'ytd'}-product-performance-${todayStr()}.csv`;
             a.click();
             URL.revokeObjectURL(a.href);
         });

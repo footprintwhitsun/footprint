@@ -8301,8 +8301,9 @@ app.get('/api/inventory/negative-analysis', authenticateToken, async (req, res) 
 // every sale of the year into Node took several seconds once a shop had a large catalogue.
 async function ytdSales(req, barcode) {
     const params = [req.user.tenant_id || 1];
-    let where = `COALESCE(t.tenant_id, 1) = $1 AND LOWER(COALESCE(t.status, '')) = 'completed'
-                 AND t.created_at >= date_trunc('year', CURRENT_DATE)`;
+    // ?all=1: every sale ever, for the Super Admin's running totals (the year's figures restart on 1 January)
+    let where = `COALESCE(t.tenant_id, 1) = $1 AND LOWER(COALESCE(t.status, '')) IN ('completed', 'part-paid')`;
+    if (String(req.query.all || '') !== '1') where += ` AND t.created_at >= date_trunc('year', CURRENT_DATE)`;
     if (req.user.role !== 'super_admin' && req.user.role !== 'admin' && req.user.role !== 'ceo' && req.user.store_location) {
         params.push(req.user.store_location);
         where += ` AND t.store_location = $${params.length}`;
