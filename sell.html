@@ -1306,10 +1306,9 @@
                                 if (t === 'info') return 'background:#e0f2fe;color:#0369a1;border:1px solid #bae6fd;';
                                 return 'background:#f1f5f9;color:#475569;border:1px solid #e2e8f0;';
                             };
-                            const more = acts.length > 1 ? `<span style="font-size:10.5px;color:var(--muted,#64748b);font-weight:700;">+${acts.length - 1}</span>` : '';
-                            const sub = latest.summary ? `<span title="${OkwUI.escapeHtml(latest.summary)}" style="font-size:11px;color:var(--muted,#64748b);max-width:140px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${OkwUI.escapeHtml(latest.summary)}</span>` : '';
-                            return `<button type="button" class="sell-activity-btn" data-sale-act-id="${r.id}" title="View full activity history" style="background:none;border:none;padding:0;text-align:left;cursor:pointer;display:inline-flex;align-items:center;gap:4px;white-space:nowrap;line-height:1.2;">
-                                <span class="okw-act-pill" style="${toneStyle(latest.tone)}">${OkwUI.escapeHtml(latest.label || latest.action)}</span>${more}${sub}
+                            // Only the word in the table; date, person and details are in the window it opens
+                            return `<button type="button" class="sell-activity-btn" data-sale-act-id="${r.id}" title="View full activity (${acts.length} event${acts.length === 1 ? '' : 's'})" style="background:none;border:none;padding:0;cursor:pointer;line-height:1.2;">
+                                <span class="okw-act-pill" style="${toneStyle(latest.tone)}">${OkwUI.escapeHtml(latest.label || latest.action)}</span>
                             </button>`;
                         }
                     },
