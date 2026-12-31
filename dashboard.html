@@ -166,6 +166,11 @@
         .panel-head h3 { font-size: 15px; font-weight: 700; color: var(--ink, #0f172a); margin: 0; }
         .chart-box { height: 225px; position: relative; }
         .tbl-wrap { overflow-x: auto; }
+        /* Long lists scroll inside their card, with the headings staying in view */
+        .tbl-scroll { max-height: 360px; overflow: auto; overscroll-behavior: auto; -webkit-overflow-scrolling: touch; }
+        .tbl-scroll thead th { position: sticky; top: 0; z-index: 2; background: var(--sheet, #fff) !important; box-shadow: inset 0 -1px 0 var(--edge, #e2e8f0); }
+        .tbl-scroll:focus-visible { outline: 2px solid var(--brand, #273990); outline-offset: 2px; }
+        @media print { .tbl-scroll { max-height: none; overflow: visible; } }
 
         table { width: 100%; border-collapse: collapse; }
         th {
@@ -554,7 +559,7 @@
                     <h3>High-Value Sales</h3>
                     <a href="/reports?tab=detailed&report=transactions" class="super-btn" style="height:28px;font-size:12px;">All Sales</a>
                 </div>
-                <div class="tbl-wrap">
+                <div class="tbl-wrap tbl-scroll" tabindex="0" role="region" aria-label="High-Value Sales">
                     <table data-print-title="High-Value Sales">
                         <thead>
                             <tr>
@@ -562,7 +567,7 @@
                                 <th class="numeric">Amount</th>
                                 <th>Branch</th>
                                 <th>Cashier</th>
-                                <th>Time</th>
+                                <th>Date</th>
                             </tr>
                         </thead>
                         <tbody id="highValueTxnBody">
@@ -580,7 +585,7 @@
                     <h3>Top Selling Products</h3>
                     <a href="/reports?tab=detailed&report=trending" class="super-btn" style="height:28px;font-size:12px;">Trending</a>
                 </div>
-                <div class="tbl-wrap">
+                <div class="tbl-wrap tbl-scroll" tabindex="0" role="region" aria-label="Top Selling Products">
                     <table data-print-title="Top Selling Products">
                         <thead>
                             <tr>
@@ -601,7 +606,7 @@
                     <h3>Slow Moving Products</h3>
                     <a href="/reports?tab=detailed&report=slow_movers" class="super-btn" style="height:28px;font-size:12px;">Slow Movers</a>
                 </div>
-                <div class="tbl-wrap">
+                <div class="tbl-wrap tbl-scroll" tabindex="0" role="region" aria-label="Slow Moving Products">
                     <table data-print-title="Slow Moving Products">
                         <thead>
                             <tr>
@@ -625,7 +630,7 @@
                     <h3>Recent Retail Transactions</h3>
                     <a href="/reports?tab=detailed&report=transactions" class="super-btn super-btn-primary" style="height:28px;font-size:12px;">View All</a>
                 </div>
-                <div class="tbl-wrap">
+                <div class="tbl-wrap tbl-scroll" tabindex="0" role="region" aria-label="Recent Retail Transactions">
                     <table class="recent-txn-table" data-print-title="Recent Retail Transactions">
                         <thead>
                             <tr>
@@ -634,7 +639,7 @@
                                 <th>Customer</th>
                                 <th class="numeric">Amount</th>
                                 <th>Status</th>
-                                <th>Time</th>
+                                <th>Date</th>
                             </tr>
                         </thead>
                         <tbody id="recentTxnBody">
@@ -649,7 +654,7 @@
                     <h3>Recent Company Invoices &amp; Activity</h3>
                     <a href="/company-portal?tab=transactions" class="super-btn" style="height:28px;font-size:12px;">Company Ledger</a>
                 </div>
-                <div class="tbl-wrap">
+                <div class="tbl-wrap tbl-scroll" tabindex="0" role="region" aria-label="Recent Company Activity">
                     <table data-print-title="Recent Company Activity">
                         <thead>
                             <tr>
@@ -674,7 +679,7 @@
                 <h3>Sales by Cashier &amp; Staff Performance</h3>
                 <a href="/reports?tab=detailed&report=teller" class="super-btn" style="height:28px;font-size:12px;">Sales Rep Report</a>
             </div>
-            <div class="tbl-wrap">
+            <div class="tbl-wrap tbl-scroll" tabindex="0" role="region" aria-label="Sales by Cashier">
                 <table class="cashier-table" data-print-title="Sales by Cashier">
                     <thead>
                         <tr>
@@ -845,8 +850,8 @@
             // All Time runs up to now, even if this page was opened yesterday
             const to = dashDateRange.preset === 'all' && window.OkwUI && OkwUI.defaultRange ? OkwUI.defaultRange().to : (dashDateRange.to || '');
 
-            const qsDash = new URLSearchParams({ from, to, branch: selectedBranch }).toString();
-            const qsCeo = new URLSearchParams({ branch: selectedBranch, ...(from && to ? { startDate: from, endDate: to } : {}) }).toString();
+            const qsDash = new URLSearchParams({ from, to, branch: selectedBranch, rows: 500 }).toString();
+            const qsCeo = new URLSearchParams({ branch: selectedBranch, rows: 500, ...(from && to ? { startDate: from, endDate: to } : {}) }).toString();
 
             const role = currentDashRole || (() => {
                 try { return String(JSON.parse(localStorage.getItem('currentUser') || '{}').role || '').toLowerCase(); } catch (_) { return ''; }
@@ -940,24 +945,8 @@
                 if (bar) bar.style.width = `${Math.min(100, Math.max(0, usageRate))}%`;
                 setEl('creditUsageLabel', `${usageRate}%`);
 
-                const actBody = document.getElementById('companyActivityBody');
-                const acts = Array.isArray(compData.recentActivity) ? compData.recentActivity : [];
-                if (actBody) {
-                    actBody.innerHTML = acts.length
-                        ? acts.slice(0, 8).map(act => `
-                            <tr>
-                                <td>${act.date ? new Date(act.date).toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' }) : '—'}</td>
-                                <td><strong>${act.invoice_number ? '#' + esc(act.invoice_number) : '—'}</strong></td>
-                                <td>${esc(act.type || 'Invoice')}</td>
-                                <td class="numeric"><strong>${fmtC(act.amount || 0)}</strong></td>
-                                <td><span class="status completed">Completed</span></td>
-                            </tr>`).join('')
-                        : '<tr><td colspan="5" style="text-align:center;color:#888;padding:18px;">No recent company invoices yet.</td></tr>';
-                }
-            } else {
-                const actBody = document.getElementById('companyActivityBody');
-                if (actBody) actBody.innerHTML = '<tr><td colspan="5" style="text-align:center;color:#888;padding:18px;">No company activity available.</td></tr>';
             }
+            renderCompanyActivity((compData ? compData.recentActivity : dashData && dashData.companyActivity) || []);
 
             // 4. CEO Live Pace & Controls
             setEl('pendingApprovalsBadge', Array.isArray(approvals) ? approvals.length : 0);
@@ -1035,6 +1024,21 @@
             }).join('');
         }
 
+        function renderCompanyActivity(list) {
+            const tbody = document.getElementById('companyActivityBody');
+            if (!tbody) return;
+            tbody.innerHTML = list.length
+                ? list.map(act => `
+                    <tr>
+                        <td>${act.date ? new Date(act.date).toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' }) : '—'}</td>
+                        <td><strong>${act.invoice_number ? '#' + esc(act.invoice_number) : '—'}</strong></td>
+                        <td>${esc(act.type || 'Invoice')}</td>
+                        <td class="numeric"><strong>${fmtC(act.amount || 0)}</strong></td>
+                        <td><span class="status ${/paid|complete|accepted|converted/i.test(act.status || '') && !/unpaid|part/i.test(act.status || '') ? 'completed' : 'pending'}">${esc(act.status || '—')}</span></td>
+                    </tr>`).join('')
+                : '<tr><td colspan="5" style="text-align:center;color:#888;padding:18px;">No company invoices in this period.</td></tr>';
+        }
+
         function renderHighValueTable(list) {
             const tbody = document.getElementById('highValueTxnBody');
             if (!tbody) return;
@@ -1042,7 +1046,7 @@
                 tbody.innerHTML = '<tr><td colspan="5" style="text-align:center;color:#888;padding:18px;">No high-value transactions yet.</td></tr>';
                 return;
             }
-            tbody.innerHTML = list.slice(0, 8).map(t => `
+            tbody.innerHTML = list.map(t => `
                 <tr>
                     <td><strong>#${esc(String(t.receipt_number || t.id || '').slice(-6))}</strong></td>
                     <td class="numeric"><strong>${fmtC(t.total_amount || t.amount || 0)}</strong></td>
@@ -1056,7 +1060,7 @@
             const topEl = document.getElementById('topSellingBody');
             const slowEl = document.getElementById('slowMovingBody');
             const fmtRows = (arr, emptyMsg) => arr.length
-                ? arr.slice(0, 7).map(p => `
+                ? arr.map(p => `
                     <tr>
                         <td><strong>${esc(p.name || p.product_name || 'Product')}</strong></td>
                         <td class="numeric">${Number(p.units_sold || p.qty_sold || p.total_qty || 0).toLocaleString()}</td>
@@ -1074,8 +1078,8 @@
                 tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;color:#888;padding:18px;">No recent transactions.</td></tr>';
                 return;
             }
-            tbody.innerHTML = list.slice(0, 8).map(txn => {
-                const timeStr = txn.created_at ? new Date(txn.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '—';
+            tbody.innerHTML = list.map(txn => {
+                const timeStr = txn.created_at ? new Date(txn.created_at).toLocaleString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—';
                 const statusCls = (txn.status || 'completed').toLowerCase() === 'pending' ? 'pending' : 'completed';
                 return `<tr>
                     <td>#${esc(String(txn.receipt_number || txn.id || '---').slice(-6))}</td>

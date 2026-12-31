@@ -2803,6 +2803,9 @@ app.post('/api/update-password', authenticateToken, async (req, res) => {
 });
 
 // Dashboard Data Endpoint
+// How many rows a dashboard table asks for (its own Rows choice goes up to 500); 5 when it does not say
+const listRows = (req) => Math.min(500, Math.max(1, parseInt(req.query.rows, 10) || 5));
+
 app.get('/api/dashboard', authenticateToken, async (req, res) => {
     const dashRole = (req.user?.role || '').toLowerCase();
     if (!req.user || !['super_admin', 'admin', 'manager', 'store_manager', 'ceo'].includes(dashRole)) {
@@ -2973,9 +2976,11 @@ app.get('/api/dashboard', authenticateToken, async (req, res) => {
              FROM transactions t 
              LEFT JOIN users u ON t.user_id = u.id 
              ${recentWhere}
-             ORDER BY t.created_at DESC LIMIT 5`,
+             ORDER BY t.created_at DESC LIMIT ${listRows(req)}`,
                 recentParams
             );
+            // The table shows one line per sale: leave the item lists out of a long answer
+            if (listRows(req) > 5) for (const t of recentRes.rows) { delete t.items; delete t.delivery_info; delete t.tax_breakdown; }
 
             return { recentRes };
         })();
@@ -2997,15 +3002,29 @@ app.get('/api/dashboard', authenticateToken, async (req, res) => {
              LEFT JOIN users u ON t.user_id = u.id
              WHERE LOWER(t.status) IN (${figures.SALE_STATUS_SQL}) AND t.created_at >= $1 AND t.created_at <= $2 ${cashierWhere}
              GROUP BY u.name, u.username, u.role
-             ORDER BY total_sales DESC LIMIT 5`,
+             ORDER BY total_sales DESC LIMIT ${listRows(req)}`,
                 cashierParams
             );
 
             return { cashierRes };
         })();
 
+        // Company invoices and proformas of the period, for the leadership dashboard
+        const _companyP = (async () => {
+            if (!['super_admin', 'ceo', 'admin'].includes(String(req.user.role || '').toLowerCase())) return [];
+            return (await pool.query(
+                `SELECT * FROM (
+                    SELECT 'Proforma' AS type, invoice_number, issue_date AS date, total_amount AS amount, status, id FROM proforma_invoices
+                    WHERE COALESCE(tenant_id, 1) = $3 AND issue_date >= $1::timestamp::date AND issue_date <= $2::timestamp::date
+                    UNION ALL
+                    SELECT 'Sales', invoice_number, issue_date, total_amount, status, id FROM sales_invoices
+                    WHERE COALESCE(tenant_id, 1) = $3 AND issue_date >= $1::timestamp::date AND issue_date <= $2::timestamp::date
+                 ) a ORDER BY date DESC, id DESC LIMIT ${listRows(req)}`, [fromTs, toTs, tenantId])).rows;
+        })().catch((e) => { console.error('Dashboard company activity:', e.message); return []; });
+
         const [{ salesSummaryRes, grossSales, totalSellReturn, netSales, invoiceDue }, { totalPurchase, purchaseDue, totalPurchaseReturn }, { totalExpense }, { lowStockCount, outOfStockCount }, { recentRes }, { cashierRes }] =
             await Promise.all([_salesP, _purchP, _expP, _stockP, _recentP, _cashierP]);
+        const companyActivity = await _companyP;
 
         res.json({
             stats: {
@@ -3023,6 +3042,7 @@ app.get('/api/dashboard', authenticateToken, async (req, res) => {
             },
             recentTransactions: recentRes.rows,
             cashierStats: cashierRes.rows,
+            companyActivity,
             branch: storeLocation || 'All Branches',
             range: { from: fromDate, to: toDate }
         });
@@ -9630,8 +9650,8 @@ app.get('/api/ceo/financials', authenticateToken, async (req, res) => {
         const topParams = [];
         const topSql = `WITH ${figures.factsCte(figures.saleWhere(topParams, scope))},
             t AS MATERIALIZED (SELECT name, SUM(qty) AS units_sold, ROUND(SUM(revenue), 2) AS revenue FROM l GROUP BY name)
-            SELECT 'top' AS list, * FROM (SELECT * FROM t ORDER BY revenue DESC LIMIT 5) a
-            UNION ALL SELECT 'slow', * FROM (SELECT * FROM t ORDER BY units_sold ASC LIMIT 5) b`;
+            SELECT 'top' AS list, * FROM (SELECT * FROM t ORDER BY revenue DESC LIMIT ${listRows(req)}) a
+            UNION ALL SELECT 'slow', * FROM (SELECT * FROM t ORDER BY units_sold ASC LIMIT ${listRows(req)}) b`;
         const payParams = [];
         const paySql = `SELECT payment_method, payment_splits, total_amount, change_amount FROM transactions t
             WHERE ${figures.saleWhere(payParams, scope)} AND COALESCE(is_return, false) = false AND LOWER(COALESCE(status, '')) IN (${figures.SALE_STATUS_SQL})`;
@@ -10292,8 +10312,9 @@ app.get('/api/ceo/transactions/high-value', authenticateToken, async (req, res) 
             LEFT JOIN users u ON t.user_id = u.id
             WHERE ${where}
             ORDER BY t.total_amount DESC
-            LIMIT 5
+            LIMIT ${listRows(req)}
         `, tParams);
+        if (listRows(req) > 5) for (const t of result.rows) { delete t.items; delete t.delivery_info; delete t.tax_breakdown; }
         await logActivity(req, 'VIEW_CEO_HIGH_VALUE_TXNS');
         res.json(result.rows);
     } catch (err) { res.status(500).json({ message: "Server error" }); }
