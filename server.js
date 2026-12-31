@@ -8507,7 +8507,7 @@ app.put('/transactions/:id/finalize', authenticateToken, async (req, res) => {
             await client.query('BEGIN');
 
             const txnRes = await client.query(
-                'SELECT id, total_amount, receipt_number, is_return, status, store_location FROM transactions WHERE id = $1 AND COALESCE(tenant_id, 1) = $2 FOR UPDATE',
+                'SELECT id, total_amount, receipt_number, is_return, status, store_location, balance_due FROM transactions WHERE id = $1 AND COALESCE(tenant_id, 1) = $2 FOR UPDATE',
                 [id, tenantId]
             );
             if (txnRes.rows.length === 0) {
@@ -8515,9 +8515,18 @@ app.put('/transactions/:id/finalize', authenticateToken, async (req, res) => {
                 return res.status(404).json({ message: 'Transaction not found' });
             }
             const curStatus = (txnRes.rows[0].status || '').toLowerCase();
-            const alreadyFinalized = curStatus === 'completed' || curStatus === 'part-paid' || curStatus === 'due';
+            const alreadyFinalized = ['completed', 'part-paid', 'partial', 'due', 'credit', 'paid'].includes(curStatus);
             const total = Math.abs(parseFloat(txnRes.rows[0].total_amount || 0));
             const isReturn = txnRes.rows[0].is_return || false;
+            // Finished once is finished: a second request used to mark a credit sale Paid while the customer still owed it
+            if (alreadyFinalized && !isReturn) {
+                await client.query('ROLLBACK');
+                return res.json({ success: true, status: txnRes.rows[0].status, balance_due: Number(txnRes.rows[0].balance_due || 0) });
+            }
+            if (['deleted', 'void', 'voided', 'cancelled'].includes(curStatus)) {
+                await client.query('ROLLBACK');
+                return res.status(409).json({ message: 'This sale was deleted, so it cannot be completed.' });
+            }
             const receiptNum = receiptNumber || txnRes.rows[0].receipt_number || ('RCP' + String(txnRes.rows[0].id || 0).padStart(6, '0'));
             const isCredit = String(paymentMethod || '').toLowerCase() === 'credit';
             const safePaidNow = (isCredit && !isReturn)
@@ -12768,7 +12777,7 @@ app.delete('/api/customers/:id', authenticateToken, requireRole(MANAGER_ROLES), 
 
 // --- CUSTOMER STATEMENTS & REPORTING ---
 
-async function getCustomerStatementData(customerId, month, year) {
+async function getCustomerStatementData(customerId, month, year, tenantId = 1) {
     const now = new Date();
     const targetYear = year || now.getFullYear();
     const targetMonth = month || (now.getMonth() + 1); // 1-12
@@ -12778,7 +12787,7 @@ async function getCustomerStatementData(customerId, month, year) {
     const endDate = new Date(targetYear, targetMonth, 0).toISOString().split('T')[0];
 
     // Get Customer
-    const custRes = await pool.query('SELECT * FROM customers WHERE id = $1 AND deleted_at IS NULL', [customerId]);
+    const custRes = await pool.query('SELECT * FROM customers WHERE id = $1 AND COALESCE(tenant_id, 1) = $2 AND deleted_at IS NULL', [customerId, tenantId]);
     if (custRes.rows.length === 0) throw new Error('Customer not found');
     const customer = custRes.rows[0];
 
@@ -12805,7 +12814,7 @@ async function getCustomerStatementData(customerId, month, year) {
 
 app.get('/api/customers/:id/statement', authenticateToken, async (req, res) => {
     try {
-        const data = await getCustomerStatementData(req.params.id, req.query.month, req.query.year);
+        const data = await getCustomerStatementData(req.params.id, req.query.month, req.query.year, req.user.tenant_id || 1);
         res.json(data);
     } catch (err) {
         console.error(err);
@@ -12838,7 +12847,7 @@ app.get('/api/customers/:id/statement-data', authenticateToken, requireRole(PAGE
             `SELECT id, created_at, receipt_number, COALESCE(is_return, false) AS is_return FROM transactions
              WHERE customer_id = $1 AND COALESCE(tenant_id, 1) = $2 AND LOWER(COALESCE(status, '')) IN (${figures.SALE_STATUS_SQL})`, [customerId, tenantId]);
         const moves = [
-            ...(account.opening ? [{ date: account.opened, description: 'Opening balance', debit: account.opening, credit: 0 }] : []),
+            ...(account.opening ? [{ date: account.opened, description: 'Balance brought forward', debit: Math.max(0, account.opening), credit: Math.max(0, -account.opening) }] : []),
             ...saleRows.map(t => t.is_return
                 ? { date: t.created_at, description: `Credit Return - ${t.receipt_number}`, debit: 0, credit: account.cancelled.get(t.id) || 0 }
                 : { date: t.created_at, description: `Credit Sale - ${t.receipt_number}`, debit: account.charged.get(t.id) || 0, credit: 0 }),
@@ -13019,8 +13028,8 @@ app.get('/api/customers/:id/profile-statement', authenticateToken, requireRole(P
 
         if (account.opening) {
             events.push({
-                date: account.opened, ref: 'OPENING', type: 'Opening Balance', payment_method: '', branch: '', description: 'Opening balance', items: [],
-                sale_amount: 0, debit: account.opening, credit: 0, balance_impact: account.opening, settled_immediately: false
+                date: account.opened, ref: 'OPENING', type: 'Opening Balance', payment_method: '', branch: '', description: 'Balance brought forward', items: [],
+                sale_amount: 0, debit: Math.max(0, account.opening), credit: Math.max(0, -account.opening), balance_impact: account.opening, settled_immediately: false
             });
         }
         for (const pay of account.payments) {
@@ -13186,7 +13195,7 @@ app.post('/api/customers/:id/email-statement', authenticateToken, requireRole(PA
                 [customerId, tenantId]
             );
             const moves = [];
-            if (account.opening) moves.push({ date: account.opened, type: 'OPENING', amount: account.opening, label: 'Opening balance' });
+            if (account.opening) moves.push({ date: account.opened, type: 'OPENING', amount: account.opening, label: 'Balance brought forward' });
             for (const t of saleRows) {
                 const total = Math.abs(Number(t.total_amount || 0));
                 const ref = t.receipt_number || `#${t.id}`;

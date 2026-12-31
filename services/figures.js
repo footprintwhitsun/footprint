@@ -316,7 +316,10 @@ async function customerAccount(q, customerId, tenantId) {
            FROM credit_sale_payments csp JOIN transactions t ON t.id = csp.transaction_id
            WHERE t.customer_id = $1 AND COALESCE(t.tenant_id, 1) = $2 AND COALESCE(csp.notes, '') <> 'Initial deposit on credit sale'`, p),
         q(`SELECT id, amount, payment_method, payment_date, paid_on, reference, notes FROM customer_payments WHERE customer_id = $1 AND COALESCE(tenant_id, 1) = $2`, p),
-        q(`SELECT COALESCE((to_jsonb(c)->>'opening_balance')::numeric, 0) AS opening, created_at FROM customers c WHERE id = $1 AND COALESCE(tenant_id, 1) = $2`, p)
+        q(`SELECT COALESCE((to_jsonb(c)->>'opening_balance')::numeric, 0) AS opening, created_at,
+                  COALESCE(current_balance, 0) + COALESCE((to_jsonb(c)->>'opening_balance')::numeric, 0) - COALESCE((to_jsonb(c)->>'opening_balance_paid')::numeric, 0) AS owes,
+                  (SELECT MIN(created_at) FROM transactions WHERE customer_id = c.id) AS first_sale
+           FROM customers c WHERE id = $1 AND COALESCE(tenant_id, 1) = $2`, p)
     ]);
     const charged = new Map(sales.map(x => [x.id, Number(x.due)]));
     const add = (id, v) => { if (charged.has(id)) charged.set(id, charged.get(id) + v); };
@@ -329,8 +332,15 @@ async function customerAccount(q, customerId, tenantId) {
     }
     for (const x of onSale) add(x.sale_id, Number(x.amount));
     for (const [id, v] of charged) charged.set(id, round2(v));
+    const me = cust[0] || {};
+    // What the account owes that no sale, return or payment here explains: debts brought in from the old system. Without
+    // it the statement of a customer who owes only old debt closed at 0.
+    const total = (list) => list.reduce((sum, v) => sum + Number(v || 0), 0);
+    const explained = total([...charged.values()]) - total([...cancelled.values()]) - total(onSale.map(x => x.amount)) - total(onAccount.map(x => x.amount));
+    const opening = cust[0] ? round2(Number(me.owes || 0) - explained) : 0;
+    const starts = [me.created_at, me.first_sale, ...onAccount.map(x => x.paid_on || x.payment_date)].filter(Boolean).map(d => new Date(d).getTime());
     return {
-        charged, cancelled, opening: Number((cust[0] && cust[0].opening) || 0), opened: cust[0] && cust[0].created_at,
+        charged, cancelled, opening: Math.abs(opening) > 0.009 ? opening : 0, opened: starts.length ? new Date(Math.min(...starts) - 1000) : me.created_at,
         payments: [
             ...onSale.map(x => ({ id: `sale-${x.id}`, date: x.date, amount: Number(x.amount), method: x.payment_method, reference: x.receipt_number, notes: `Paid on ${x.receipt_number || 'sale'}` })),
             ...onAccount.map(x => ({ id: x.id, date: x.paid_on || x.payment_date, amount: Number(x.amount), method: x.payment_method, reference: x.reference, notes: x.notes }))
