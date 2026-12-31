@@ -979,6 +979,7 @@ router.post('/api/pos/checkout', authenticateToken, requirePermission('sales', '
                 unit_name: unitName,
                 unit_factor: factor,
                 price: unitPrice,
+                unit_cost: Number(prod.cost_price || 0), // cost on the day of the sale
                 stock_before: Number(prod.stock || 0),
                 warranty_id: (it.warranty_id !== undefined ? it.warranty_id : prod.warranty_id) || null,
                 warranty_name: wExpires ? wName : '',
@@ -1292,7 +1293,7 @@ router.post('/api/pos/returns', authenticateToken, async (req, res) => {
 
         const origItems = Array.isArray(orig.items) ? orig.items : JSON.parse(orig.items || '[]');
         const prevReturnsRes = await client.query(
-            'SELECT items FROM transactions WHERE original_transaction_id = $1 AND is_return = true',
+            'SELECT items FROM transactions WHERE original_transaction_id = $1 AND is_return = true AND LOWER(COALESCE(status, \'\')) <> \'deleted\'',
             [orig.id]
         );
         const alreadyReturnedMap = new Map();
@@ -1328,6 +1329,7 @@ router.post('/api/pos/returns', authenticateToken, async (req, res) => {
                 name: origItem.name,
                 qty,
                 unit_factor: Number(origItem.unit_factor || 1),
+                unit_cost: Number(origItem.unit_cost || 0),
                 price: origPrice
             });
         }

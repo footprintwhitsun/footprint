@@ -1658,7 +1658,7 @@
                 <div class="kpi-card" data-onclick="switchTab('overview')">
                     <div class="kpi-title">Monthly Net Profit</div>
                     <div class="kpi-value" id="kpiProfit">--</div>
-                    <div class="kpi-sub"><i class="fas fa-check-circle"></i> Estimate: COGS at 70% of revenue</div>
+                    <div class="kpi-sub"><i class="fas fa-check-circle"></i> After cost of goods and expenses</div>
                     <i class="fas fa-chart-pie kpi-icon"></i>
                 </div>
                 <div class="kpi-card" data-onclick="switchTab('branches')">
@@ -2942,6 +2942,7 @@
 
         let branchChartInstance = null;
         let trendChartInstance = null;
+        let ceoFigureParams = ''; // branch and dates now shown, so every chart covers the same sales
         let paymentChartInstance = null;
         let financialChartInstance = null;
         let topProductsChartInstance = null;
@@ -3266,6 +3267,7 @@
                 let queryParams = `branch=${encodeURIComponent(selectedBranch)}`;
                 if (startDate && endDate) queryParams += `&startDate=${startDate}&endDate=${endDate}`;
 
+                ceoFigureParams = queryParams;
                 // 1. Load Financials
                 const [finRes, branchPerfRes] = await Promise.all([
                     fetch(`/api/ceo/financials?${queryParams}`, { headers: { 'Authorization': `Bearer ${token}` } }),
@@ -3328,8 +3330,7 @@
                     safe(() => renderStockTables(fin.topProducts || [], fin.slowMoving || []));
 
                     // Render Financial Breakdown Chart
-                    const cogs = fin.cogs || (revenue * 0.7);
-                    safe(() => renderFinancialChart(cogs, opex, netProfit));
+                    safe(() => renderFinancialChart(Number(fin.cogs) || 0, opex - (Number(fin.otherIncome) || 0), netProfit, Number(fin.itemsWithoutCost) || 0));
 
                     // Load New Sections
                     loadPeakHours();
@@ -3532,13 +3533,13 @@
             } else if (!(Number(fin.target) > 0)) {
                 items.push({ tone: 'warn', title: 'No monthly target is set', text: 'Set one to see whether revenue is on pace.', action: 'Set target', onclick: 'openTargetModal()' });
             }
-            const revenue = Number(fin.revenue) || 0;
+            const revenue = Number(fin.netSales) || 0;
             if (revenue > 0) {
                 const margin = ((Number(fin.netProfit) || 0) / revenue) * 100;
                 items.push({
                     tone: margin >= 0 ? 'good' : 'bad',
-                    title: margin >= 0 ? `Net profit is ${margin.toFixed(1)}% of revenue` : 'Operating at a loss',
-                    text: `${formatCurrency(fin.netProfit)} after costs and expenses. Cost of goods is estimated at 70% of revenue.`
+                    title: margin >= 0 ? `Net profit is ${margin.toFixed(1)}% of sales before tax` : 'Operating at a loss',
+                    text: `${formatCurrency(fin.netProfit)} after the cost price of the goods sold and all expenses.${Number(fin.itemsWithoutCost) ? ` ${fin.itemsWithoutCost} product(s) sold have no cost price, so the real profit is lower.` : ''}`
                 });
             }
             const rank = { bad: 0, warn: 1, good: 2 };
@@ -3618,7 +3619,7 @@
         async function loadPeakHours() {
             const token = localStorage.getItem('authToken');
             try {
-                const res = await fetch('/api/ceo/analytics/peak-hours', { headers: { 'Authorization': `Bearer ${token}` } });
+                const res = await fetch(`/api/ceo/analytics/peak-hours?${ceoFigureParams}`, { headers: { 'Authorization': `Bearer ${token}` } });
                 if (res.ok) {
                     const data = await res.json();
 
@@ -3655,7 +3656,7 @@
         async function loadHighValueTxns() {
             const token = localStorage.getItem('authToken');
             try {
-                const res = await fetch('/api/ceo/transactions/high-value', { headers: { 'Authorization': `Bearer ${token}` } });
+                const res = await fetch(`/api/ceo/transactions/high-value?${ceoFigureParams}`, { headers: { 'Authorization': `Bearer ${token}` } });
                 if (res.ok) {
                     const txns = await res.json();
                     const tbody = document.getElementById('highValueTxnBody');
@@ -3719,15 +3720,15 @@
                 </ul>`;
         }
 
-        function renderFinancialChart(cogs, opex, netProfit) {
+        function renderFinancialChart(cogs, opex, netProfit, missingCost) {
             const host = document.getElementById('financeBar');
             if (!host) return;
             const parts = [
-                { label: 'Cost of goods (estimated)', value: Number(cogs) || 0, color: '#9AA3B2' },
-                { label: 'Operating expenses', value: Number(opex) || 0, color: '#B4531A' },
-                { label: 'Net profit', value: Math.max(Number(netProfit) || 0, 0), color: '#273990' }
+                { label: missingCost ? `Cost of goods (${missingCost} product(s) with no cost price)` : 'Cost of goods', value: Number(cogs) || 0, color: '#9AA3B2' },
+                { label: 'Running costs', value: Number(opex) || 0, color: '#B4531A' },
+                { label: Number(netProfit) < 0 ? 'Net loss' : 'Net profit', value: Number(netProfit) || 0, color: Number(netProfit) < 0 ? '#B91C1C' : '#273990' }
             ];
-            const total = parts.reduce((t, p) => t + p.value, 0);
+            const total = parts.reduce((t, p) => t + Math.max(0, p.value), 0);
             if (total <= 0) { host.innerHTML = '<p class="bar-empty">No revenue in this period.</p>'; return; }
             host.innerHTML = `
                 <div class="stack" role="img" aria-label="Split of revenue">${parts.filter(p => p.value > 0).map(p => `<span style="width:${(p.value / total * 100).toFixed(2)}%;background:${p.color}"></span>`).join('')}</div>
@@ -3739,7 +3740,7 @@
         async function renderTrendChart() {
             const token = localStorage.getItem('authToken');
             try {
-                const res = await fetch('/api/ceo/analytics/trend', { headers: { 'Authorization': `Bearer ${token}` } });
+                const res = await fetch(`/api/ceo/analytics/trend?${ceoFigureParams}`, { headers: { 'Authorization': `Bearer ${token}` } });
                 if (res.ok) {
                     const data = await res.json();
 
@@ -3749,7 +3750,7 @@
                     trendChartInstance = new Chart(document.getElementById('trendChart'), {
                         type: 'line',
                         data: {
-                            labels: data.labels || ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'],
+                            labels: data.labels || [],
                             datasets: [
                                 {
                                     label: 'Revenue',
@@ -3761,19 +3762,10 @@
                                     yAxisID: 'y'
                                 },
                                 {
-                                    label: 'Costs',
+                                    label: 'Cost of goods',
                                     data: data.costs || [],
                                     backgroundColor: '#8C98A8',
                                     borderColor: '#8C98A8',
-                                    tension: 0,
-                                    fill: false,
-                                    yAxisID: 'y'
-                                },
-                                {
-                                    label: 'AI Forecast',
-                                    data: data.forecast || [],
-                                    borderColor: '#6E94C8',
-                                    borderDash: [5, 5],
                                     tension: 0,
                                     fill: false,
                                     yAxisID: 'y'
@@ -4936,7 +4928,7 @@
                 let branchPerf = branchPerfRes.ok ? await branchPerfRes.json() : [];
 
                 // Merge allBranches with branchPerf so all registered branches appear in rankings
-                const mergedPerf = (allBranches.length > 0 ? allBranches : [{ name: 'Lakeside' }, { name: 'Dzorwulu' }]).map(b => {
+                const mergedPerf = allBranches.map(b => {
                     const match = branchPerf.find(p => {
                         if (!p || !p.branch) return false;
                         const pb = p.branch.toLowerCase().trim();
@@ -5118,63 +5110,6 @@
             });
         }
 
-        async function loadStrategy() {
-            if (!document.getElementById('kr-revenue-current')) return; // section not on this page
-            const token = localStorage.getItem('authToken');
-            const selectedBranch = document.getElementById('globalBranchFilter').value;
-
-            // Set loading states
-            document.getElementById('kr-revenue-current').textContent = '...';
-            document.getElementById('kr-avgtxn-current').textContent = '...';
-            document.getElementById('kr-lowstock-current').textContent = '...';
-
-            try {
-                // 1. Fetch Financials for Revenue and Avg Txn
-                const finRes = await fetch(`/api/ceo/financials?branch=${encodeURIComponent(selectedBranch)}`, { headers: { 'Authorization': `Bearer ${token}` } });
-                if (finRes.ok) {
-                    const fin = await finRes.json();
-                    const revenue = fin.revenue || 0;
-                    const targetRevenue = Number(fin.target) || 0;
-                    const revenueProgress = targetRevenue > 0 ? Math.min((revenue / targetRevenue) * 100, 100) : 0;
-
-                    document.getElementById('kr-revenue-current').textContent = `${formatCurrency(revenue)}`;
-                    document.getElementById('kr-revenue-progress').style.width = `${revenueProgress}%`;
-                    document.getElementById('kr-revenue-percent').textContent = `${revenueProgress.toFixed(1)}%`;
-
-                    const branchPerfRes = await fetch('/api/ceo/branches', { headers: { 'Authorization': `Bearer ${token}` } });
-                    if (branchPerfRes.ok) {
-                        const branchPerf = await branchPerfRes.json();
-                        let relevantPerf = branchPerf;
-                        if (selectedBranch && selectedBranch !== 'All Branches') {
-                            const bObj = allBranches.find(ab => ab.name === selectedBranch);
-                            const targetLoc = bObj ? bObj.location : selectedBranch;
-                            relevantPerf = branchPerf.filter(b => b.branch === targetLoc || b.branch === selectedBranch);
-                        }
-                        const totalTxns = relevantPerf.reduce((sum, b) => sum + (parseInt(b.txn_count) || 0), 0);
-                        const avgTxn = totalTxns > 0 ? revenue / totalTxns : 0;
-                        const targetAvgTxn = 150;
-                        const avgTxnProgress = Math.min((avgTxn / targetAvgTxn) * 100, 100);
-
-                        document.getElementById('kr-avgtxn-current').textContent = `${formatCurrency(avgTxn)}`;
-                        document.getElementById('kr-avgtxn-progress').style.width = `${avgTxnProgress}%`;
-                        document.getElementById('kr-avgtxn-percent').textContent = `${avgTxnProgress.toFixed(1)}%`;
-                    }
-                }
-
-                // 2. Fetch Low Stock Items
-                const lowStockRes = await fetch(`/api/ceo/inventory/low-stock?branch=${encodeURIComponent(selectedBranch)}`, { headers: { 'Authorization': `Bearer ${token}` } });
-                if (lowStockRes.ok) {
-                    const lowStockItems = await lowStockRes.json();
-                    const lowStockCount = lowStockItems.length;
-                    const targetLowStock = 10;
-                    const lowStockProgress = Math.max(0, (1 - (lowStockCount / (targetLowStock * 2)))) * 100;
-
-                    document.getElementById('kr-lowstock-current').textContent = lowStockCount;
-                    document.getElementById('kr-lowstock-progress').style.width = `${lowStockProgress}%`;
-                }
-
-            } catch (e) { console.error('Error loading strategy data:', e); }
-        }
 
         async function loadCustomerInsights() {
             // Placeholder for future customer insights logic

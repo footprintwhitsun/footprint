@@ -5,6 +5,7 @@ router.use(withWarnings);
 const { pool } = require('../db/pool');
 const { authenticateToken, PAGE_ROLES } = require('../middleware/auth');
 const { logActivity } = require('../services/audit');
+const figures = require('../services/figures');
 
 let ceoSchemaReady = false;
 async function ensureCeoLiveSchema() {
@@ -54,9 +55,9 @@ router.get('/api/ceo-live/overview', authenticateToken, async (req, res) => {
     const monthKey = today.slice(0, 7);
 
     const [todayRows, yestRows, lwRows, customersOwe, suppliersOwe, targets, cashDrops, closes, voids, lowStock, todayCashTxns, todayDrops] = await Promise.all([
-        safeQuery(`SELECT COALESCE(store_location,'Main Shop') AS branch, SUM(total_amount) AS sales, COUNT(*)::int AS count FROM transactions WHERE COALESCE(tenant_id, 1) = $2 AND created_at::date = $1 AND COALESCE(is_return,false)=false AND LOWER(COALESCE(status,'')) NOT IN ('deleted','voided','cancelled') GROUP BY store_location`, [today, tenantId]),
-        safeQuery(`SELECT COALESCE(SUM(total_amount),0) AS sales FROM transactions WHERE COALESCE(tenant_id, 1) = $2 AND created_at::date = $1 AND COALESCE(is_return,false)=false AND LOWER(COALESCE(status,'')) NOT IN ('deleted','voided','cancelled')`, [yesterday, tenantId]),
-        safeQuery(`SELECT COALESCE(SUM(total_amount),0) AS sales FROM transactions WHERE COALESCE(tenant_id, 1) = $2 AND created_at::date = $1 AND COALESCE(is_return,false)=false AND LOWER(COALESCE(status,'')) NOT IN ('deleted','voided','cancelled')`, [lastWeek, tenantId]),
+        safeQuery(`SELECT COALESCE(store_location,'Main Shop') AS branch, SUM(total_amount) AS sales, COUNT(*)::int AS count FROM transactions WHERE COALESCE(tenant_id, 1) = $2 AND created_at::date = $1 AND COALESCE(is_return,false)=false AND LOWER(COALESCE(status,'')) IN (${figures.SALE_STATUS_SQL}) GROUP BY store_location`, [today, tenantId]),
+        safeQuery(`SELECT COALESCE(SUM(total_amount),0) AS sales FROM transactions WHERE COALESCE(tenant_id, 1) = $2 AND created_at::date = $1 AND COALESCE(is_return,false)=false AND LOWER(COALESCE(status,'')) IN (${figures.SALE_STATUS_SQL})`, [yesterday, tenantId]),
+        safeQuery(`SELECT COALESCE(SUM(total_amount),0) AS sales FROM transactions WHERE COALESCE(tenant_id, 1) = $2 AND created_at::date = $1 AND COALESCE(is_return,false)=false AND LOWER(COALESCE(status,'')) IN (${figures.SALE_STATUS_SQL})`, [lastWeek, tenantId]),
         safeQuery(`SELECT COALESCE(SUM(current_balance),0) AS owed FROM customers WHERE COALESCE(tenant_id, 1) = $1 AND deleted_at IS NULL AND COALESCE(current_balance,0) > 0`, [tenantId]),
         safeQuery(`SELECT COALESCE(SUM(GREATEST(po.total_amount - GREATEST(COALESCE(po.paid_amount, 0), COALESCE(sp.paid, 0)), 0)), 0) AS owed
                    FROM purchase_orders po
@@ -68,7 +69,7 @@ router.get('/api/ceo-live/overview', authenticateToken, async (req, res) => {
         safeQuery(`SELECT * FROM daily_closes WHERE COALESCE(tenant_id, 1) = $1 AND ABS(COALESCE(cash_difference,0)) > 0 ORDER BY created_at DESC LIMIT 10`, [tenantId]),
         safeQuery(`SELECT u.name AS teller, COUNT(*)::int AS returns_count FROM transactions t LEFT JOIN users u ON t.user_id = u.id WHERE COALESCE(t.tenant_id, 1) = $1 AND t.is_return = true AND LOWER(COALESCE(t.status,'')) NOT IN ('deleted','voided','cancelled') AND t.created_at > NOW() - INTERVAL '30 days' GROUP BY u.name HAVING COUNT(*) >= 3`, [tenantId]),
         safeQuery(`SELECT name, stock, reorder_level FROM products WHERE COALESCE(tenant_id, 1) = $1 AND deleted_at IS NULL AND COALESCE(stock,0) <= COALESCE(reorder_level,10) ORDER BY stock ASC LIMIT 15`, [tenantId]),
-        safeQuery(`SELECT COALESCE(store_location,'Main Shop') AS branch, payment_method, payment_splits, total_amount, change_amount, is_return FROM transactions WHERE COALESCE(tenant_id, 1) = $2 AND created_at::date = $1 AND LOWER(COALESCE(status,'')) NOT IN ('deleted','voided','cancelled')`, [today, tenantId]),
+        safeQuery(`SELECT COALESCE(store_location,'Main Shop') AS branch, payment_method, payment_splits, total_amount, paid_amount, change_amount, is_return FROM transactions WHERE COALESCE(tenant_id, 1) = $2 AND created_at::date = $1 AND LOWER(COALESCE(status,'')) IN (${figures.SALE_STATUS_SQL})`, [today, tenantId]),
         safeQuery(`SELECT COALESCE(branch_name,'Main Shop') AS branch, COALESCE(SUM(amount),0) AS dropped FROM cash_drops WHERE COALESCE(tenant_id, 1) = $2 AND created_at::date = $1 GROUP BY branch_name`, [today, tenantId])
     ]);
 
@@ -86,19 +87,11 @@ router.get('/api/ceo-live/overview', authenticateToken, async (req, res) => {
     const drawerByBranch = new Map();
     for (const tx of todayCashTxns) {
         const b = tx.branch || 'Main Shop';
-        const splits = Array.isArray(tx.payment_splits) && tx.payment_splits.length
-            ? tx.payment_splits
-            : [{ method: tx.payment_method || 'cash', amount: Number(tx.total_amount || 0) }];
-        let cashAmt = 0;
-        for (const sp of splits) {
-            const m = String(sp.method || 'cash').toLowerCase();
-            if (!m.includes('momo') && !m.includes('card') && !m.includes('bank') && !m.includes('cheque') && !m.includes('credit') && !m.includes('store_credit')) {
-                cashAmt += Number(sp.amount || 0);
-            }
-        }
-        if (!tx.is_return) {
-            cashAmt = Math.max(0, cashAmt - Math.max(0, Number(tx.change_amount || 0)));
-        }
+        let cashAmt;
+        if (tx.is_return) {
+            const back = Math.abs(Number(tx.paid_amount || 0)) || Math.abs(Number(tx.total_amount || 0));
+            cashAmt = String(tx.payment_method || 'cash').toLowerCase() === 'cash' ? -back : 0;
+        } else cashAmt = figures.paymentParts(tx).cash;
         drawerByBranch.set(b, (drawerByBranch.get(b) || 0) + cashAmt);
     }
     for (const d of todayDrops) {

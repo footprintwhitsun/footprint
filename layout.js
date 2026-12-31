@@ -611,17 +611,15 @@
                             <table style="width:100%;border-collapse:collapse;font-size:13px;">
                                 ${row('Opening Stock <small style="color:var(--color-text-muted);">(By purchase price)</small>', d.opening_stock_purchase)}
                                 ${row('Opening Stock <small style="color:var(--color-text-muted);">(By sale price)</small>', d.opening_stock_sale)}
-                                ${row('Total purchase <small style="color:var(--color-text-muted);">(Exc. tax, Discount)</small>', d.total_purchase)}
+                                ${row('Total purchase <small style="color:var(--color-text-muted);">(After discount, exc. tax and shipping)</small>', d.total_purchase)}
                                 ${row('Total Stock Adjustment', d.total_stock_adjustment)}
                                 ${row('Total Expense', d.total_expense)}
                                 ${row('Total purchase shipping charge', d.purchase_shipping_charge)}
-                                ${row('Purchase additional expenses', d.purchase_additional_expenses)}
                                 ${row('Total transfer shipping charge', d.transfer_shipping_charge)}
-                                ${row('Total Sell discount', d.total_sell_discount)}
-                                ${row('Total customer reward', d.total_customer_reward)}
+                                ${row('Total Sell discount <small style="color:var(--color-text-muted);">(already taken off sales)</small>', d.total_sell_discount)}
                                 ${row('Total Sell Return', d.total_sell_return)}
                                 ${row('Total Payroll', d.total_payroll)}
-                                ${row('Total Production Cost', d.total_production_cost)}
+                                ${row('Tax included in sales <small style="color:var(--color-text-muted);">(owed to GRA)</small>', d.total_tax)}
                             </table>
                         </div>
                         <div>
@@ -629,24 +627,21 @@
                             <table style="width:100%;border-collapse:collapse;font-size:13px;">
                                 ${row('Closing stock <small style="color:var(--color-text-muted);">(By purchase price)</small>', d.closing_stock_purchase)}
                                 ${row('Closing stock <small style="color:var(--color-text-muted);">(By sale price)</small>', d.closing_stock_sale)}
-                                ${row('Total Sales <small style="color:var(--color-text-muted);">(Exc. tax, Discount)</small>', d.total_sales)}
+                                ${row('Total Sales <small style="color:var(--color-text-muted);">(After discount, exc. tax and delivery)</small>', d.total_sales)}
                                 ${row('Total sell shipping charge', d.sell_shipping_charge)}
-                                ${row('Sell additional expenses', d.sell_additional_expenses)}
                                 ${row('Total Stock Recovered', d.total_stock_recovered)}
                                 ${row('Total Purchase Return', d.total_purchase_return)}
                                 ${row('Total Purchase discount', d.total_purchase_discount)}
-                                ${row('Total sell round off', d.total_sell_round_off)}
-                                ${row('Total Sell Return Discount', d.total_sell_return_discount)}
                             </table>
                         </div>
                     </div>
                     <div style="margin-top:16px;padding:14px;border-radius:10px;background:var(--color-surface-subtle,#f8fafc);border:1px solid var(--color-border,#e2e8f0);color:var(--color-text,#0f172a);">
                         <div style="font-weight:700;font-size:14px;">COGS: ${fmtC(d.cogs)}</div>
-                        <div style="font-size:12px;color:var(--color-text-muted,#64748b);margin-bottom:8px;">Cost of Goods Sold = Starting inventory(opening stock) + purchases − ending inventory(closing stock)</div>
+                        <div style="font-size:12px;color:var(--color-text-muted,#64748b);margin-bottom:8px;">The cost price of every item sold, less the cost of goods returned${Number(d.items_without_cost) ? `. ${Number(d.items_without_cost)} product(s) sold have no cost price, so profit is overstated` : ''}</div>
                         <div style="font-weight:700;font-size:14px;">Gross Profit: ${fmtC(d.gross_profit)}</div>
-                        <div style="font-size:12px;color:var(--color-text-muted,#64748b);margin-bottom:8px;">(Total sell price - Total purchase price)</div>
+                        <div style="font-size:12px;color:var(--color-text-muted,#64748b);margin-bottom:8px;">Total Sales − Total Sell Return − COGS</div>
                         <div style="font-weight:800;font-size:16px;color:#273990;">Net Profit: ${fmtC(d.net_profit)}</div>
-                        <div style="font-size:11px;color:var(--color-text-muted,#64748b);">Gross Profit + (Total sell shipping charge + Sell additional expenses + Total Stock Recovered + Total Purchase discount + Total sell round off + Total Sell Return Discount) − (Total Stock Adjustment + Total Expense + Total purchase shipping charge + Total transfer shipping charge + Purchase additional expenses + Total Sell discount + Total customer reward + Total Payroll + Total Production Cost)</div>
+                        <div style="font-size:11px;color:var(--color-text-muted,#64748b);">Gross Profit + (Sell shipping charge + Stock Recovered + Purchase discount) − (Stock Adjustment + Expense + Purchase shipping charge + Transfer shipping charge + Payroll)</div>
                     </div>
                 `;
             })

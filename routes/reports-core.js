@@ -1,6 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const { safeQuery, withWarnings, warnings } = require('../services/safe-query');
+const figures = require('../services/figures');
 router.use(withWarnings);
 const { pool } = require('../db/pool');
 const { authenticateToken, MANAGER_ROLES } = require('../middleware/auth');
@@ -38,17 +39,17 @@ router.get('/api/reports/core', authenticateToken, async (req, res) => {
             safeQuery(`SELECT barcode, name, COALESCE(brand,'Unbranded') AS brand, COALESCE(category,'General') AS category,
                               COALESCE(selling_unit,'Unit') AS unit, COALESCE(price,0) AS price,
                               COALESCE(cost_price,0) AS cost_price, COALESCE(stock,0) AS stock,
-                              COALESCE(stock_levels,'{}'::jsonb) AS stock_levels
+                              COALESCE(stock_levels,'{}'::jsonb) AS stock_levels, deleted_at
                        FROM products WHERE COALESCE(tenant_id, 1) = $1 ORDER BY name ASC`, [tenantId]),
             safeQuery(`SELECT t.*,
                               CASE WHEN u.id IS NOT NULL THEN COALESCE(u.name, u.username, 'Staff') || ' (@' || COALESCE(u.username, SPLIT_PART(u.email, '@', 1)) || ' · ' || UPPER(COALESCE(u.role, 'staff')) || ')' ELSE NULL END AS teller_name,
                               u.username AS cashier_username, u.role AS cashier_role
                        FROM transactions t
                        LEFT JOIN users u ON t.user_id = u.id
-                       WHERE COALESCE(t.tenant_id, 1) = $3 AND t.created_at >= $1 AND t.created_at <= $2 AND COALESCE(t.is_return, false) = false
+                       WHERE COALESCE(t.tenant_id, 1) = $3 AND t.created_at >= $1 AND t.created_at <= $2 AND LOWER(COALESCE(t.status, '')) IN (${figures.SALE_STATUS_SQL})
                        ORDER BY t.created_at DESC`, [fromTs, toTs, tenantId]),
-            safeQuery(`SELECT total_amount, items, store_location FROM transactions
-                       WHERE COALESCE(tenant_id, 1) = $3 AND created_at >= $1 AND created_at <= $2 AND COALESCE(is_return, false) = false`, [prevFrom, prevTo, tenantId]),
+            safeQuery(`SELECT * FROM transactions
+                       WHERE COALESCE(tenant_id, 1) = $3 AND created_at >= $1 AND created_at <= $2 AND LOWER(COALESCE(status, '')) IN (${figures.SALE_STATUS_SQL})`, [prevFrom, prevTo, tenantId]),
             safeQuery(`SELECT id, name, phone, COALESCE(customer_type,'Walk-in') AS customer_type,
                               COALESCE(site_location,'') AS site_location,
                               COALESCE(credit_limit,0) AS credit_limit,
@@ -56,23 +57,39 @@ router.get('/api/reports/core', authenticateToken, async (req, res) => {
                        FROM customers WHERE COALESCE(tenant_id, 1) = $1 AND deleted_at IS NULL ORDER BY current_balance DESC`, [tenantId])
         ]);
 
-        const prodMap = new Map(products.map(p => [p.barcode, p]));
+        await figures.addReturnTax(safeQuery, txns);
+        await figures.addReturnTax(safeQuery, prevTxns);
+        const prodMap = figures.productMap(products);
+        // The filters pick whole lines, so the period and the one before it are measured the same way
+        const matches = (tx, it, prod) => {
+            const name = it.name || prod.name || it.barcode || 'Item';
+            return (!brandFilter || (prod.brand || 'Unbranded').toLowerCase() === brandFilter)
+                && (!catFilter || (prod.category || 'General').toLowerCase() === catFilter)
+                && (!itemSearch || name.toLowerCase().includes(itemSearch));
+        };
+        const methodMatches = (tx) => {
+            if (!methodFilter) return true;
+            const splits = figures.parseJson(tx.payment_splits, []) || [];
+            return String(tx.payment_method || '').toLowerCase() === methodFilter
+                || splits.some(x => String(x.method || '').toLowerCase().includes(methodFilter));
+        };
+        let prevRevenue = 0;
         const prevQtyByBarcode = new Map();
         const prevQtyByName = new Map();
         for (const ptx of prevTxns) {
             if (branch && String(ptx.store_location || '').toLowerCase() !== branch.toLowerCase()) continue;
-            const pItems = Array.isArray(ptx.items) ? ptx.items : (typeof ptx.items === 'string' ? (() => { try { return JSON.parse(ptx.items || '[]'); } catch (_) { return []; } })() : []);
-            for (const pit of pItems) {
-                const pq = Number(pit.qty || 0);
-                if (!pq) continue;
+            if (!methodMatches(ptx)) continue;
+            for (const line of figures.saleFacts(ptx, prodMap).lines) {
+                const pit = line.item;
+                if (!matches(ptx, pit, line.product)) continue;
+                prevRevenue += line.revenue;
+                if (!line.qty) continue;
                 if (pit.barcode) {
                     const bk = String(pit.barcode).trim();
-                    prevQtyByBarcode.set(bk, (prevQtyByBarcode.get(bk) || 0) + pq);
+                    prevQtyByBarcode.set(bk, (prevQtyByBarcode.get(bk) || 0) + line.qty);
                 }
-                const pName = String(pit.name || (prodMap.get(pit.barcode) || {}).name || '').trim().toLowerCase();
-                if (pName) {
-                    prevQtyByName.set(pName, (prevQtyByName.get(pName) || 0) + pq);
-                }
+                const pName = String(pit.name || line.product.name || '').trim().toLowerCase();
+                if (pName) prevQtyByName.set(pName, (prevQtyByName.get(pName) || 0) + line.qty);
             }
         }
         const itemsSoldRows = [];
@@ -84,35 +101,22 @@ router.get('/api/reports/core', authenticateToken, async (req, res) => {
 
         for (const tx of txns) {
             if (branch && String(tx.store_location || '').toLowerCase() !== branch.toLowerCase()) continue;
-            const splits = Array.isArray(tx.payment_splits)
-                ? tx.payment_splits
-                : (typeof tx.payment_splits === 'string' && tx.payment_splits.trim() ? JSON.parse(tx.payment_splits) : []);
-            if (methodFilter) {
-                const matchTop = String(tx.payment_method || '').toLowerCase() === methodFilter;
-                const matchSplit = splits.some(s => String(s.method || '').toLowerCase().includes(methodFilter));
-                if (!matchTop && !matchSplit) continue;
-            }
-
-            const items = Array.isArray(tx.items) ? tx.items : (typeof tx.items === 'string' ? JSON.parse(tx.items || '[]') : []);
+            if (!methodMatches(tx)) continue;
             const day = new Date(tx.created_at).toISOString().slice(0, 10);
-            let txMatchedItems = 0;
 
-            for (const it of items) {
-                const prod = prodMap.get(it.barcode) || {};
+            // Returns are listed as negative lines, so every total is net of them
+            for (const line of figures.saleFacts(tx, prodMap).lines) {
+                const it = line.item;
+                const prod = line.product;
+                if (!matches(tx, it, prod)) continue;
                 const brand = prod.brand || 'Unbranded';
                 const category = prod.category || 'General';
                 const name = it.name || prod.name || it.barcode || 'Item';
+                const qty = line.qty;
+                const rev = line.revenue; // after discount
+                const cost = line.cost;
+                const profit = line.profit;
 
-                if (brandFilter && brand.toLowerCase() !== brandFilter) continue;
-                if (catFilter && category.toLowerCase() !== catFilter) continue;
-                if (itemSearch && !name.toLowerCase().includes(itemSearch)) continue;
-
-                const qty = Number(it.qty || 0);
-                const rev = Number(it.price || 0) * qty;
-                const cost = Number(prod.cost_price || 0) * qty * Number(it.unit_factor || 1);
-                const profit = rev - cost;
-
-                txMatchedItems++;
                 currentRevenue += rev;
                 currentProfit += profit;
 
@@ -148,17 +152,12 @@ router.get('/api/reports/core', authenticateToken, async (req, res) => {
                 if (tx.customer_id) {
                     const ck = String(tx.customer_id);
                     const c = custAgg.get(ck) || { customer: tx.customer_name || `Customer #${ck}`, visits: new Set(), revenue: 0, profit: 0, brands: new Map() };
-                    c.visits.add(tx.id);
+                    if (!tx.is_return) c.visits.add(tx.id);
                     c.revenue += rev;
                     c.profit += profit;
                     c.brands.set(brand, (c.brands.get(brand) || 0) + rev);
                     custAgg.set(ck, c);
                 }
-            }
-            if (txMatchedItems > 0 && !brandFilter && !catFilter && !itemSearch) {
-                const wholeDisc = Number(tx.discount_amount || 0);
-                currentRevenue -= wholeDisc;
-                currentProfit -= wholeDisc;
             }
         }
 
@@ -188,23 +187,12 @@ router.get('/api/reports/core', authenticateToken, async (req, res) => {
         const owingTxns = await safeQuery(
             `SELECT customer_id, balance_due, total_amount, payment_method, payment_splits, created_at
              FROM transactions
-             WHERE customer_id IS NOT NULL AND COALESCE(is_return, false) = false
-               AND (COALESCE(balance_due, 0) > 0 OR LOWER(payment_method) IN ('credit', 'customer_credit', 'split'))
-             ORDER BY created_at DESC`
+             WHERE customer_id IS NOT NULL AND COALESCE(is_return, false) = false AND COALESCE(tenant_id, 1) = $1 AND LOWER(COALESCE(status, '')) IN (${figures.SALE_STATUS_SQL})
+               AND COALESCE(balance_due, 0) > 0
+             ORDER BY created_at DESC`,
+            [tenantId]
         );
-        const debtOf = (t) => {
-            const splits = Array.isArray(t.payment_splits)
-                ? t.payment_splits
-                : (typeof t.payment_splits === 'string' && t.payment_splits.trim() ? JSON.parse(t.payment_splits) : []);
-            const creditSplit = splits
-                .filter(s => ['credit', 'customer_credit'].includes(String(s.method || '').toLowerCase()))
-                .reduce((s, p) => s + Number(p.amount || 0), 0);
-            let debt = Number(t.balance_due || 0) + creditSplit;
-            if (debt <= 0 && !splits.length && String(t.payment_method || '').toLowerCase() === 'credit') {
-                debt = Number(t.total_amount || 0);
-            }
-            return debt;
-        };
+        const debtOf = (t) => Number(t.balance_due || 0);
         const nowMs = Date.now();
         const customersOwing = customers
             .filter(c => Number(c.current_balance || 0) > 0)
@@ -237,7 +225,7 @@ router.get('/api/reports/core', authenticateToken, async (req, res) => {
                 };
             });
 
-        const stockOnHand = products.map(p => ({
+        const stockOnHand = products.filter(p => !p.deleted_at).map(p => ({
             barcode: p.barcode,
             name: p.name,
             brand: p.brand,
@@ -249,7 +237,6 @@ router.get('/api/reports/core', authenticateToken, async (req, res) => {
             locations: Object.entries(p.stock_levels || {}).map(([k, v]) => `${k}: ${v}`).join(' · ') || 'Main'
         }));
 
-        const prevRevenue = prevTxns.reduce((s, t) => s + Number(t.total_amount || 0), 0);
         const pctChange = prevRevenue > 0 ? Number((((currentRevenue - prevRevenue) / prevRevenue) * 100).toFixed(1)) : null;
 
         res.json({

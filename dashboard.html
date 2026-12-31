@@ -515,7 +515,7 @@
                 <div class="chart-box"><canvas id="dashPieChart"></canvas></div>
             </div>
             <div class="panel-card">
-                <div class="panel-head"><h3>Profit &amp; Cost Breakdown</h3></div>
+                <div class="panel-head"><h3>Profit &amp; Cost Breakdown</h3><span id="finNote" style="font-size:12px;color:var(--color-text-muted,#64748b);text-align:right;"></span></div>
                 <div class="chart-box"><canvas id="finBreakdownChart"></canvas></div>
             </div>
         </div>
@@ -1258,26 +1258,28 @@
                 });
             }
 
-            // 6. Cost vs Profit Breakdown Doughnut
+            // 6. Sales, real cost of the goods, running costs and what is left. Bars, so a loss shows below zero.
             const fCtx = document.getElementById('finBreakdownChart');
             if (fCtx) {
                 destroyChart('fin');
-                const rev = Number(ceoFin.revenue || stats.totalSales || 0);
-                const cogs = Number(ceoFin.cogs || (rev * 0.7));
-                const opex = Number(ceoFin.opex || stats.totalExpense || 0);
-                const profit = Math.max(0, Number(ceoFin.netProfit ?? (rev - cogs - opex)));
-                const hasData = (cogs + opex + profit) > 0;
+                const loaded = ceoFin && ceoFin.netProfit !== undefined;
+                const n = (v) => Number(v || 0);
+                const profit = n(ceoFin.netProfit);
+                const note = document.getElementById('finNote');
+                const missing = n(ceoFin.itemsWithoutCost);
+                if (note) note.textContent = !loaded ? 'Figures not loaded' : (missing ? `${missing} product${missing === 1 ? '' : 's'} sold with no cost price: profit is overstated` : 'Before tax');
                 chartInstances.fin = new Chart(fCtx, {
-                    type: 'doughnut',
+                    type: 'bar',
                     data: {
-                        labels: hasData ? ['Cost of Goods', 'Operating Expenses', 'Net Profit'] : ['No Financial Data'],
+                        labels: ['Net sales', 'Cost of goods', 'Running costs', profit < 0 ? 'Net loss' : 'Net profit'],
                         datasets: [{
-                            data: hasData ? [Number(cogs.toFixed(2)), Number(opex.toFixed(2)), Number(profit.toFixed(2))] : [1],
-                            backgroundColor: hasData ? ['#273990', '#F9A51A', '#10B981'] : ['#E3E7F1'],
-                            borderWidth: 0
+                            label: 'GH₵',
+                            data: loaded ? [n(ceoFin.netSales), n(ceoFin.cogs), n(ceoFin.opex) - n(ceoFin.otherIncome), profit].map(v => Number(v.toFixed(2))) : [],
+                            backgroundColor: ['#273990', '#9AA3B2', '#F9A51A', profit < 0 ? '#B91C1C' : '#10B981'],
+                            borderRadius: 6
                         }]
                     },
-                    options: { responsive: true, maintainAspectRatio: false, cutout: '62%', plugins: { legend: { position: 'bottom', labels: { boxWidth: 11, font: { size: 11 } } } } }
+                    options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { x: { grid: { display: false } }, y: { beginAtZero: true } } }
                 });
             }
         }

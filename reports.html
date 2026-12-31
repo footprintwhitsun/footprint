@@ -138,17 +138,17 @@
             }
 
             const p = d.profitAndLoss || {};
-            const daily = d.dailySummary || [];
+            const daily = (d.dailySummary || []).slice().sort((a, b) => String(a.day).localeCompare(String(b.day))); // oldest first for the charts
             const receipts = daily.reduce((s, r) => s + Number(r.receipts || 0), 0);
-            const margin = Number(p.sales) > 0 ? (Number(p.gross_profit || 0) / Number(p.sales)) * 100 : 0;
+            const margin = Number(p.net_sales) > 0 ? (Number(p.gross_profit || 0) / Number(p.net_sales)) * 100 : 0;
             const bestProduct = (d.fastMovers || []).slice().sort((a, b) => Number(b.revenue || 0) - Number(a.revenue || 0))[0];
             const topCashier = (d.salesByTeller || []).slice().sort((a, b) => Number(b.sales || 0) - Number(a.sales || 0))[0];
             const topCashierName = topCashier ? String(topCashier.teller || '').replace(/\s*\(@[^)]*\)\s*/g, '').trim() : 'None yet';
             const ovKpisEl = ctx.kpis.querySelector('#ov-kpis');
             if (ovKpisEl) ovKpisEl.innerHTML = [
                 OkwUI.kpiCard({ label: 'Sales', value: fmt(p.sales), subtext: `${receipts} receipts`, tone: 'primary' }),
-                OkwUI.kpiCard({ label: 'Gross profit', value: fmt(p.gross_profit), subtext: `${margin.toFixed(1)}% gross margin`, tone: 'info' }),
-                OkwUI.kpiCard({ label: 'Expenses', value: fmt(p.expenses), tone: 'warning' }),
+                OkwUI.kpiCard({ label: 'Gross profit', value: fmt(p.gross_profit), subtext: p.items_without_cost ? `${p.items_without_cost} product(s) with no cost price` : `${margin.toFixed(1)}% of sales before tax`, tone: 'info' }),
+                OkwUI.kpiCard({ label: 'Running costs', value: fmt(p.running_costs), subtext: `Expenses ${fmt(p.expenses)}`, tone: 'warning' }),
                 OkwUI.kpiCard({ label: 'Net profit', value: fmt(p.net_profit), subtext: Number(p.net_profit) < 0 ? 'Loss for this period' : '', tone: Number(p.net_profit) < 0 ? 'danger' : 'success' }),
                 OkwUI.kpiCard({ label: 'Best product', value: bestProduct ? bestProduct.name : 'None yet', subtext: bestProduct ? fmt(bestProduct.revenue) + ' revenue' : '', tone: 'primary' }),
                 OkwUI.kpiCard({ label: 'Top cashier', value: topCashierName || 'None yet', subtext: topCashier ? fmt(topCashier.sales) + ' in sales' : '', tone: 'primary' })
@@ -229,9 +229,9 @@
             make('ov-pnl', {
                 type: 'bar',
                 data: {
-                    labels: ['Sales', 'Cost of goods', 'Gross profit', 'Expenses', 'Net profit'],
+                    labels: ['Net sales', 'Cost of goods', 'Gross profit', 'Running costs', 'Net profit'],
                     datasets: [{
-                        data: [p.sales, p.cost_of_goods, p.gross_profit, p.expenses, p.net_profit].map(v => Number(v || 0)),
+                        data: [p.net_sales, p.cost_of_goods, p.gross_profit, p.running_costs, p.net_profit].map(v => Number(v || 0)),
                         backgroundColor: [primary, warning, info, danger, success], borderRadius: 4
                     }]
                 },
@@ -584,8 +584,8 @@
 
                         if (ctx.kpis) {
                             ctx.kpis.innerHTML = `<div class="okw-kpi-row">${[
-                                OkwUI.kpiCard({ label: "COGS", value: cedi(s.cogs), sub: "Opening + Purchases − Closing", tone: "warning" }),
-                                OkwUI.kpiCard({ label: "Gross Profit", value: cedi(s.gross_profit), sub: "Total Sales − COGS", tone: "info" }),
+                                OkwUI.kpiCard({ label: "COGS", value: cedi(s.cogs), sub: "Cost price of goods sold, less returns", tone: "warning" }),
+                                OkwUI.kpiCard({ label: "Gross Profit", value: cedi(s.gross_profit), sub: "Sales less returns − COGS", tone: "info" }),
                                 OkwUI.kpiCard({ label: "Net Profit", value: cedi(s.net_profit), sub: Number(s.net_profit || 0) < 0 ? "Net Loss" : "After all deductions", tone: Number(s.net_profit || 0) < 0 ? "danger" : "success" })
                             ].join("")}</div>`;
                             ctx.kpis.style.display = "";
@@ -595,29 +595,24 @@
                         const costRows = [
                             ["Opening Stock (By purchase price):", s.opening_stock_purchase],
                             ["Opening Stock (By sale price):", s.opening_stock_sale],
-                            ["Total purchase: (Exc. tax, Discount)", s.total_purchase],
+                            ["Total purchase: (After discount, exc. tax and shipping)", s.total_purchase],
                             ["Total Stock Adjustment:", s.total_stock_adjustment],
                             ["Total Expense:", s.total_expense],
                             ["Total purchase shipping charge:", s.purchase_shipping_charge],
-                            ["Purchase additional expenses:", s.purchase_additional_expenses],
-                            ["Total transfer shipping charge:", s.transfer_shipping_charge],
-                            ["Total Sell discount:", s.total_sell_discount],
-                            ["Total customer reward:", s.total_customer_reward],
-                            ["Total Sell Return:", s.total_sell_return],
+                                                        ["Total transfer shipping charge:", s.transfer_shipping_charge],
+                            ["Total Sell discount (already taken off sales):", s.total_sell_discount],
+                                                        ["Total Sell Return:", s.total_sell_return],
                             ["Total Payroll:", s.total_payroll],
-                            ["Total Production Cost:", s.total_production_cost]
+                            ["Tax included in sales (owed to GRA):", s.total_tax]
                         ];
                         const revRows = [
                             ["Closing stock (By purchase price):", s.closing_stock_purchase],
                             ["Closing stock (By sale price):", s.closing_stock_sale],
-                            ["Total Sales: (Exc. tax, Discount)", s.total_sales],
+                            ["Total Sales: (After discount, exc. tax and delivery)", s.total_sales],
                             ["Total sell shipping charge:", s.sell_shipping_charge],
-                            ["Sell additional expenses:", s.sell_additional_expenses],
-                            ["Total Stock Recovered:", s.total_stock_recovered],
+                                                        ["Total Stock Recovered:", s.total_stock_recovered],
                             ["Total Purchase Return:", s.total_purchase_return],
-                            ["Total Purchase discount:", s.total_purchase_discount],
-                            ["Total sell round off:", s.total_sell_round_off],
-                            ["Total Sell Return Discount:", s.total_sell_return_discount]
+                            ["Total Purchase discount:", s.total_purchase_discount]
                         ];
                         const renderStmtList = (rows) => rows.map(([lbl, val]) => `
                             <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px solid var(--color-border,#e2e8f0);font-size:13px;gap:12px;">
@@ -659,16 +654,16 @@
                             <div class="okw-card" style="padding:18px;margin-bottom:18px;display:flex;flex-direction:column;gap:14px;">
                                 <div>
                                     <div style="font-size:16px;font-weight:800;color:var(--color-text);">COGS: <span style="color:#b45309;font-variant-numeric:tabular-nums;">${esc(cedi(s.cogs))}</span></div>
-                                    <div style="font-size:12px;color:var(--color-text-muted,#64748b);margin-top:2px;">Cost of Goods Sold = Starting inventory(opening stock) + purchases &minus; ending inventory(closing stock)</div>
+                                    <div style="font-size:12px;color:var(--color-text-muted,#64748b);margin-top:2px;">The cost price of every item sold, less the cost of goods returned${Number(s.items_without_cost) ? `. <strong style="color:#b91c1c;">${Number(s.items_without_cost)} product(s) sold have no cost price, so profit is overstated</strong>` : ''}</div>
                                 </div>
                                 <div style="border-top:1px solid var(--color-border,#e2e8f0);padding-top:12px;">
                                     <div style="font-size:16px;font-weight:800;color:var(--color-text);">Gross Profit: <span style="color:#0369a1;font-variant-numeric:tabular-nums;">${esc(cedi(s.gross_profit))}</span></div>
-                                    <div style="font-size:12px;color:var(--color-text-muted,#64748b);margin-top:2px;">(Total sell price &minus; Total purchase price)</div>
+                                    <div style="font-size:12px;color:var(--color-text-muted,#64748b);margin-top:2px;">Total Sales &minus; Total Sell Return &minus; COGS</div>
                                 </div>
                                 <div style="border-top:1px solid var(--color-border,#e2e8f0);padding-top:12px;">
                                     <div style="font-size:17px;font-weight:800;color:var(--color-text);">Net Profit: <span style="color:${Number(s.net_profit || 0) >= 0 ? '#15803d' : '#b91c1c'};font-variant-numeric:tabular-nums;">${esc(cedi(s.net_profit))}</span></div>
                                     <div style="font-size:11.5px;color:var(--color-text-muted,#64748b);margin-top:3px;line-height:1.5;">
-                                        Gross Profit + (Total sell shipping charge + Sell additional expenses + Total Stock Recovered + Total Purchase discount + Total sell round off + Total Sell Return Discount) &minus; (Total Stock Adjustment + Total Expense + Total purchase shipping charge + Total transfer shipping charge + Purchase additional expenses + Total Sell discount + Total customer reward + Total Payroll + Total Production Cost)
+                                        Gross Profit + (Sell shipping charge + Stock Recovered + Purchase discount) &minus; (Stock Adjustment + Expense + Purchase shipping charge + Transfer shipping charge + Payroll)
                                     </div>
                                 </div>
                             </div>
@@ -695,7 +690,7 @@
                                 </div>
                                 <div id="pnl-breakdown-table"></div>
                                 <div style="margin-top:12px;font-size:12px;color:var(--color-text-muted,#64748b);font-style:italic;">
-                                    Note: Profit by products/categories/brands only considers inline discount. Invoice discount is not considered.
+                                    Every tab adds up to the gross profit above. Discounts are shared across the items on the sale, and returns are taken off.
                                 </div>
                             </div>
                         `;
@@ -1900,6 +1895,7 @@
                                 { key: "day", label: "Date" },
                                 { key: "receipts", label: "Receipts", numeric: true },
                                 { key: "sales", label: "Sales", numeric: true, render: fmt },
+                                { key: "returns", label: "Returns", numeric: true, render: fmt },
                                 { key: "profit", label: "Profit", numeric: true, render: fmt },
                                 { key: "avg_sale", label: "Avg Sale", numeric: true, render: fmt }
                             ],
@@ -2759,8 +2755,8 @@
                             OkwUI.kpiCard({ label: "Sales", value: fmt(p.sales), tone: "primary" }) +
                             OkwUI.kpiCard({ label: "Cost of Goods", value: fmt(p.cost_of_goods), tone: "warning" }) +
                             OkwUI.kpiCard({ label: "Gross Profit", value: fmt(p.gross_profit), tone: "info" }) +
-                            OkwUI.kpiCard({ label: "Expenses", value: fmt(p.expenses), tone: "danger" }) +
-                            OkwUI.kpiCard({ label: "Net Profit", value: fmt(p.net_profit), tone: "success" }) +
+                            OkwUI.kpiCard({ label: "Running Costs", value: fmt(p.running_costs), tone: "danger" }) +
+                            OkwUI.kpiCard({ label: Number(p.net_profit) < 0 ? "Net Loss" : "Net Profit", value: fmt(p.net_profit), tone: Number(p.net_profit) < 0 ? "danger" : "success" }) +
                         "</div><div id=\"rep-pnl-tbl\"></div>";
                         OkwUI.dataTable("#rep-pnl-tbl", {
                             columns: [
@@ -2769,9 +2765,16 @@
                             ],
                             rows: [
                                 { line_item: "Total Sales", amount: Number(p.sales || 0) },
-                                { line_item: "Cost of Goods Sold", amount: Number(p.cost_of_goods || 0) },
+                                { line_item: "Less: Returns", amount: -Number(p.returns || 0) },
+                                { line_item: "Less: Tax included in sales", amount: -Number(p.tax || 0) },
+                                { line_item: "Less: Delivery fees (shown below)", amount: -Number(p.delivery || 0) },
+                                { line_item: "Net Sales", amount: Number(p.net_sales || 0) },
+                                { line_item: "Cost of Goods Sold", amount: -Number(p.cost_of_goods || 0) },
                                 { line_item: "Gross Profit", amount: Number(p.gross_profit || 0) },
-                                { line_item: "Total Expenses", amount: Number(p.expenses || 0) },
+                                { line_item: "Delivery fees, stock found and purchase discounts", amount: Number(p.other_income || 0) },
+                                { line_item: "Expenses", amount: -Number(p.expenses || 0) },
+                                { line_item: "Payroll", amount: -Number(p.payroll || 0) },
+                                { line_item: "Stock lost and shipping paid", amount: -Number(p.other_costs || 0) },
                                 { line_item: "Net Profit", amount: Number(p.net_profit || 0) }
                             ],
                             exportFilename: "okwesiwa-profit-loss.xlsx",
@@ -2784,7 +2787,7 @@
                                 { key: "brand", label: "Brand" },
                                 { key: "revenue", label: "Revenue", numeric: true, render: fmt },
                                 { key: "profit", label: "Profit", numeric: true, render: fmt },
-                                { key: "margin_pct", label: "Margin %", numeric: true, render: v => v < 10 ? OkwUI.badge(v + "% Low", "danger") : (v + "%") }
+                                { key: "margin_pct", label: "Margin %", numeric: true, render: (v, r) => r && r.no_cost ? OkwUI.badge("No cost price", "warning") : v < 10 ? OkwUI.badge(v + "% Low", "danger") : (v + "%") }
                             ],
                             rows: d.profitByItem || [], exportFilename: "okwesiwa-profit-by-item.xlsx", printTitle: "OKWESIWA CO LTD — Profit by Item"
                         });

@@ -4,6 +4,7 @@ const nodemailer = require('nodemailer');
 const { pool } = require('../db/pool');
 const { authenticateToken, requireRole, PAGE_ROLES } = require('../middleware/auth');
 const { logActivity } = require('../services/audit');
+const figures = require('../services/figures');
 
 async function ensureDailyCloseTable() {
     if (!pool) return;
@@ -31,6 +32,7 @@ async function safeQuery(sql, params = []) {
         const r = await pool.query(sql, params);
         return r.rows;
     } catch (e) {
+        console.error('[daily close query failed]', e.message, '|', String(sql).replace(/\s+/g, ' ').trim().slice(0, 120));
         return [];
     }
 }
@@ -39,45 +41,66 @@ async function buildDailyCloseData(dateStr, branch = '', tenantId = 1) {
     const dayStart = `${dateStr} 00:00:00`;
     const dayEnd = `${dateStr} 23:59:59.999`;
 
-    const branchFilter = branch && branch !== 'All Branches' ? 'AND LOWER(COALESCE(store_location,\'\')) = LOWER($4)' : '';
-    const txParams = branchFilter ? [dayStart, dayEnd, tenantId, branch] : [dayStart, dayEnd, tenantId];
-
     const isSingleBranch = Boolean(branch && branch !== 'All Branches');
-    const laterParams = isSingleBranch ? [dayEnd, tenantId, branch] : [dayEnd, tenantId];
-    const laterBranchFilter = isSingleBranch ? 'AND LOWER(COALESCE(store_location,\'\')) = LOWER($3)' : '';
-    const layawayBranchFilter = isSingleBranch ? 'AND LOWER(COALESCE(store_location,\'\')) = LOWER($3)' : '';
-    const layawayParams = isSingleBranch ? [dayStart, dayEnd, branch] : [dayStart, dayEnd];
+    const scope = { tenantId, branch: isSingleBranch ? branch : '', from: dateStr, to: dateStr };
+    const live = `LOWER(COALESCE(t.status, '')) NOT IN ('deleted', 'voided', 'void', 'cancelled')`;
+    const txParams = [];
+    const txWhere = figures.saleWhere(txParams, scope);
+    const expParams = [];
+    const expWhere = figures.expenseWhere(expParams, scope);
+    const day = [dayStart, dayEnd, tenantId, isSingleBranch ? branch : null];
+    const inBranch = (col) => `($4::text IS NULL OR ${col} IN (SELECT id FROM branches WHERE LOWER(name) = LOWER($4) OR LOWER(location) = LOWER($4)))`;
+    // Stock moved between branches only matters when looking at one branch
+    const transfersSql = `SELECT i->>'barcode' AS barcode, tr.transfer_date AS at,
+                CASE WHEN LOWER(COALESCE(tr.to_location, '')) = LOWER($4) THEN 1 ELSE -1 END * ${figures.num("i->>'qty'")} AS qty
+         FROM stock_transfers tr CROSS JOIN LATERAL jsonb_array_elements(${figures.arr('tr.items')}) i
+         WHERE $4::text IS NOT NULL AND COALESCE(tr.tenant_id, 1) = $3 AND tr.transfer_date >= $1
+           AND LOWER(COALESCE(tr.from_location, '')) <> LOWER(COALESCE(tr.to_location, ''))
+           AND ((LOWER(COALESCE(tr.to_location, '')) = LOWER($4) AND LOWER(COALESCE(tr.status, '')) IN ('received', 'completed', 'confirmed'))
+             OR (LOWER(COALESCE(tr.from_location, '')) = LOWER($4) AND LOWER(COALESCE(tr.status, '')) NOT IN ('cancelled', 'rejected', 'deleted')))`;
+    // Quantities on the day itself and since then, so today's stock can be taken back to that day
+    const splitDay = (inner) => `SELECT barcode, COALESCE(SUM(qty) FILTER (WHERE at <= $2), 0) AS day_qty, COALESCE(SUM(qty) FILTER (WHERE at > $2), 0) AS later_qty
+         FROM (${inner}) x GROUP BY barcode`;
 
-    const [products, txns, expenses, custPayments, adjustments, goodsReceived, laterTxns, laterAdjustments, laterReceived, layawayPays] = await Promise.all([
+    const [allProducts, dayTxns, expenses, accountPays, adjustments, goodsReceived, transferred, laterTxns, layawayPays, summary] = await Promise.all([
         safeQuery(`SELECT id, barcode, name, COALESCE(brand, 'Unbranded') AS brand, COALESCE(category, 'General') AS category,
                           COALESCE(selling_unit, 'Unit') AS unit, COALESCE(price, 0) AS price,
                           COALESCE(cost_price, 0) AS cost_price, COALESCE(stock, 0) AS stock,
                           COALESCE(stock_levels, '{}'::jsonb) AS stock_levels,
-                          COALESCE(reorder_level, 10) AS reorder_level
+                          COALESCE(reorder_level, 10) AS reorder_level, deleted_at
                    FROM products WHERE COALESCE(tenant_id, 1) = $1 ORDER BY brand ASC, category ASC, name ASC`, [tenantId]),
         safeQuery(`SELECT t.*,
                           CASE WHEN u.id IS NOT NULL THEN COALESCE(u.name, u.username, 'Staff') || ' (@' || COALESCE(u.username, SPLIT_PART(u.email, '@', 1)) || ' · ' || UPPER(COALESCE(u.role, 'staff')) || ')' ELSE NULL END AS teller_name,
                           u.username AS cashier_username, u.role AS cashier_role
                    FROM transactions t
                    LEFT JOIN users u ON t.user_id = u.id
-                   WHERE COALESCE(t.tenant_id, 1) = $3 AND t.created_at >= $1 AND t.created_at <= $2 ${branchFilter}
+                   WHERE ${txWhere} AND ${live}
                    ORDER BY t.created_at ASC`, txParams),
-        safeQuery(`SELECT COALESCE(SUM(amount), 0) AS total FROM expenses WHERE COALESCE(tenant_id, 1) = $3 AND created_at >= $1 AND created_at <= $2`, [dayStart, dayEnd, tenantId]),
-        safeQuery(`SELECT COALESCE(SUM(amount), 0) AS total FROM customer_payments WHERE COALESCE(tenant_id, 1) = $3 AND created_at >= $1 AND created_at <= $2`, [dayStart, dayEnd, tenantId]),
-        safeQuery(`SELECT product_barcode, COALESCE(SUM(quantity_adjusted), 0) AS adj_qty
-                   FROM stock_adjustments WHERE COALESCE(tenant_id, 1) = $3 AND created_at >= $1 AND created_at <= $2 GROUP BY product_barcode`, [dayStart, dayEnd, tenantId]),
-        safeQuery(`SELECT product_barcode, COALESCE(SUM(quantity_received), 0) AS rec_qty
-                   FROM goods_received WHERE COALESCE(tenant_id, 1) = $3 AND created_at >= $1 AND created_at <= $2 GROUP BY product_barcode`, [dayStart, dayEnd, tenantId]),
-        // Movements after the selected day, used to roll today's stock back to that day's closing figure
-        safeQuery(`SELECT items, is_return FROM transactions WHERE COALESCE(tenant_id, 1) = $2 AND created_at > $1 ${laterBranchFilter}`, laterParams),
-        isSingleBranch ? Promise.resolve([]) : safeQuery(`SELECT product_barcode, COALESCE(SUM(quantity_adjusted), 0) AS qty
-                   FROM stock_adjustments WHERE COALESCE(tenant_id, 1) = $2 AND created_at > $1 GROUP BY product_barcode`, [dayEnd, tenantId]),
-        isSingleBranch ? Promise.resolve([]) : safeQuery(`SELECT product_barcode, COALESCE(SUM(quantity_received), 0) AS qty
-                   FROM goods_received WHERE COALESCE(tenant_id, 1) = $2 AND created_at > $1 GROUP BY product_barcode`, [dayEnd, tenantId]),
+        safeQuery(`SELECT COALESCE(SUM(${figures.EXPENSE_AMOUNT_SQL}), 0) AS total,
+                          COALESCE(SUM(${figures.EXPENSE_PAID_SQL}) FILTER (WHERE LOWER(COALESCE(e.payment_method, 'cash')) = 'cash'), 0) AS cash
+                   FROM expenses e WHERE ${expWhere}`, expParams),
+        // Money customers paid on their accounts: on the Customers page, and against one credit sale (deposits included)
+        safeQuery(`SELECT COALESCE(SUM(amount), 0) AS total, COALESCE(SUM(amount) FILTER (WHERE LOWER(COALESCE(method, 'cash')) = 'cash'), 0) AS cash FROM (
+                       SELECT cp.amount, cp.payment_method AS method FROM customer_payments cp LEFT JOIN users u ON u.id = cp.recorded_by
+                       WHERE COALESCE(cp.tenant_id, 1) = $3 AND cp.payment_date >= $1 AND cp.payment_date <= $2 AND ($4::text IS NULL OR LOWER(COALESCE(u.store_location, '')) = LOWER($4))
+                       UNION ALL
+                       SELECT c.amount, c.payment_method FROM credit_sale_payments c JOIN transactions t ON t.id = c.transaction_id
+                       WHERE COALESCE(c.tenant_id, 1) = $3 AND c.paid_at >= $1 AND c.paid_at <= $2 AND ($4::text IS NULL OR LOWER(COALESCE(t.store_location, '')) = LOWER($4)) AND ${live}) x`, day),
+        safeQuery(splitDay(`SELECT c.barcode, c.at, c.qty FROM (${figures.STOCK_CHANGES_SQL}) c WHERE c.tenant_id = $3 AND c.at >= $1 AND ${inBranch('c.branch_id')}`), day),
+        safeQuery(splitDay(`SELECT g.barcode, g.at, g.qty FROM (${figures.RECEIVED_LINES_SQL}) g WHERE g.tenant_id = $3 AND g.at >= $1 AND ${inBranch('g.branch_id')}`), day),
+        isSingleBranch ? safeQuery(splitDay(transfersSql), day) : Promise.resolve([]),
+        safeQuery(`SELECT t.items, t.is_return FROM transactions t WHERE COALESCE(t.tenant_id, 1) = $2 AND t.created_at > $1 AND ${live}
+                     AND ($3::text IS NULL OR LOWER(COALESCE(t.store_location, '')) = LOWER($3))`, [dayEnd, tenantId, isSingleBranch ? branch : null]),
         safeQuery(`SELECT LOWER(COALESCE(payment_method,'cash')) AS method, COALESCE(SUM(amount), 0) AS total
-                   FROM layaway_payments WHERE created_at >= $1 AND created_at <= $2 ${layawayBranchFilter}
-                   GROUP BY LOWER(COALESCE(payment_method,'cash'))`, layawayParams)
+                   FROM layaway_payments WHERE created_at >= $1 AND created_at <= $2 AND COALESCE(tenant_id, 1) = $3 AND ($4::text IS NULL OR LOWER(COALESCE(store_location, '')) = LOWER($4))
+                   GROUP BY LOWER(COALESCE(payment_method,'cash'))`, day),
+        figures.profitSummary(safeQuery, scope)
     ]);
+    // A sale still waiting for payment has already taken its stock, but it is not money yet
+    const txns = await figures.addReturnTax(safeQuery, dayTxns.filter(t => figures.isSaleStatus(t.status)));
+    const waiting = dayTxns.filter(t => !figures.isSaleStatus(t.status));
+    const products = allProducts.filter(p => !p.deleted_at);
+    const prodMap = figures.productMap(allProducts);
 
     // Net stock change since the end of the selected day, per barcode
     const laterNet = new Map();
@@ -89,101 +112,55 @@ async function buildDailyCloseData(dateStr, branch = '', tenantId = 1) {
             bump(it.barcode, tx.is_return ? q : -q);
         }
     }
-    for (const a of laterAdjustments) bump(a.product_barcode, Number(a.qty || 0));
-    for (const g of laterReceived) bump(g.product_barcode, Number(g.qty || 0));
-
-    const costMap = new Map(products.map(p => [p.barcode, Number(p.cost_price || 0)]));
-    const brandMap = new Map(products.map(p => [p.barcode, p.brand || 'Unbranded']));
-    const unitMap = new Map(products.map(p => [p.barcode, p.unit || 'Unit']));
+    for (const x of [...adjustments, ...goodsReceived, ...transferred]) bump(x.barcode, Number(x.later_qty || 0));
 
     const soldByBarcode = new Map();
     const returnedByBarcode = new Map();
     const soldItemsAgg = new Map();
 
-    const methodTotals = { cash: 0, momo: 0, card: 0, bank: 0, credit: 0, store_credit: 0 };
+    const methodTotals = { cash: 0, momo: 0, card: 0, bank: 0, credit: 0 };
     let totalReturns = 0;
     let totalDiscounts = 0;
     let totalSales = 0;
-    let creditSalesGiven = 0;
+    const count = (map, bc, qty) => map.set(bc, (map.get(bc) || 0) + qty);
 
     for (const tx of txns) {
-        const items = Array.isArray(tx.items) ? tx.items : (typeof tx.items === 'string' ? JSON.parse(tx.items || '[]') : []);
-        const isRet = Boolean(tx.is_return);
-        const amt = Number(tx.total_amount || 0);
-        const disc = Number(tx.discount_amount || 0);
-        totalDiscounts += disc;
-
-        if (isRet) {
-            totalReturns += Math.abs(amt);
+        const facts = figures.saleFacts(tx, prodMap);
+        totalDiscounts += facts.discount;
+        if (tx.is_return) {
+            totalReturns += facts.total;
+            // only what was handed back in cash leaves the drawer; the rest cancelled a debt
+            const back = Math.abs(Number(tx.paid_amount || 0));
+            if (String(tx.payment_method || 'cash').toLowerCase() === 'cash') methodTotals.cash -= back > 0 ? back : facts.total;
         } else {
-            totalSales += amt;
+            totalSales += facts.total;
+            const parts = figures.paymentParts(tx);
+            for (const k of Object.keys(parts)) methodTotals[k] += parts[k];
         }
-
-        // Method breakdown
-        const splits = Array.isArray(tx.payment_splits) && tx.payment_splits.length
-            ? tx.payment_splits
-            : [{ method: tx.payment_method || 'cash', amount: amt }];
-
-        if (!isRet) {
-            let txCash = 0;
-            for (const sp of splits) {
-                const m = String(sp.method || 'cash').toLowerCase();
-                const spAmt = Number(sp.amount || 0);
-                if (m.includes('momo')) methodTotals.momo += spAmt;
-                else if (m.includes('card')) methodTotals.card += spAmt;
-                else if (m.includes('bank') || m.includes('cheque')) methodTotals.bank += spAmt;
-                else if (m.includes('store_credit')) methodTotals.store_credit += spAmt;
-                else if (m.includes('credit')) { methodTotals.credit += spAmt; creditSalesGiven += spAmt; }
-                else txCash += spAmt;
-            }
-            const changeGiven = Math.max(0, Number(tx.change_amount || 0));
-            methodTotals.cash += Math.max(0, txCash - changeGiven);
-            const bal = Number(tx.balance_due || 0);
-            if (bal > 0) creditSalesGiven += bal;
-        } else {
-            for (const sp of splits) {
-                const m = String(sp.method || 'cash').toLowerCase();
-                const spAmt = Math.abs(Number(sp.amount || 0));
-                if (!m.includes('momo') && !m.includes('card') && !m.includes('bank') && !m.includes('cheque') && !m.includes('store_credit') && !m.includes('credit')) {
-                    methodTotals.cash -= spAmt;
-                }
-            }
-        }
-
-        for (const it of items) {
+        for (const line of facts.lines) {
+            const it = line.item;
             const bc = it.barcode || it.name;
-            const qty = Number(it.qty || 0) * Number(it.unit_factor || 1);
-            const lineTotal = Number(it.price || 0) * Number(it.qty || 0);
-            const unitCost = costMap.get(it.barcode) || 0;
-            const lineCost = unitCost * qty;
-
-            if (isRet) {
-                returnedByBarcode.set(bc, (returnedByBarcode.get(bc) || 0) + qty);
-            } else {
-                soldByBarcode.set(bc, (soldByBarcode.get(bc) || 0) + qty);
-                const prev = soldItemsAgg.get(bc) || {
-                    barcode: it.barcode || '',
-                    name: it.name || bc,
-                    brand: brandMap.get(it.barcode) || 'Unbranded',
-                    unit: it.unit_name || unitMap.get(it.barcode) || 'Unit',
-                    qty: 0,
-                    total: 0,
-                    discount: 0,
-                    cost: 0,
-                    profit: 0
-                };
-                prev.qty += Number(it.qty || 0);
-                prev.total += lineTotal;
-                prev.discount += Number(it.discount || 0);
-                prev.cost += lineCost;
-                prev.profit = prev.total - prev.discount - prev.cost;
-                soldItemsAgg.set(bc, prev);
-            }
+            count(tx.is_return ? returnedByBarcode : soldByBarcode, bc, Math.abs(line.qty) * (Number(it.unit_factor || 1) || 1));
+            const prev = soldItemsAgg.get(bc) || {
+                barcode: it.barcode || '', name: it.name || bc, brand: line.product.brand || 'Unbranded',
+                unit: it.unit_name || line.product.unit || 'Unit', qty: 0, total: 0, discount: 0, cost: 0, profit: 0
+            };
+            prev.qty += line.qty;
+            prev.total += line.revenue;
+            prev.discount += tx.is_return ? 0 : line.listValue - line.revenue;
+            prev.cost += line.cost;
+            prev.profit += line.profit;
+            soldItemsAgg.set(bc, prev);
         }
     }
+    for (const tx of waiting) {
+        for (const it of figures.parseJson(tx.items, []) || []) count(soldByBarcode, it.barcode || it.name, Number(it.qty || 0) * (Number(it.unit_factor || 1) || 1));
+    }
+    for (const k of Object.keys(methodTotals)) methodTotals[k] = figures.round2(methodTotals[k]);
 
-    const adjMap = new Map(adjustments.map(a => [a.product_barcode, Number(a.adj_qty || 0)]));
-    const recMap = new Map(goodsReceived.map(g => [g.product_barcode, Number(g.rec_qty || 0)]));
+    const adjMap = new Map();
+    for (const x of [...adjustments, ...transferred]) count(adjMap, x.barcode, Number(x.day_qty || 0));
+    const recMap = new Map(goodsReceived.map(g => [g.barcode, Number(g.day_qty || 0)]));
 
     const inventorySheet = products.map(p => {
         let current = Number(p.stock || 0);
@@ -222,6 +199,7 @@ async function buildDailyCloseData(dateStr, branch = '', tenantId = 1) {
         ...it,
         avg_price: it.qty > 0 ? Number((it.total / it.qty).toFixed(2)) : 0,
         total: Number(it.total.toFixed(2)),
+        discount: Number(it.discount.toFixed(2)),
         cost: Number(it.cost.toFixed(2)),
         profit: Number(it.profit.toFixed(2))
     }));
@@ -238,29 +216,27 @@ async function buildDailyCloseData(dateStr, branch = '', tenantId = 1) {
     }));
 
     const expensesPaidOut = Number((expenses[0] && expenses[0].total) || 0);
-    const creditPaymentsReceived = Number((custPayments[0] && custPayments[0].total) || 0);
+    const creditPaymentsReceived = Number((accountPays[0] && accountPays[0].total) || 0);
     const layawayCash = layawayPays.filter(l => l.method === 'cash').reduce((s, l) => s + Number(l.total || 0), 0);
     const layawayTotal = layawayPays.reduce((s, l) => s + Number(l.total || 0), 0);
-    const expectedCash = Number((methodTotals.cash - expensesPaidOut + creditPaymentsReceived + layawayCash).toFixed(2));
+    const expectedCash = figures.round2(methodTotals.cash - Number((expenses[0] && expenses[0].cash) || 0) + Number((accountPays[0] && accountPays[0].cash) || 0) + layawayCash);
 
     return {
         date: dateStr,
         branch: branch || 'All Branches',
-        closing_stock_note: isSingleBranch
-            ? 'Branch closing stock is rolled back using that branch\'s later sales and returns only; later goods received and stock adjustments are not recorded per branch.'
-            : 'Closing stock is today\'s stock rolled back by all sales, returns, goods received and adjustments after the selected day.',
+        closing_stock_note: 'Closing stock is today\'s stock taken back through every sale, return, delivery received, transfer and adjustment recorded after the selected day.',
         inventorySheet,
         salesSheetItems,
         receipts,
         totals: {
             total_sales: Number(totalSales.toFixed(2)),
-            total_profit: Number(salesSheetItems.reduce((s, i) => s + i.profit, 0).toFixed(2)),
+            total_profit: summary.gross_profit,
             by_method: methodTotals,
             returns: Number(totalReturns.toFixed(2)),
             discounts: Number(totalDiscounts.toFixed(2)),
             expenses_paid_out: expensesPaidOut,
             expected_cash: expectedCash,
-            credit_sales_given: Number(creditSalesGiven.toFixed(2)),
+            credit_sales_given: methodTotals.credit,
             credit_payments_received: creditPaymentsReceived,
             layaway_payments_received: Number(layawayTotal.toFixed(2)),
             layaway_cash_received: Number(layawayCash.toFixed(2))

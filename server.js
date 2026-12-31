@@ -24,6 +24,7 @@ const { randomUUID: uuidv4 } = crypto;
 const fs = require('fs');
 const { pool, adminPool, dbConfigured, tenantContext, missingConfigKeys, setRlsBootstrapComplete } = require('./db/pool');
 const { DEFAULT_BRANCH_NAME, toQty, loadBranch, mainBranchId, mainBranchName, resolveStockKey } = require('./services/branches');
+const figures = require('./services/figures');
 const { PgRateLimitStore, hit: hitCounter, clearHits } = require('./services/shared-state');
 const {
     JWT_SECRET,
@@ -2844,16 +2845,12 @@ app.get('/api/dashboard', authenticateToken, async (req, res) => {
             // Gross Sales, Sell Returns, Invoice Due & Transactions in selected date range
             const salesSummaryRes = await pool.query(
                 `SELECT
-                COALESCE(SUM(CASE WHEN COALESCE(t.is_return, false) = false THEN
-                    COALESCE(NULLIF(t.total_amount, 0), (SELECT COALESCE(SUM((item->>'qty')::numeric * (item->>'price')::numeric), 0) FROM jsonb_array_elements(t.items) as item))
-                ELSE 0 END), 0) AS gross_sales,
-                COALESCE(SUM(CASE WHEN t.is_return = true THEN
-                    ABS(COALESCE(NULLIF(t.total_amount, 0), (SELECT COALESCE(SUM((item->>'qty')::numeric * (item->>'price')::numeric), 0) FROM jsonb_array_elements(t.items) as item)))
-                ELSE 0 END), 0) AS sell_return,
-                COALESCE(SUM(CASE WHEN COALESCE(t.is_return, false) = false THEN GREATEST(COALESCE(t.balance_due, 0), 0) ELSE 0 END), 0) AS invoice_due,
+                COALESCE(SUM(t.total_amount) FILTER (WHERE COALESCE(t.is_return, false) = false), 0) AS gross_sales,
+                COALESCE(SUM(ABS(t.total_amount)) FILTER (WHERE t.is_return = true), 0) AS sell_return,
+                (SELECT COALESCE(SUM(t.owed), 0) FROM (${figures.OWED_SQL}) t WHERE t.created_at >= $1 AND t.created_at <= $2 ${locationFilter}) AS invoice_due,
                 COUNT(*) FILTER (WHERE COALESCE(t.is_return, false) = false)::int AS txn_count
              FROM transactions t
-             WHERE LOWER(t.status) IN ('completed', 'pending', 'partial', 'part-paid', 'credit')
+             WHERE LOWER(t.status) IN (${figures.SALE_STATUS_SQL})
                AND t.created_at >= $1 AND t.created_at <= $2 ${locationFilter}`,
                 queryParams
             );
@@ -2876,49 +2873,32 @@ app.get('/api/dashboard', authenticateToken, async (req, res) => {
         })();
 
         const _purchP = (async () => {
-            // Purchases, Purchase Due, Purchase Returns & Expenses in selected date range
-            let totalPurchase = 0;
-            let purchaseDue = 0;
-            let totalPurchaseReturn = 0;
-            try {
-                const poSummary = await pool.query(
-                    `SELECT
-                    COALESCE(SUM(CASE WHEN LOWER(COALESCE(po.status,'')) NOT IN ('cancelled', 'returned', 'return') THEN COALESCE(po.total_amount, 0) ELSE 0 END), 0) AS total_purchase,
-                    COALESCE(SUM(CASE WHEN LOWER(COALESCE(po.status,'')) IN ('ordered', 'pending', 'received') THEN GREATEST(COALESCE(po.total_amount, 0) - COALESCE(sp.paid, 0), 0) ELSE 0 END), 0) AS purchase_due,
-                    COALESCE(SUM(CASE WHEN LOWER(COALESCE(po.status,'')) IN ('returned', 'return') THEN COALESCE(po.total_amount, 0) ELSE 0 END), 0) AS purchase_return
+            // Purchases, amount still owed on them, and goods sent back, on the purchase date
+            const r = await pool.query(
+                `SELECT COALESCE(SUM(po.total_amount), 0) AS total_purchase,
+                        COALESCE(SUM(GREATEST(COALESCE(po.total_amount, 0) - GREATEST(COALESCE(po.paid_amount, 0), COALESCE(sp.paid, 0)), 0))
+                            FILTER (WHERE LOWER(COALESCE(po.status, '')) <> 'returned'), 0) AS purchase_due,
+                        (SELECT COALESCE(SUM(ABS(c.qty) * COALESCE(p.cost_price, 0)), 0) FROM (${figures.STOCK_CHANGES_SQL}) c
+                         LEFT JOIN LATERAL (SELECT cost_price FROM products WHERE barcode = c.barcode AND COALESCE(tenant_id, 1) = $1 ORDER BY (deleted_at IS NULL) DESC, id DESC LIMIT 1) p ON true
+                         WHERE c.kind = 'purchase return' AND c.tenant_id = $1 AND c.entered_for >= $2 AND c.entered_for <= $3
+                           AND ($4::text IS NULL OR c.branch_id IN (SELECT id FROM branches WHERE name = $4 OR location = $4))) AS purchase_return
                  FROM purchase_orders po
-                 LEFT JOIN (
-                    SELECT purchase_order_id, SUM(amount) AS paid
-                    FROM supplier_payments
-                    WHERE COALESCE(tenant_id, 1) = $1
-                    GROUP BY purchase_order_id
-                 ) sp ON sp.purchase_order_id = po.id
-                 WHERE COALESCE(po.tenant_id, 1) = $1 AND po.created_at >= $2 AND po.created_at <= $3
+                 LEFT JOIN (SELECT purchase_order_id, SUM(amount) AS paid FROM supplier_payments WHERE COALESCE(tenant_id, 1) = $1 GROUP BY purchase_order_id) sp ON sp.purchase_order_id = po.id
+                 WHERE COALESCE(po.tenant_id, 1) = $1 AND COALESCE(po.purchase_date::timestamp, po.created_at) >= $2 AND COALESCE(po.purchase_date::timestamp, po.created_at) <= $3
+                   AND LOWER(COALESCE(po.status, '')) NOT IN ('cancelled', 'void', 'voided', 'deleted')
                    AND ($4::text IS NULL OR po.branch_id IN (SELECT id FROM branches WHERE name = $4 OR location = $4))`,
-                    [tenantId, fromTs, toTs, branchFilter]
-                );
-                totalPurchase = Number(poSummary.rows[0]?.total_purchase || 0);
-                purchaseDue = Number(poSummary.rows[0]?.purchase_due || 0);
-                totalPurchaseReturn = Number(poSummary.rows[0]?.purchase_return || 0);
-            } catch (_) { }
-
-            return { totalPurchase, purchaseDue, totalPurchaseReturn };
+                [tenantId, fromTs, toTs, storeLocation || null]
+            );
+            return {
+                totalPurchase: Number(r.rows[0].total_purchase), purchaseDue: Number(r.rows[0].purchase_due), totalPurchaseReturn: Number(r.rows[0].purchase_return)
+            };
         })();
 
         const _expP = (async () => {
-            let totalExpense = 0;
-            try {
-                const expSummary = await pool.query(
-                    `SELECT COALESCE(SUM(amount), 0) AS total_expense
-                 FROM expenses
-                 WHERE COALESCE(tenant_id, 1) = $1 AND created_at >= $2 AND created_at <= $3
-                   AND ($4::text IS NULL OR branch_id IN (SELECT id FROM branches WHERE name = $4 OR location = $4))`,
-                    [tenantId, fromTs, toTs, branchFilter]
-                );
-                totalExpense = Number(expSummary.rows[0]?.total_expense || 0);
-            } catch (_) { }
-
-            return { totalExpense };
+            const p = [];
+            const where = figures.expenseWhere(p, { tenantId, branch: storeLocation || '', from: fromDate, to: toDate });
+            const r = await pool.query(`SELECT COALESCE(SUM(${figures.EXPENSE_AMOUNT_SQL}), 0) AS total FROM expenses e WHERE ${where}`, p);
+            return { totalExpense: Number(r.rows[0].total) };
         })();
 
         const _stockP = (async () => {
@@ -2985,10 +2965,7 @@ app.get('/api/dashboard', authenticateToken, async (req, res) => {
             }
 
             const recentRes = await pool.query(
-                `SELECT t.*, 
-             (CASE WHEN t.is_return THEN -1 ELSE 1 END * 
-              (SELECT COALESCE(SUM((item->>'qty')::numeric * (item->>'price')::numeric), 0) FROM jsonb_array_elements(t.items) as item)
-             ) as total_amount,
+                `SELECT t.*,
              CASE WHEN t.is_return THEN 'RETURN' ELSE 'SALE' END as type,
              CASE WHEN u.id IS NOT NULL THEN COALESCE(u.name, u.username, 'Staff') || ' (@' || COALESCE(u.username, SPLIT_PART(u.email, '@', 1)) || ' · ' || UPPER(COALESCE(u.role, 'staff')) || ')' ELSE NULL END as cashier_name,
              u.username as cashier_username, u.role as cashier_role
@@ -3013,11 +2990,11 @@ app.get('/api/dashboard', authenticateToken, async (req, res) => {
 
             const cashierRes = await pool.query(
                 `SELECT CONCAT(u.name, ' (@', u.username, ' - ', u.role, ')') as cashier, 
-                    COUNT(t.id) as transaction_count, 
+                    COUNT(t.id) FILTER (WHERE COALESCE(t.is_return, false) = false) as transaction_count,
                     SUM(t.total_amount) as total_sales
              FROM transactions t
              LEFT JOIN users u ON t.user_id = u.id
-             WHERE LOWER(t.status) = 'completed' AND t.created_at >= $1 AND t.created_at <= $2 ${cashierWhere}
+             WHERE LOWER(t.status) IN (${figures.SALE_STATUS_SQL}) AND t.created_at >= $1 AND t.created_at <= $2 ${cashierWhere}
              GROUP BY u.name, u.username, u.role
              ORDER BY total_sales DESC LIMIT 5`,
                 cashierParams
@@ -3290,8 +3267,8 @@ async function registerDetails(req, res) {
         let cashExpenses = 0;
         try {
             const exRes = await pool.query(
-                `SELECT COALESCE(SUM(amount), 0) AS total
-                 FROM expenses
+                `SELECT COALESCE(SUM(${figures.EXPENSE_PAID_SQL}), 0) AS total
+                 FROM expenses e
                  WHERE COALESCE(tenant_id, 1) = $1
                    AND created_at >= $2::timestamptz AND created_at <= $3::timestamptz
                    AND created_by = $4
@@ -3428,7 +3405,7 @@ app.get('/api/shifts/history', authenticateToken, async (req, res) => {
                 AND COALESCE(t.tenant_id, 1) = $1
                 AND t.created_at >= s.start_time 
                 AND (s.end_time IS NULL OR t.created_at <= s.end_time)
-                AND t.status = 'completed'
+                AND LOWER(t.status) IN (${figures.SALE_STATUS_SQL})
             WHERE COALESCE(s.tenant_id, 1) = $1
         `;
         let params = [tenantId];
@@ -8302,7 +8279,7 @@ app.get('/api/inventory/negative-analysis', authenticateToken, async (req, res) 
 async function ytdSales(req, barcode) {
     const params = [req.user.tenant_id || 1];
     // ?all=1: every sale ever, for the Super Admin's running totals (the year's figures restart on 1 January)
-    let where = `COALESCE(t.tenant_id, 1) = $1 AND LOWER(COALESCE(t.status, '')) IN ('completed', 'part-paid')`;
+    let where = 'COALESCE(t.tenant_id, 1) = $1';
     if (String(req.query.all || '') !== '1') where += ` AND t.created_at >= date_trunc('year', CURRENT_DATE)`;
     if (req.user.role !== 'super_admin' && req.user.role !== 'admin' && req.user.role !== 'ceo' && req.user.store_location) {
         params.push(req.user.store_location);
@@ -8310,18 +8287,12 @@ async function ytdSales(req, barcode) {
     }
     if (barcode) {
         params.push(barcode);
-        where += ` AND it->>'barcode' = $${params.length}`;
+        where += ` AND t.items @> jsonb_build_array(jsonb_build_object('barcode', $${params.length}::text))`;
     }
-    const num = (expr) => `CASE WHEN (${expr}) ~ '^\\s*-?[0-9]+(\\.[0-9]+)?\\s*$' THEN (${expr})::numeric ELSE 0 END`;
     const result = await pool.query(`
-        SELECT EXTRACT(MONTH FROM t.created_at)::int AS month_no,
-               it->>'barcode' AS barcode,
-               MAX(it->>'name') AS name,
-               SUM(${num("it->>'qty'")} * CASE WHEN COALESCE(t.is_return, false) THEN -1 ELSE 1 END) AS qty,
-               SUM(${num("it->>'qty'")} * ${num("it->>'price'")} * CASE WHEN COALESCE(t.is_return, false) THEN -1 ELSE 1 END) AS revenue
-        FROM transactions t
-        CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(t.items::jsonb) = 'array' THEN t.items::jsonb ELSE '[]'::jsonb END) AS it
-        WHERE ${where}
+        WITH ${figures.factsCte(where)}
+        SELECT EXTRACT(MONTH FROM created_at)::int AS month_no, barcode, MAX(name) AS name, SUM(qty) AS qty, SUM(revenue) AS revenue
+        FROM l ${barcode ? `WHERE barcode = $${params.length}` : ''}
         GROUP BY 1, 2
     `, params);
 
@@ -8376,7 +8347,7 @@ app.get('/transactions/me', authenticateToken, async (req, res) => {
             [req.user.id]
         );
 
-        let query = "SELECT * FROM transactions WHERE user_id = $1 AND status = 'completed'";
+        let query = `SELECT * FROM transactions WHERE user_id = $1 AND LOWER(status) IN (${figures.SALE_STATUS_SQL})`;
         let params = [req.user.id];
 
         // If user has an active shift, filter transactions from shift start time
@@ -8452,17 +8423,8 @@ app.get('/transactions/:id', authenticateToken, async (req, res) => {
             totalTax = taxBreakdown.reduce((sum, t) => sum + parseFloat(t.amount), 0);
             subtotal = parseFloat(txn.total_amount) - totalTax;
         } else {
-            // Legacy Fallback (Only for old transactions where tax_breakdown is NULL)
-            const branchId = txn.store_id || req.user.store_id || (await mainBranchId(pool, req.user.tenant_id || 1));
-            let settingsRes = await pool.query('SELECT vat_rate FROM system_settings WHERE branch_id = $1', [branchId]);
-            if (settingsRes.rows.length === 0) settingsRes = await pool.query('SELECT vat_rate FROM system_settings WHERE branch_id = 1');
-            const vatRate = settingsRes.rows.length > 0 ? parseFloat(settingsRes.rows[0].vat_rate) : 0.0;
-
-            const total = parseFloat(txn.total_amount);
-            totalTax = total - (total / (1 + (vatRate / 100)));
-            subtotal = total - totalTax;
-
-            taxBreakdown = [{ name: `VAT (${vatRate}%)`, amount: totalTax }];
+            // Nothing was recorded for tax on this sale, so none is shown
+            subtotal = parseFloat(txn.total_amount);
         }
 
         await logActivity(req, 'VIEW_TRANSACTION_DETAIL', { id });
@@ -8864,7 +8826,7 @@ app.put('/api/transactions/:id/edit-receipt', authenticateToken, requireRole(MAN
                 return res.status(400).json({ message: 'Newly added items must include a valid product barcode.' });
             }
             const prodRes = await client.query(
-                `SELECT id, barcode, name, price, stock, stock_levels, COALESCE(selling_unit, 'Pc(s)') AS selling_unit
+                `SELECT id, barcode, name, price, cost_price, stock, stock_levels, COALESCE(selling_unit, 'Pc(s)') AS selling_unit
                  FROM products
                  WHERE barcode = $1 AND COALESCE(tenant_id, 1) = $2 AND deleted_at IS NULL
                  FOR UPDATE`,
@@ -8923,6 +8885,7 @@ app.put('/api/transactions/:id/edit-receipt', authenticateToken, requireRole(MAN
                 price: unitPrice,
                 unit_name: prod.selling_unit || 'Pc(s)',
                 unit_factor: unitFactor,
+                unit_cost: Number(prod.cost_price || 0),
                 discount: 0
             });
             addedSummary.push({ barcode: prod.barcode, name: prod.name, added: addQty, price: unitPrice });
@@ -8934,7 +8897,14 @@ app.put('/api/transactions/:id/edit-receipt', authenticateToken, requireRole(MAN
         }
 
         const oldTotal = Number(txn.total_amount || 0);
-        const ratio = oldTotal > 0 ? (newTotal / oldTotal) : 1;
+        // Keep the sale's own discount (in proportion to what is left) and delivery fee: the lines alone are the price before both
+        const lineValue = (list) => list.reduce((sum, it) => sum + Math.max(0, toQty(it.qty ?? it.quantity ?? 0) * (Number(it.price ?? it.unit_price ?? 0) || 0) - (Number(it.discount || 0) || 0)), 0);
+        const deliveryFee = figures.deliveryOf(txn.delivery_info);
+        const oldLines = lineValue(origItems);
+        const oldDiscount = Math.max(0, Number((oldLines + deliveryFee - oldTotal).toFixed(2)));
+        const newDiscount = oldLines > 0 ? Number((oldDiscount * Math.min(1, newTotal / oldLines)).toFixed(2)) : 0;
+        newTotal = Number(Math.max(0, newTotal - newDiscount + deliveryFee).toFixed(2));
+        const ratio = oldTotal - deliveryFee > 0 ? ((newTotal - deliveryFee) / (oldTotal - deliveryFee)) : 1;
         const newTax = Number((Number(txn.tax_amount ?? txn.tax ?? 0) * ratio).toFixed(2));
         let newTaxBreakdown = txn.tax_breakdown;
         if (Array.isArray(txn.tax_breakdown)) {
@@ -8952,7 +8922,8 @@ app.put('/api/transactions/:id/edit-receipt', authenticateToken, requireRole(MAN
                  tax_amount = $3,
                  tax_breakdown = $4::jsonb,
                  paid_amount = $5,
-                 balance_due = $6
+                 balance_due = $6,
+                 discount_amount = $9
              WHERE id = $7 AND COALESCE(tenant_id, 1) = $8`,
             [
                 JSON.stringify(updatedItems),
@@ -8962,7 +8933,8 @@ app.put('/api/transactions/:id/edit-receipt', authenticateToken, requireRole(MAN
                 newPaid,
                 newBalanceDue,
                 id,
-                tenantId
+                tenantId,
+                newDiscount
             ]
         );
 
@@ -9023,6 +8995,17 @@ app.delete('/api/transactions/:id', authenticateToken, requireRole(MANAGER_ROLES
         if (['deleted', 'voided', 'cancelled'].includes(statusLower)) {
             await client.query('ROLLBACK');
             return res.status(400).json({ message: 'Sale has already been deleted or voided' });
+        }
+        // Either of these would leave stock and money wrong: the goods are counted back once by the return already
+        if (txn.is_return) {
+            await client.query('ROLLBACK');
+            return res.status(400).json({ message: 'A return cannot be deleted. If the customer kept the goods, ring them up as a new sale.' });
+        }
+        const retRes = await client.query(
+            `SELECT 1 FROM transactions WHERE original_transaction_id = $1 AND is_return = true AND LOWER(COALESCE(status, '')) IN (${figures.SALE_STATUS_SQL}) LIMIT 1`, [id]);
+        if (retRes.rows.length) {
+            await client.query('ROLLBACK');
+            return res.status(400).json({ message: 'Goods from this sale have been returned, so it cannot be deleted. Return the remaining items instead.' });
         }
 
         const origItems = Array.isArray(txn.items)
@@ -9571,58 +9554,33 @@ app.get('/api/ceo/financials', authenticateToken, async (req, res) => {
     const { branch, startDate, endDate } = req.query;
 
     try {
-        // Build Dynamic Filters
-        let txnWhere = "LOWER(status) = 'completed'";
-        let txnParams = [];
-        let expenseWhere = "1=1";
-        let expenseParams = [];
-
-        // Date Filtering
-        if (startDate && endDate) {
-            txnWhere += ` AND created_at >= $${txnParams.length + 1} AND created_at <= $${txnParams.length + 2}::date + INTERVAL '1 day' - INTERVAL '1 second'`;
-            txnParams.push(startDate, endDate);
-
-            expenseWhere += ` AND expense_date >= $${expenseParams.length + 1} AND expense_date <= $${expenseParams.length + 2}`;
-            expenseParams.push(startDate, endDate);
-        } else {
-            // Default to current month if no dates provided
-            txnWhere += " AND created_at >= date_trunc('month', CURRENT_DATE)";
-            expenseWhere += " AND expense_date >= date_trunc('month', CURRENT_DATE)";
-        }
-
-        if (branch && branch !== 'All Branches') {
-            txnWhere += ` AND store_location = $${txnParams.length + 1}`;
-            txnParams.push(branch);
-
-            // Resolve branch_id for expenses (Expenses use ID, Transactions use Location Name)
-            const branchRes = await pool.query("SELECT id FROM branches WHERE location = $1 OR name = $1", [branch]);
-            if (branchRes.rows.length > 0) {
-                expenseWhere += ` AND branch_id = $${expenseParams.length + 1}`;
-                expenseParams.push(branchRes.rows[0].id);
-            }
-        }
-
-        // Monthly Revenue
-        const revenueRes = await pool.query(`
-            SELECT COALESCE(SUM(total_amount), 0) as revenue 
-            FROM transactions 
-            WHERE ${txnWhere}
-        `, txnParams);
-
-        // Cost of Goods Sold (Estimate: 70% of revenue for V1 until historical cost tracking is robust)
-        const revenue = parseFloat(revenueRes.rows[0].revenue || 0);
-        const cogs = revenue * 0.7;
-
-        // Operational Expenses (Monthly)
-        const expensesRes = await pool.query(`
-            SELECT COALESCE(SUM(amount), 0) as total 
-            FROM expenses
-            WHERE ${expenseWhere}
-        `, expenseParams);
-        const opex = parseFloat(expensesRes.rows[0].total);
+        const isDay = (v) => /^\d{4}-\d{2}-\d{2}$/.test(String(v || ''));
+        const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Accra', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+        const scope = {
+            tenantId: userTenantScope(req),
+            branch: branch && branch !== 'All Branches' ? String(branch) : '',
+            from: isDay(startDate) && isDay(endDate) ? startDate : today.slice(0, 8) + '01', // this month when no dates are given
+            to: isDay(startDate) && isDay(endDate) ? endDate : today
+        };
+        const rowsOf = async (sql, params) => (await pool.query(sql, params)).rows;
+        const topParams = [];
+        const topSql = `WITH ${figures.factsCte(figures.saleWhere(topParams, scope))},
+            t AS MATERIALIZED (SELECT name, SUM(qty) AS units_sold, ROUND(SUM(revenue), 2) AS revenue FROM l GROUP BY name)
+            SELECT 'top' AS list, * FROM (SELECT * FROM t ORDER BY revenue DESC LIMIT 5) a
+            UNION ALL SELECT 'slow', * FROM (SELECT * FROM t ORDER BY units_sold ASC LIMIT 5) b`;
+        const payParams = [];
+        const paySql = `SELECT payment_method, payment_splits, total_amount, change_amount FROM transactions t
+            WHERE ${figures.saleWhere(payParams, scope)} AND COALESCE(is_return, false) = false AND LOWER(COALESCE(status, '')) IN (${figures.SALE_STATUS_SQL})`;
+        const [fig, productRows, paidRows] = await Promise.all([
+            figures.profitSummary(rowsOf, scope), rowsOf(topSql, topParams), rowsOf(paySql, payParams)
+        ]);
+        // each part of a split payment under its own method
+        const paid = {};
+        for (const row of paidRows) for (const [k, v] of Object.entries(figures.paymentParts(row))) paid[k] = (paid[k] || 0) + v;
+        const paymentStats = Object.entries(paid).filter(([, v]) => v > 0).map(([payment_method, v]) => ({ payment_method, total: figures.round2(v) }));
 
         // --- NEW: Company Portal Revenue (All Time) ---
-        const companyRevRes = await pool.query('SELECT COALESCE(SUM(total_amount), 0) as total FROM sales_invoices');
+        const companyRevRes = await pool.query('SELECT COALESCE(SUM(total_amount), 0) as total FROM sales_invoices WHERE ($1::int IS NULL OR COALESCE(tenant_id, 1) = $1)', [scope.tenantId]);
         const companyRevenue = parseFloat(companyRevRes.rows[0].total) || 0;
 
         // Total Asset Value (Current Stock * Cost Price)
@@ -9630,17 +9588,17 @@ app.get('/api/ceo/financials', authenticateToken, async (req, res) => {
         if (branch && branch !== 'All Branches') {
             // Calculate assets for specific branch using stock_levels JSON
             const assetsRes = await pool.query(`
-                SELECT SUM(COALESCE((stock_levels->>$1)::numeric, 0) * cost_price) as asset_value FROM products WHERE deleted_at IS NULL
-            `, [branch]);
+                SELECT SUM(COALESCE((stock_levels->>$1)::numeric, 0) * cost_price) as asset_value FROM products WHERE deleted_at IS NULL AND ($2::int IS NULL OR COALESCE(tenant_id, 1) = $2)
+            `, [branch, scope.tenantId]);
             assetValue = parseFloat(assetsRes.rows[0].asset_value) || 0;
         } else {
             // Global assets
-            const assetsRes = await pool.query(`SELECT SUM(stock * cost_price) as asset_value FROM products WHERE deleted_at IS NULL`);
+            const assetsRes = await pool.query(`SELECT SUM(GREATEST(stock, 0) * cost_price) as asset_value FROM products WHERE deleted_at IS NULL AND ($1::int IS NULL OR COALESCE(tenant_id, 1) = $1)`, [scope.tenantId]);
             assetValue = parseFloat(assetsRes.rows[0].asset_value) || 0;
         }
 
         // Active Branches Count
-        const branchRes = await pool.query("SELECT COUNT(*) as count FROM branches");
+        const branchRes = await pool.query("SELECT COUNT(*) as count FROM branches WHERE deleted_at IS NULL AND ($1::int IS NULL OR COALESCE(tenant_id, 1) = $1)", [scope.tenantId]);
         const branchCount = parseInt(branchRes.rows[0].count || 0);
 
         // Fetch Monthly Target: this tenant's settings (the main branch's row first), not one global row
@@ -9654,62 +9612,24 @@ app.get('/api/ceo/financials', authenticateToken, async (req, res) => {
             target = parseFloat(targetRes.rows[0].monthly_target);
         }
 
-        // Top 5 Products by Revenue (Monthly)
-        const topProductsRes = await pool.query(`
-            SELECT 
-                item->>'name' as name,
-                SUM(CASE WHEN is_return = TRUE THEN -1 ELSE 1 END * (item->>'qty')::numeric) as units_sold,
-                SUM(CASE WHEN is_return = TRUE THEN -1 ELSE 1 END * ((item->>'qty')::numeric * (item->>'price')::numeric)) as revenue
-            FROM transactions, jsonb_array_elements(items) as item
-            WHERE ${txnWhere}
-            GROUP BY item->>'name'
-            ORDER BY revenue DESC
-            LIMIT 5
-        `, txnParams);
-
-        // Slow Moving Products (Bottom 5 by Quantity Sold)
-        const slowMovingRes = await pool.query(`
-            SELECT 
-                item->>'name' as name,
-                SUM(CASE WHEN is_return = TRUE THEN -1 ELSE 1 END * (item->>'qty')::numeric) as units_sold,
-                SUM(CASE WHEN is_return = TRUE THEN -1 ELSE 1 END * ((item->>'qty')::numeric * (item->>'price')::numeric)) as revenue
-            FROM transactions, jsonb_array_elements(items) as item
-            WHERE ${txnWhere}
-            GROUP BY item->>'name'
-            ORDER BY units_sold ASC
-            LIMIT 5
-        `, txnParams);
-
-        // Only return products sold within the selected date/branch filter
-        // (no all-time stocked-products fallback when a filtered period has zero/few sales).
-        const slowMoving = slowMovingRes.rows;
-        const topProducts = topProductsRes.rows;
-
-        // Payment Method Breakdown (Monthly)
-        const paymentRes = await pool.query(`
-            SELECT payment_method, SUM(total_amount) as total
-            FROM transactions
-            WHERE ${txnWhere}
-            GROUP BY payment_method
-        `, txnParams);
-
-        const grossProfit = revenue - cogs;
-        const netProfit = grossProfit - opex;
-
         await logActivity(req, 'VIEW_CEO_FINANCIALS');
         res.json({
-            revenue,
+            revenue: Number((fig.charged - fig.refunded).toFixed(2)),
             companyRevenue,
-            cogs,
-            opex,
-            grossProfit,
-            netProfit,
+            netSales: fig.net_sales,
+            taxCollected: fig.tax,
+            cogs: fig.cogs,
+            opex: fig.running_costs,
+            otherIncome: fig.other_income,
+            grossProfit: fig.gross_profit,
+            netProfit: fig.net_profit,
+            itemsWithoutCost: fig.items_without_cost,
             assetValue,
             branchCount,
             target,
-            topProducts: topProductsRes.rows,
-            slowMoving: slowMoving,
-            paymentStats: paymentRes.rows
+            topProducts: productRows.filter(r => r.list === 'top'),
+            slowMoving: productRows.filter(r => r.list === 'slow'),
+            paymentStats
         });
     } catch (err) {
         console.error(err);
@@ -9745,7 +9665,7 @@ app.get('/api/ceo/branches', authenticateToken, async (req, res) => {
     const tenantScope = userTenantScope(req);
 
     try {
-        let whereClause = "LOWER(status) = 'completed'";
+        let whereClause = `LOWER(status) IN (${figures.SALE_STATUS_SQL})`;
         let params = [];
 
         if (tenantScope !== null) {
@@ -9755,6 +9675,9 @@ app.get('/api/ceo/branches', authenticateToken, async (req, res) => {
         if (startDate && endDate) {
             params.push(startDate, endDate);
             whereClause += ` AND created_at >= $${params.length - 1} AND created_at <= $${params.length}::date + INTERVAL '1 day' - INTERVAL '1 second'`;
+        } else {
+            // this month when no dates are given, like the other figures on the CEO page
+            whereClause += " AND created_at >= date_trunc('month', CURRENT_DATE)";
         }
 
         const result = await pool.query(`
@@ -9832,7 +9755,7 @@ app.get('/api/reports/branches-audit', authenticateToken, requireRole(MANAGER_RO
                        COALESCE(u.name, u.username, 'Staff') AS cashier_name,
                        COALESCE(t.customer_name, 'Walk-in Customer') AS customer_name,
                        COALESCE(t.payment_method, 'Cash') AS payment_method,
-                       t.payment_splits,
+                       t.payment_splits, t.change_amount,
                        COALESCE(t.total_amount, 0) AS total_amount,
                        COALESCE(t.paid_amount, 0) AS paid_amount,
                        COALESCE(t.balance_due, 0) AS balance_due,
@@ -9844,12 +9767,11 @@ app.get('/api/reports/branches-audit', authenticateToken, requireRole(MANAGER_RO
                 LEFT JOIN users u ON u.id = t.user_id
                 WHERE ${tWhere}
                 ORDER BY t.created_at DESC
-                LIMIT 2000
             `, tParams),
             pool.query(`
                 SELECT COALESCE(NULLIF(e.store_location, ''), '') AS branch,
                        COUNT(*)::int AS expense_count,
-                       COALESCE(SUM(e.amount), 0) AS expense_total
+                       COALESCE(SUM(${figures.EXPENSE_AMOUNT_SQL}), 0) AS expense_total
                 FROM expenses e
                 WHERE ${eWhere}
                 GROUP BY COALESCE(NULLIF(e.store_location, ''), '')
@@ -9954,12 +9876,12 @@ app.get('/api/reports/branches-audit', authenticateToken, requireRole(MANAGER_RO
             } else if (t.is_return || st === 'refunded' || st === 'returned') {
                 entry.return_count += 1;
                 entry.return_amount += Math.abs(amt);
-            } else if (st === 'completed' || st === 'paid' || st === 'partial') {
+            } else if (figures.isSaleStatus(st)) {
                 entry.txn_count += 1;
                 entry.gross_revenue += amt;
                 entry.discount_total += disc;
                 entry.tax_total += tax;
-                entry.paid_total += paid > 0 ? paid : Math.max(0, amt - due);
+                entry.paid_total += Math.max(0, amt - due);
                 entry.balance_due += due;
                 if (t.cashier_name) entry.cashiers.add(t.cashier_name);
 
@@ -9968,7 +9890,17 @@ app.get('/api/reports/branches-audit', authenticateToken, requireRole(MANAGER_RO
                     try {
                         const splits = typeof t.payment_splits === 'string' ? JSON.parse(t.payment_splits) : t.payment_splits;
                         if (Array.isArray(splits) && splits.length) {
-                            for (const sp of splits) addPaymentBucket(entry, sp.method || sp.type, Number(sp.amount || 0));
+                            // change handed back came out of the cash; an unpaid balance is credit
+                            let change = Math.max(0, Number(t.change_amount || 0));
+                            let entered = 0;
+                            for (const sp of splits) {
+                                const method = sp.method || sp.type;
+                                let part = Number(sp.amount || 0);
+                                if (/cash/i.test(String(method || 'cash'))) { const back = Math.min(part, change); part -= back; change -= back; }
+                                entered += part;
+                                addPaymentBucket(entry, method, part);
+                            }
+                            if (amt - entered > 0.009) entry.credit_total += amt - entered;
                             usedSplits = true;
                         }
                     } catch (_) { }
@@ -10110,46 +10042,20 @@ app.get('/api/ceo/risks', authenticateToken, async (req, res) => {
     }
 });
 
-// 4. Analytics Trend (Revenue vs Cost vs Forecast)
+// 4. Analytics Trend: goods sales and their real cost for the chosen period, or the last 7 days
 app.get('/api/ceo/analytics/trend', authenticateToken, async (req, res) => {
     if (req.user.role !== 'super_admin' && req.user.role !== 'admin' && req.user.role !== 'ceo') return res.status(403).json({ message: 'Unauthorized' });
     try {
         const isDay = (v) => /^\d{4}-\d{2}-\d{2}$/.test(String(v || ''));
-        if (isDay(req.query.startDate) && isDay(req.query.endDate)) {
-            // Chosen period: a point per day, or per month once the sales cover more than about two months
-            const tenantScope = userTenantScope(req);
-            const branch = String(req.query.branch || '').trim();
-            const params = [`${req.query.startDate} 00:00:00`, `${req.query.endDate} 23:59:59.999`, tenantScope, branch && branch !== 'All Branches' ? branch : null];
-            const where = `LOWER(COALESCE(status, '')) IN ('completed', 'part-paid') AND COALESCE(is_return, false) = false
-                AND created_at >= $1 AND created_at <= $2
-                AND ($3::int IS NULL OR COALESCE(tenant_id, 1) = $3)
-                AND ($4::text IS NULL OR LOWER(COALESCE(store_location, '')) = LOWER($4))`;
-            const span = await pool.query(`SELECT MAX(created_at)::date - MIN(created_at)::date AS days FROM transactions WHERE ${where}`, params);
-            const unit = Number(span.rows[0]?.days || 0) > 62 ? 'month' : 'day';
-            const r = await pool.query(`
-                SELECT TO_CHAR(DATE_TRUNC('${unit}', created_at), '${unit === 'month' ? 'Mon YYYY' : 'DD Mon'}') AS label, SUM(total_amount) AS revenue
-                FROM transactions WHERE ${where}
-                GROUP BY DATE_TRUNC('${unit}', created_at) ORDER BY DATE_TRUNC('${unit}', created_at)`, params);
-            const revenue = r.rows.map(x => Number(x.revenue || 0));
-            return res.json({ labels: r.rows.map(x => x.label), revenue, costs: revenue.map(v => v * 0.7), forecast: revenue.map(v => v * 1.1) });
-        }
-        // Get last 7 days revenue
-        const result = await pool.query(`
-            SELECT TO_CHAR(created_at, 'Dy') as day, SUM(total_amount) as revenue
-            FROM transactions 
-            WHERE LOWER(status) = 'completed' AND created_at >= NOW() - INTERVAL '7 days'
-            GROUP BY day, DATE(created_at)
-            ORDER BY DATE(created_at)
-        `);
-
-        // Fill in data (mocking costs/forecast for demo visualization)
-        const labels = result.rows.map(r => r.day);
-        const revenue = result.rows.map(r => parseFloat(r.revenue));
-        const costs = revenue.map(r => r * 0.7); // Est. 70% cost
-        const forecast = revenue.map(r => r * 1.1); // Simple +10% forecast
-
-        await logActivity(req, 'VIEW_CEO_ANALYTICS');
-        res.json({ labels, revenue, costs, forecast });
+        const dated = isDay(req.query.startDate) && isDay(req.query.endDate);
+        const branch = String(req.query.branch || '').trim();
+        const day = (ms) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Accra', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(ms));
+        res.json(await figures.salesTrend(async (sql, params) => (await pool.query(sql, params)).rows, {
+            tenantId: userTenantScope(req),
+            branch: branch && branch !== 'All Branches' ? branch : '',
+            from: dated ? req.query.startDate : day(Date.now() - 6 * 86400000),
+            to: dated ? req.query.endDate : day(Date.now())
+        }));
     } catch (err) {
         console.error(err);
         res.status(500).json({ message: "Server error" });
@@ -10260,7 +10166,7 @@ app.get('/api/ceo/analytics/peak-hours', authenticateToken, async (req, res) => 
         })();
         const rawFrom = String(req.query.startDate || req.query.from || '').trim();
         const rawTo = String(req.query.endDate || req.query.to || '').trim();
-        const fromD = /^\d{4}-\d{2}-\d{2}$/.test(rawFrom) ? rawFrom : todayIso;
+        const fromD = /^\d{4}-\d{2}-\d{2}$/.test(rawFrom) ? rawFrom : todayIso.slice(0, 8) + '01'; // this month when no dates are given
         const toD = /^\d{4}-\d{2}-\d{2}$/.test(rawTo) ? rawTo : todayIso;
         const branch = String(req.query.branch || '').trim();
         const tParams = [`${fromD} 00:00:00`, `${toD} 23:59:59.999`];
@@ -10296,7 +10202,7 @@ app.get('/api/ceo/transactions/high-value', authenticateToken, async (req, res) 
         })();
         const rawFrom = String(req.query.startDate || req.query.from || '').trim();
         const rawTo = String(req.query.endDate || req.query.to || '').trim();
-        const fromD = /^\d{4}-\d{2}-\d{2}$/.test(rawFrom) ? rawFrom : todayIso;
+        const fromD = /^\d{4}-\d{2}-\d{2}$/.test(rawFrom) ? rawFrom : todayIso.slice(0, 8) + '01'; // this month when no dates are given
         const toD = /^\d{4}-\d{2}-\d{2}$/.test(rawTo) ? rawTo : todayIso;
         const branch = String(req.query.branch || '').trim();
         const tParams = [`${fromD} 00:00:00`, `${toD} 23:59:59.999`];
@@ -10335,7 +10241,7 @@ app.get('/api/ceo/staff-performance', authenticateToken, async (req, res) => {
             SELECT u.name, COUNT(CASE WHEN t.is_return = FALSE THEN 1 END) as transactions, SUM(t.total_amount) as sales
             FROM users u
             LEFT JOIN transactions t ON u.id = t.user_id
-            WHERE t.status = 'completed' AND t.created_at >= date_trunc('month', CURRENT_DATE)${tFilter}
+            WHERE LOWER(t.status) IN (${figures.SALE_STATUS_SQL}) AND t.created_at >= date_trunc('month', CURRENT_DATE)${tFilter}
             GROUP BY u.id, u.name
             ORDER BY sales DESC
             LIMIT 10
@@ -10375,29 +10281,6 @@ app.get('/api/ceo/inventory/low-stock', authenticateToken, async (req, res) => {
         console.error(err);
         res.status(500).json({ message: "Server error" });
     }
-});
-
-// 10. Tech Status (Mock)
-app.get('/api/ceo/tech-status', authenticateToken, async (req, res) => {
-    if (req.user.role !== 'super_admin' && req.user.role !== 'admin' && req.user.role !== 'ceo') return res.status(403).json({ message: 'Unauthorized' });
-    await logActivity(req, 'VIEW_CEO_TECH_STATUS');
-    res.json([
-        { service: 'Database Server', status: 'Operational', latency: '24ms', lastAudit: 'Today' },
-        { service: 'API Gateway', status: 'Operational', latency: '45ms', lastAudit: 'Today' },
-        { service: 'Backup Systems', status: 'Operational', latency: '-', lastAudit: 'Yesterday' },
-        { service: 'Payment Gateway', status: 'Operational', latency: '120ms', lastAudit: 'Today' }
-    ]);
-});
-
-// 11. Strategy (Mock)
-app.get('/api/ceo/strategy', authenticateToken, async (req, res) => {
-    if (req.user.role !== 'super_admin' && req.user.role !== 'admin' && req.user.role !== 'ceo') return res.status(403).json({ message: 'Unauthorized' });
-    await logActivity(req, 'VIEW_CEO_STRATEGY');
-    res.json([
-        { initiative: 'Northern Expansion', owner: 'COO', budget: '₵500k', burnRate: '12%', status: 'On Track' },
-        { initiative: 'Digital Transformation', owner: 'CTO', budget: '₵200k', burnRate: '45%', status: 'At Risk' },
-        { initiative: 'Staff Training Q1', owner: 'HR', budget: '₵50k', burnRate: '80%', status: 'Completed' }
-    ]);
 });
 
 // ============ CEO: Aggregation endpoints (paged, branch-aware) ============
@@ -10473,13 +10356,12 @@ app.get('/api/ceo/top-products', authenticateToken, async (req, res) => {
         let branchFilter = '';
         if (branch && branch !== 'All Branches') {
             params.push(branch);
-            branchFilter = `AND store_location = $${params.length}`;
+            branchFilter = `AND t.store_location = $${params.length}`;
         }
         const q = `
-            SELECT item->>'name' as name, SUM(CASE WHEN is_return = TRUE THEN -1 ELSE 1 END * (item->>'qty')::numeric) as qty, SUM(CASE WHEN is_return = TRUE THEN -1 ELSE 1 END * ((item->>'qty')::numeric * (item->>'price')::numeric)) as revenue
-            FROM transactions, jsonb_array_elements(items) as item
-            WHERE status = 'completed' AND created_at BETWEEN $1 AND $2 ${branchFilter}
-            GROUP BY item->>'name'
+            WITH ${figures.factsCte(`t.created_at BETWEEN $1 AND $2 ${branchFilter}`)}
+            SELECT name, SUM(qty) as qty, ROUND(SUM(revenue), 2) as revenue FROM l
+            GROUP BY name
             ORDER BY revenue DESC
             LIMIT ${lim}
         `;
@@ -10503,7 +10385,7 @@ app.get('/api/ceo/branch-performance', authenticateToken, async (req, res) => {
         const q = `
             SELECT COALESCE(store_location, 'Main Branch') as branch, COUNT(CASE WHEN is_return = FALSE THEN 1 END) as txn_count, SUM(total_amount) as revenue
             FROM transactions
-            WHERE status = 'completed' AND created_at BETWEEN $1 AND $2
+            WHERE LOWER(status) IN (${figures.SALE_STATUS_SQL}) AND created_at BETWEEN $1 AND $2
             GROUP BY store_location
             ORDER BY revenue DESC
             LIMIT ${lim}
@@ -10648,6 +10530,10 @@ app.post('/api/transactions', authenticateToken, async (req, res) => {
                     qty,
                     unit: item.unit || item.unit_name || prod.selling_unit || 'Pc',
                     price: unitPrice,
+                    // cost on the day of the sale: a later change of cost price must not change past profit
+                    unit_cost: Number(prod.cost_price || 0),
+                    // this sale prices and takes stock by the single unit
+                    unit_factor: isReturn ? (Number(item.unit_factor || 1) || 1) : 1,
                     warranty_id: wId || null,
                     warranty_name: wExpires ? wName : '',
                     warranty_duration: wExpires ? wDur : 0,
@@ -10717,9 +10603,9 @@ app.post('/api/transactions', authenticateToken, async (req, res) => {
 
             const txnRes = await client.query(
                 `INSERT INTO transactions
-                (tenant_id, user_id, store_location, total_amount, original_total, current_total, payment_method, paid_amount, balance_due, change_amount, receipt_number, items, created_at, customer_id, customer_name, status, tax_breakdown, is_return, original_transaction_id, return_items)
-                VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, NOW(), $13, $14, $15, $16, $17, $18, $19) RETURNING id`,
-                [tenantId, req.user.id, canonicalStoreLoc, authoritativeTotal, isReturn ? 0 : authoritativeTotal, authoritativeTotal, paymentMethod, safeTendered, computedBalanceDue, computedChange, tempReceipt, JSON.stringify(verifiedItems), parsedCustomerId, customerName, status || 'pending', JSON.stringify(taxBreakdown || []), isReturn || false, originalTransactionId || null, JSON.stringify(returnItems || [])]
+                (tenant_id, user_id, store_location, total_amount, original_total, current_total, payment_method, paid_amount, balance_due, change_amount, receipt_number, items, created_at, customer_id, customer_name, status, tax_breakdown, is_return, original_transaction_id, return_items, discount_amount)
+                VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, NOW(), $13, $14, $15, $16, $17, $18, $19, $20) RETURNING id`,
+                [tenantId, req.user.id, canonicalStoreLoc, authoritativeTotal, isReturn ? 0 : authoritativeTotal, authoritativeTotal, paymentMethod, safeTendered, computedBalanceDue, computedChange, tempReceipt, JSON.stringify(verifiedItems), parsedCustomerId, customerName, status || 'pending', JSON.stringify(taxBreakdown || []), isReturn || false, originalTransactionId || null, JSON.stringify(returnItems || []), isReturn ? 0 : safeDiscount]
             );
             const receiptNumber = (isReturn ? 'REF' : 'RCP') + String(txnRes.rows[0].id).padStart(6, '0');
             await client.query('UPDATE transactions SET receipt_number = $1 WHERE id = $2', [receiptNumber, txnRes.rows[0].id]);
@@ -12876,37 +12762,27 @@ app.get('/api/customers/:id/statement-data', authenticateToken, requireRole(PAGE
         }
         const customer = custRes.rows[0];
 
-        // Get opening balance - all credit purchases minus all payments before this month
-        const prevMonthEnd = new Date(year, month - 1, 0).toISOString().split('T')[0];
-        const prevBalanceRes = await pool.query(`
-            SELECT COALESCE(SUM(debit - credit), 0) as balance 
-            FROM customer_ledger 
-            WHERE customer_id = $1 AND date <= $2::date
-        `, [customerId, prevMonthEnd]);
-
-        const openingBalance = parseFloat(prevBalanceRes.rows[0].balance || 0);
-
-        // Get all transactions for the month from Ledger
-        const transactionsRes = await pool.query(`
-            SELECT * FROM customer_ledger 
-            WHERE customer_id = $1 
-            AND date >= $2::date AND date < ($3::date + INTERVAL '1 day')
-            ORDER BY date ASC
-        `, [customerId, startDate, endDate]);
-
-        // Calculate running balance
+        // Worked out from the sales, returns and payments themselves: the old ledger table left out till credit sales
+        const tenantId = req.user.tenant_id || 1;
+        const rowsOf = async (sql, params) => (await pool.query(sql, params)).rows;
+        const account = await figures.customerAccount(rowsOf, Number(customerId), tenantId);
+        const saleRows = await rowsOf(
+            `SELECT id, created_at, receipt_number, COALESCE(is_return, false) AS is_return FROM transactions
+             WHERE customer_id = $1 AND COALESCE(tenant_id, 1) = $2 AND LOWER(COALESCE(status, '')) IN (${figures.SALE_STATUS_SQL})`, [customerId, tenantId]);
+        const moves = [
+            ...(account.opening ? [{ date: account.opened, description: 'Opening balance', debit: account.opening, credit: 0 }] : []),
+            ...saleRows.map(t => t.is_return
+                ? { date: t.created_at, description: `Credit Return - ${t.receipt_number}`, debit: 0, credit: account.cancelled.get(t.id) || 0 }
+                : { date: t.created_at, description: `Credit Sale - ${t.receipt_number}`, debit: account.charged.get(t.id) || 0, credit: 0 }),
+            ...account.payments.map(x => ({ date: x.date, description: x.notes ? `Payment Received — ${x.notes}` : 'Payment Received', debit: 0, credit: x.amount }))
+        ].filter(m => m.debit || m.credit).sort((x, y) => new Date(x.date) - new Date(y.date));
+        const periodStart = new Date(`${startDate}T00:00:00Z`);
+        const periodEnd = new Date(`${endDate}T23:59:59.999Z`);
+        const openingBalance = moves.filter(m => new Date(m.date) < periodStart).reduce((sum, m) => sum + m.debit - m.credit, 0);
         let runningBalance = openingBalance;
-        const transactions = transactionsRes.rows.map(t => {
-            const debit = parseFloat(t.debit) || 0;
-            const credit = parseFloat(t.credit) || 0;
-            runningBalance += debit - credit;
-            return {
-                date: t.date,
-                description: t.description,
-                debit: debit,
-                credit: credit,
-                balance: runningBalance
-            };
+        const transactions = moves.filter(m => new Date(m.date) >= periodStart && new Date(m.date) <= periodEnd).map(m => {
+            runningBalance += m.debit - m.credit;
+            return { ...m, balance: Number(runningBalance.toFixed(2)) };
         });
 
         const closingBalance = runningBalance;
@@ -12982,28 +12858,11 @@ app.get('/api/customers/:id/profile-statement', authenticateToken, requireRole(P
                     created_at, status, COALESCE(is_return, false) AS is_return
              FROM transactions
              WHERE customer_id = $1 AND COALESCE(tenant_id, 1) = $2
-               AND COALESCE(status, 'completed') NOT IN ('void', 'cancelled', 'parked')
+               AND LOWER(COALESCE(status, '')) IN (${figures.SALE_STATUS_SQL})
              ORDER BY created_at ASC, id ASC`,
             [customerId, tenantId]
         );
-
-        // Fetch ALL credit payments made by this customer
-        const payRes = await pool.query(
-            `SELECT id, amount, payment_date, payment_method, reference, notes
-             FROM customer_payments
-             WHERE customer_id = $1
-             ORDER BY payment_date ASC, id ASC`,
-            [customerId]
-        ).catch(async () => {
-            // Fallback if optional columns (payment_method/reference/notes) don't exist on older schemas
-            return pool.query(
-                `SELECT id, amount, payment_date
-                 FROM customer_payments
-                 WHERE customer_id = $1
-                 ORDER BY payment_date ASC, id ASC`,
-                [customerId]
-            );
-        });
+        const account = await figures.customerAccount(async (sql, params) => (await pool.query(sql, params)).rows, customerId, tenantId);
 
         const parseItems = (raw) => {
             if (!raw) return [];
@@ -13043,8 +12902,10 @@ app.get('/api/customers/:id/profile-statement', authenticateToken, requireRole(P
         for (const tx of txRes.rows) {
             const amt = Math.abs(Number(tx.total_amount || 0));
             const methodRaw = String(tx.payment_method || 'cash').toLowerCase();
-            const isCredit = methodRaw === 'credit';
             const isReturn = Boolean(tx.is_return) || Number(tx.total_amount || 0) < 0;
+            // the part put on (or taken off) the customer's account; the rest was settled on the spot
+            const onAccount = isReturn ? (account.cancelled.get(tx.id) || 0) : (account.charged.get(tx.id) || 0);
+            const isCredit = onAccount > 0.009;
             const items = parseItems(tx.items);
             const itemCount = items.reduce((sum, it) => sum + (Number(it.qty) || 0), 0);
 
@@ -13067,7 +12928,7 @@ app.get('/api/customers/:id/profile-statement', authenticateToken, requireRole(P
                     sale_amount: -amt,
                     debit: 0,
                     credit: amt,
-                    balance_impact: isCredit ? -amt : 0,
+                    balance_impact: -onAccount,
                     settled_immediately: !isCredit
                 });
             } else {
@@ -13081,20 +12942,26 @@ app.get('/api/customers/:id/profile-statement', authenticateToken, requireRole(P
                     items,
                     sale_amount: amt,
                     debit: amt,
-                    credit: isCredit ? 0 : amt,
-                    balance_impact: isCredit ? amt : 0,
+                    credit: Number((amt - onAccount).toFixed(2)),
+                    balance_impact: onAccount,
                     settled_immediately: !isCredit
                 });
             }
         }
 
-        for (const pay of payRes.rows) {
+        if (account.opening) {
+            events.push({
+                date: account.opened, ref: 'OPENING', type: 'Opening Balance', payment_method: '', branch: '', description: 'Opening balance', items: [],
+                sale_amount: 0, debit: account.opening, credit: 0, balance_impact: account.opening, settled_immediately: false
+            });
+        }
+        for (const pay of account.payments) {
             const amt = Math.abs(Number(pay.amount || 0));
             events.push({
-                date: pay.payment_date,
+                date: pay.date,
                 ref: pay.reference || `PAY-${pay.id}`,
                 type: 'Payment',
-                payment_method: fmtMethod(pay.payment_method || 'payment'),
+                payment_method: fmtMethod(pay.method || 'payment'),
                 branch: '',
                 description: pay.notes ? `Account Payment — ${pay.notes}` : 'Account Payment Received',
                 items: [],
@@ -13241,69 +13108,29 @@ app.post('/api/customers/:id/email-statement', authenticateToken, requireRole(PA
         // Always use server-side PDF generation for accuracy
         {
 
-            // 1. REBUILD LEDGER FOR THIS CUSTOMER inside a transaction
-            // Wrapped in BEGIN/COMMIT so a crash between DELETE and INSERT can't wipe the ledger
-            const ledgerClient = await pool.connect();
-            try {
-                await ledgerClient.query('BEGIN');
-
-                await ledgerClient.query('DELETE FROM customer_ledger WHERE customer_id = $1', [customerId]);
-
-                // Insert Sales (Credit Transactions)
-                await ledgerClient.query(`
-                    INSERT INTO customer_ledger (customer_id, date, description, type, debit, credit, transaction_id)
-                    SELECT customer_id, created_at, COALESCE(receipt_number, 'TRX') || ' (Sale)', 'SALE', total_amount, 0, id
-                    FROM transactions 
-                    WHERE customer_id = $1 AND status = 'completed'
-                `, [customerId]);
-
-                // Insert Payments
-                await ledgerClient.query(`
-                    INSERT INTO customer_ledger (customer_id, date, description, type, debit, credit)
-                    SELECT customer_id, payment_date, 'Payment Received', 'PAYMENT', 0, amount 
-                    FROM customer_payments 
-                    WHERE customer_id = $1
-                `, [customerId]);
-
-                await ledgerClient.query('COMMIT');
-            } catch (ledgerErr) {
-                await ledgerClient.query('ROLLBACK');
-                throw new Error('Failed to rebuild customer ledger: ' + ledgerErr.message);
-            } finally {
-                ledgerClient.release();
+            // The account is worked out from the sales, returns and payments themselves
+            const tenantId = req.user.tenant_id || 1;
+            const rowsOf = async (sql, params) => (await pool.query(sql, params)).rows;
+            const account = await figures.customerAccount(rowsOf, Number(customerId), tenantId);
+            const saleRows = await rowsOf(
+                `SELECT id, created_at, receipt_number, total_amount, items, delivery_info, COALESCE(is_return, false) AS is_return FROM transactions
+                 WHERE customer_id = $1 AND COALESCE(tenant_id, 1) = $2 AND LOWER(COALESCE(status, '')) IN (${figures.SALE_STATUS_SQL})`,
+                [customerId, tenantId]
+            );
+            const moves = [];
+            if (account.opening) moves.push({ date: account.opened, type: 'OPENING', amount: account.opening, label: 'Opening balance' });
+            for (const t of saleRows) {
+                const total = Math.abs(Number(t.total_amount || 0));
+                const ref = t.receipt_number || `#${t.id}`;
+                if (t.is_return) moves.push({ date: t.created_at, type: 'RETURN', amount: -(account.cancelled.get(t.id) || 0), label: `Goods returned (${ref})` });
+                else moves.push({ date: t.created_at, type: 'SALE', amount: account.charged.get(t.id) || 0, total, sale: t, label: ref });
             }
-
-            // 2. CALCULATE OPENING BALANCE
-            // Sum of all activity BEFORE the start date
-            const openBalRes = await pool.query(`
-                SELECT COALESCE(SUM(debit - credit), 0) as balance 
-                FROM customer_ledger 
-                WHERE customer_id = $1 AND date < $2::date
-            `, [customerId, startDate]);
-            const openingBalance = parseFloat(openBalRes.rows[0].balance || 0);
-
-            // 3. FETCH STATEMENT TRANSACTIONS
-            // Get ledger entries for the month, joined with transactions to get item details
-            const ledgerRes = await pool.query(`
-                SELECT cl.*, t.items
-                FROM customer_ledger cl
-                LEFT JOIN transactions t ON cl.transaction_id = t.id
-                WHERE cl.customer_id = $1 
-                AND cl.date >= $2::date AND cl.date <= $3::date::date + INTERVAL '1 day' - INTERVAL '1 second'
-                ORDER BY cl.date ASC, cl.id ASC
-            `, [customerId, startDate, endDate]);
-
-
-            // Fetch VAT rate from system settings
-            let vatRate = 0.0; // Default VAT rate
-            try {
-                const vatRes = await pool.query('SELECT vat_rate FROM system_settings WHERE branch_id = 1 LIMIT 1');
-                if (vatRes.rows.length > 0) {
-                    vatRate = parseFloat(vatRes.rows[0].vat_rate);
-                }
-            } catch (e) {
-                console.warn('Could not fetch VAT rate, using default 15%');
-            }
+            for (const x of account.payments) moves.push({ date: x.date, type: 'PAYMENT', amount: -x.amount, label: `Payment received${x.reference ? ` (${x.reference})` : ''}` });
+            moves.sort((x, y) => new Date(x.date) - new Date(y.date));
+            const periodStart = new Date(`${startDate}T00:00:00Z`);
+            const periodEnd = new Date(`${endDate}T23:59:59.999Z`);
+            const openingBalance = moves.filter(m => new Date(m.date) < periodStart).reduce((sum, m) => sum + m.amount, 0);
+            const periodMoves = moves.filter(m => new Date(m.date) >= periodStart && new Date(m.date) <= periodEnd);
 
             // Generate PDF with password protection
             const pdfPromise = new Promise((resolve, reject) => {
@@ -13411,63 +13238,22 @@ app.post('/api/customers/:id/email-statement', authenticateToken, requireRole(PA
                         totalAmount += openingBalance;
                     }
 
-                    ledgerRes.rows.forEach((t) => {
-                        const txnDate = new Date(t.date); // Ledger date
-                        const formattedDate = txnDate.toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' });
-
-                        if (t.type === 'PAYMENT') {
-                            // Handle Payments
-                            const amount = parseFloat(t.credit);
-                            allItems.push({
-                                date: formattedDate,
-                                name: 'Payment Received',
-                                qty: '-',
-                                total: -amount, // Negative to reduce debt
-                                isPayment: true
+                    periodMoves.forEach((m) => {
+                        const formattedDate = new Date(m.date).toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' });
+                        if (m.type === 'SALE') {
+                            // what each line cost the customer, after the discount on the sale
+                            const facts = figures.saleFacts(m.sale, new Map());
+                            facts.lines.forEach((line) => {
+                                allItems.push({ date: formattedDate, name: line.item.name || line.item.barcode || 'Item', qty: line.qty, total: line.revenue });
+                                totalAmount += line.revenue;
                             });
-                            totalAmount -= amount;
-                        } else if (t.type === 'SALE') {
-                            let itemsArray = t.items;
-                            if (typeof t.items === 'string') {
-                                try {
-                                    itemsArray = JSON.parse(t.items);
-                                } catch (e) {
-                                    itemsArray = [];
-                                }
-                            }
-
-                            if (Array.isArray(itemsArray) && itemsArray.length > 0) {
-                                itemsArray.forEach((item) => {
-                                    const qty = parseFloat(item.quantity || item.qty || 0);
-                                    const price = parseFloat(item.price || item.unit_price || 0);
-                                    const subtotal = qty * price;
-                                    // Calculate tax on the item (VAT is typically added on top)
-                                    const taxAmount = subtotal * (vatRate / 100);
-                                    const itemTotal = subtotal + taxAmount;
-                                    totalAmount += itemTotal;
-
-                                    allItems.push({
-                                        date: formattedDate,
-                                        name: item.name || item.product_name || 'Item',
-                                        qty: qty,
-                                        price: price,
-                                        subtotal: subtotal,
-                                        tax: taxAmount,
-                                        total: itemTotal
-                                    });
-                                });
-                            } else {
-                                // Fallback for transactions with no items (Legacy/Manual)
-                                const txnTotal = parseFloat(t.debit || 0);
-                                totalAmount += txnTotal;
-                                allItems.push({
-                                    date: formattedDate,
-                                    name: t.description || 'Transaction (No details)',
-                                    qty: '-',
-                                    total: txnTotal,
-                                    isBold: false
-                                });
-                            }
+                            const rest = m.total - facts.lines.reduce((sum, line) => sum + line.revenue, 0);
+                            if (Math.abs(rest) > 0.009) { allItems.push({ date: formattedDate, name: facts.delivery ? 'Delivery' : `Sale ${m.label}`, qty: '-', total: rest }); totalAmount += rest; }
+                            const paidThen = m.total - m.amount;
+                            if (paidThen > 0.009) { allItems.push({ date: formattedDate, name: `Paid at sale (${m.label})`, qty: '-', total: -paidThen, isPayment: true }); totalAmount -= paidThen; }
+                        } else if (Math.abs(m.amount) > 0.009) {
+                            allItems.push({ date: formattedDate, name: m.label, qty: '-', total: m.amount, isPayment: m.amount < 0 });
+                            totalAmount += m.amount;
                         }
                     });
 
@@ -13882,7 +13668,7 @@ app.get('/api/ceo/tax-report', authenticateToken, async (req, res) => {
         const reportRules = [{ name: 'VAT', rate: systemVat }, ...activeRules];
 
         // 2. Build Transaction Query
-        let whereClause = "LOWER(status) = 'completed' AND COALESCE(tenant_id, 1) = $1";
+        let whereClause = `LOWER(status) IN (${figures.SALE_STATUS_SQL}) AND COALESCE(tenant_id, 1) = $1`;
         let params = [tenantId];
 
         if (startDate && endDate) {
@@ -13899,12 +13685,17 @@ app.get('/api/ceo/tax-report', authenticateToken, async (req, res) => {
         const txRes = await pool.query(`
             SELECT 
                 COALESCE(store_location, 'Main Branch') as branch,
-                total_amount,
+                total_amount, is_return, original_transaction_id,
                 tax_breakdown
             FROM transactions
             WHERE ${whereClause}
         `, params);
 
+        // Only tax that was recorded on the sale is counted. A return takes back the same share of tax as its sale carried.
+        const origIds = [...new Set(txRes.rows.filter(t => t.is_return && t.original_transaction_id).map(t => t.original_transaction_id))];
+        const originals = new Map(origIds.length
+            ? (await pool.query('SELECT id, total_amount, tax_breakdown, delivery_info FROM transactions WHERE id = ANY($1::int[])', [origIds])).rows.map(o => [o.id, o])
+            : []);
         const branchData = {};
         const initBranch = (b) => { if (!branchData[b]) branchData[b] = { gross: 0, taxes: {} }; };
 
@@ -13913,25 +13704,17 @@ app.get('/api/ceo/tax-report', authenticateToken, async (req, res) => {
             const gross = parseFloat(row.total_amount) || 0;
             initBranch(b);
             branchData[b].gross += gross;
-
-            let breakdown = row.tax_breakdown;
-            if (typeof breakdown === 'string') {
-                try { breakdown = JSON.parse(breakdown); } catch (e) { breakdown = []; }
-            }
-
-            if (Array.isArray(breakdown) && breakdown.length > 0) {
-                breakdown.forEach(elem => {
-                    const tName = elem.name || 'VAT';
-                    const tAmt = parseFloat(elem.amount) || 0;
-                    branchData[b].taxes[tName] = (branchData[b].taxes[tName] || 0) + tAmt;
-                });
-            } else if (systemVat > 0) {
-                // If System VAT is configured, calculate VAT portion
-                const net = gross / (1 + (systemVat / 100));
-                const vat = gross - net;
-                branchData[b].taxes['VAT'] = (branchData[b].taxes['VAT'] || 0) + vat;
-            }
+            const orig = row.is_return ? originals.get(row.original_transaction_id) : null;
+            const origBase = orig ? Number(orig.total_amount || 0) - figures.deliveryOf(orig.delivery_info) : 0;
+            const parts = row.is_return
+                ? (origBase > 0 ? figures.taxParts(orig.tax_breakdown).map(x => ({ name: x.name, amount: x.amount * gross / origBase })) : [])
+                : figures.taxParts(row.tax_breakdown);
+            for (const x of parts) branchData[b].taxes[x.name] = (branchData[b].taxes[x.name] || 0) + x.amount;
         });
+        // A tax that was charged but has since been renamed or switched off still gets its own column
+        for (const d of Object.values(branchData)) {
+            for (const name of Object.keys(d.taxes)) if (!reportRules.some(x => x.name === name)) reportRules.push({ name, rate: null });
+        }
 
         // 4. Format Output
         const report = Object.keys(branchData).map(bName => {

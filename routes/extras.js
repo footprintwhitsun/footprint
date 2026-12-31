@@ -1,6 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const { safeQuery, withWarnings, warnings } = require('../services/safe-query');
+const figures = require('../services/figures');
 router.use(withWarnings);
 const { pool } = require('../db/pool');
 const { DEFAULT_BRANCH_NAME } = require('../services/branches');
@@ -319,16 +320,26 @@ router.get('/api/accounts', authenticateToken, async (req, res) => {
         params.push(fromDate, toDate);
         dateSql = ' AND created_at >= $2 AND created_at <= $3';
     }
-    const txSummary = await safeQuery(
-        `SELECT LOWER(COALESCE(NULLIF(payment_method, ''), 'cash')) AS method,
-                COUNT(*)::int AS txn_count,
-                COALESCE(SUM(total_amount), 0) AS total_amount
-         FROM transactions
+    const paidRows = await safeQuery(
+        `SELECT payment_method, payment_splits, total_amount, change_amount FROM transactions
          WHERE COALESCE(tenant_id, 1) = $1 AND COALESCE(is_return, false) = false
-           AND LOWER(COALESCE(status, '')) NOT IN ('deleted', 'voided', 'cancelled')${dateSql}
-         GROUP BY 1 ORDER BY total_amount DESC`,
+           AND LOWER(COALESCE(status, '')) IN (${figures.SALE_STATUS_SQL})${dateSql}`,
         params
     );
+    // Each part of a split payment goes to its own account, so the accounts add up to the sales
+    const byMethod = new Map();
+    for (const row of paidRows) {
+        const parts = figures.paymentParts(row);
+        for (const [kind, amount] of Object.entries(parts)) {
+            if (amount <= 0) continue;
+            const method = kind === 'bank' ? 'bank_transfer' : kind;
+            const m = byMethod.get(method) || { method, txn_count: 0, total_amount: 0 };
+            m.txn_count += 1;
+            m.total_amount += amount;
+            byMethod.set(method, m);
+        }
+    }
+    const txSummary = [...byMethod.values()].map(m => ({ ...m, total_amount: figures.round2(m.total_amount) })).sort((x, y) => y.total_amount - x.total_amount);
 
     const METHOD_MAP = {
         cash: { label: 'Cash Register / Drawer', account_type: 'Cash' },
@@ -402,15 +413,14 @@ router.get('/api/accounts/breakdown', authenticateToken, async (req, res) => {
                 COALESCE(t.paid_amount, 0) AS paid_amount,
                 COALESCE(t.balance_due, 0) AS balance_due,
                 COALESCE(t.status, 'completed') AS status,
-                t.payment_splits, t.items,
+                t.payment_splits, t.change_amount, t.items,
                 COALESCE(NULLIF(u.name, ''), NULLIF(u.username, ''), 'Staff') AS cashier_name
          FROM transactions t
          LEFT JOIN users u ON u.id = t.user_id
          WHERE COALESCE(t.tenant_id, 1) = $1
            AND COALESCE(t.is_return, false) = false
-           AND LOWER(COALESCE(t.status, '')) NOT IN ('deleted', 'voided', 'cancelled')${dateSql}
-         ORDER BY t.created_at DESC
-         LIMIT 2000`,
+           AND LOWER(COALESCE(t.status, '')) IN (${figures.SALE_STATUS_SQL})${dateSql}
+         ORDER BY t.created_at DESC`,
         params
     );
 
@@ -460,8 +470,18 @@ router.get('/api/accounts/breakdown', authenticateToken, async (req, res) => {
             ? itemsArr.slice(0, 3).map(it => `${Number(it.qty ?? it.quantity ?? 1)}× ${it.name || it.barcode || 'Item'}`).join(', ')
               + (itemsArr.length > 3 ? ` (+${itemsArr.length - 3} more)` : '')
             : '—';
-        const splits = parseJsonSafe(t.payment_splits, []).filter(s => s && Number(s.amount || 0) > 0);
+        const splits = parseJsonSafe(t.payment_splits, []).filter(s => s && Number(s.amount || 0) > 0).map(s => ({ ...s }));
         const totalAmt = Number(t.total_amount || 0);
+        // change handed back came out of the cash; what was not paid at the till is credit
+        let change = Math.max(0, Number(t.change_amount || 0));
+        for (const sp of splits) {
+            if (normalizeMethod(sp.method) !== 'cash' || change <= 0) continue;
+            const back = Math.min(Number(sp.amount), change);
+            sp.amount = figures.round2(Number(sp.amount) - back);
+            change -= back;
+        }
+        const unpaid = splits.length ? figures.round2(totalAmt - splits.reduce((sum, sp) => sum + Number(sp.amount), 0)) : 0;
+        if (unpaid > 0.009) splits.push({ method: 'credit', amount: unpaid });
         const paidAmt = Number(t.paid_amount || 0);
         const dueAmt = Math.max(0, Number(t.balance_due || 0));
         const payStatus = dueAmt <= 0.005 ? 'Paid' : (paidAmt > 0.005 ? 'Partial' : 'Due');
@@ -530,10 +550,11 @@ router.get('/api/accounts/breakdown', authenticateToken, async (req, res) => {
         method: methodFilter || 'all',
         type: typeFilter || '',
         count: entries.length,
+        shown: Math.min(entries.length, 2000),
         total,
         totalPaid,
         totalDue,
-        entries,
+        entries: entries.slice(0, 2000), // totals cover every entry; the list shows the latest 2,000
         warnings: warnings()
     });
 });

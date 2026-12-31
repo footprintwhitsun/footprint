@@ -288,7 +288,7 @@ test('Tax report, tax rules and branch deletion are company-scoped and branch de
     const server = read('server.js');
     const report = server.slice(server.indexOf("app.get('/api/ceo/tax-report'"), server.indexOf("app.get('/api/ceo/tax-report'") + 4500);
     assert.ok(report.includes("COALESCE(tenant_id, 1) = $2 AND (branch_id = $1 OR branch_id = 1)"), 'tax rules in the report must be company-scoped');
-    assert.ok(report.includes("LOWER(status) = 'completed' AND COALESCE(tenant_id, 1) = $1"), 'report transactions must be company-scoped');
+    assert.ok(report.includes('LOWER(status) IN (${figures.SALE_STATUS_SQL}) AND COALESCE(tenant_id, 1) = $1'), 'report transactions must be company-scoped');
     assert.ok(!report.includes('WHERE branch_id = 1"'), 'VAT must not be read from a fixed branch id');
     const put = server.slice(server.indexOf("app.put('/api/taxes/:id'"), server.indexOf("app.put('/api/taxes/:id'") + 900);
     const del = server.slice(server.indexOf("app.delete('/api/taxes/:id'"), server.indexOf("app.delete('/api/taxes/:id'") + 900);
