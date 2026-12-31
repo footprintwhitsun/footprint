@@ -712,7 +712,7 @@
             try { return new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Accra', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date()); }
             catch (_) { return new Date().toISOString().slice(0, 10); }
         })();
-        let dashDateRange = { from: ghanaTodayDash, to: ghanaTodayDash, preset: 'today' };
+        let dashDateRange = (window.OkwUI && OkwUI.defaultRange) ? OkwUI.defaultRange('today') : { from: ghanaTodayDash, to: ghanaTodayDash, preset: 'today' };
         let branchesLoaded = false;
         let dashReady = false;
 
@@ -807,7 +807,7 @@
                 OkwUI.dateRangePicker('#dash-date-picker', (range) => {
                     dashDateRange = range;
                     if (dashReady) loadSuperDashboard();
-                }, { defaultPreset: 'today' });
+                }, { defaultPreset: dashDateRange.preset });
             }
         });
 
@@ -831,18 +831,21 @@
             branchesLoaded = true;
         }
 
+        let dashLoadSeq = 0;
         async function loadSuperDashboard() {
             const token = getAuthToken();
             if (!token) return;
+            const seq = ++dashLoadSeq;
             const errEl = document.getElementById('errorMessage');
             if (errEl) errEl.style.display = 'none';
 
             await loadBranchesDropdown(token);
             const selectedBranch = document.getElementById('superBranchSelect')?.value || 'All Branches';
             const from = dashDateRange.from || '';
-            const to = dashDateRange.to || '';
+            // All Time runs up to now, even if this page was opened yesterday
+            const to = dashDateRange.preset === 'all' && window.OkwUI && OkwUI.defaultRange ? OkwUI.defaultRange().to : (dashDateRange.to || '');
 
-            const qsDash = new URLSearchParams({ from, to }).toString();
+            const qsDash = new URLSearchParams({ from, to, branch: selectedBranch }).toString();
             const qsCeo = new URLSearchParams({ branch: selectedBranch, ...(from && to ? { startDate: from, endDate: to } : {}) }).toString();
 
             const role = currentDashRole || (() => {
@@ -854,7 +857,7 @@
 
             const [dashData, repData, ceoFin, ceoBranches, ceoLive, ceoTrend, peakHours, highValue, approvals, compData] = await Promise.all([
                 !isCompany ? fetchJsonSafe(`/api/dashboard?${qsDash}`, token) : noop,
-                !isCompany ? fetchJsonSafe(`/api/reports/all?${qsDash}&only=salesByCategory,salesByPaymentMethod`, token) : noop,
+                !isCompany ? fetchJsonSafe(`/api/reports/dashboard-charts?${qsDash}`, token) : noop,
                 isExec ? fetchJsonSafe(`/api/ceo/financials?${qsCeo}`, token) : noop,
                 isExec ? fetchJsonSafe(`/api/ceo/branches?${qsCeo}`, token) : noop,
                 isExec ? fetchJsonSafe('/api/ceo-live/overview', token) : noop,
@@ -865,6 +868,7 @@
                 isCompany ? fetchJsonSafe('/api/company/dashboard', token) : noop
             ]);
 
+            if (seq !== dashLoadSeq) return; // the filter changed meanwhile: only the newest answer is shown
             if (!dashData && !ceoFin && !compData) {
                 const sk = document.getElementById('dashSkeleton');
                 if (sk) sk.style.display = 'none';
@@ -880,7 +884,7 @@
             const stats = (dashData && dashData.stats) || {};
             const setEl = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
 
-            // 1. Sales KPIs (date-scoped — starts fresh at ¢ 0.00 each day unless another range is picked)
+            // 1. Sales KPIs for the chosen period (the Super Admin opens on All Time, others on Today)
             const totalSalesVal = Number(stats.totalSales ?? (ceoFin ? ceoFin.revenue : 0) ?? 0);
             const netSalesVal = Number(stats.netSales ?? totalSalesVal);
             const invoiceDueVal = Number(stats.invoiceDue ?? 0);
@@ -994,7 +998,7 @@
             if (content) content.style.display = 'block';
 
             // 6. Charts (rendered after container is visible so Chart.js measures exact canvas width)
-            renderAllCharts({ stats, repData: repData || {}, ceoFin: ceoFin || {}, ceoTrend: Array.isArray(ceoTrend) ? ceoTrend : [], peakHours: Array.isArray(peakHours) ? peakHours : [], branchList });
+            renderAllCharts({ stats, repData: repData || {}, ceoFin: ceoFin || {}, ceoTrend: Array.isArray(ceoTrend) ? ceoTrend : ((ceoTrend && ceoTrend.labels) || []).map((label, i) => ({ label, revenue: (ceoTrend.revenue || [])[i] || 0 })), peakHours: Array.isArray(peakHours) ? peakHours : [], branchList });
         }
 
         function renderBranchTable(list) {

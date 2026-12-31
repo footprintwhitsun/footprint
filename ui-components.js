@@ -131,6 +131,17 @@
         }
     }
 
+    // The period a page opens on. The Super Admin watches running totals, so figures and charts open on All Time
+    // and never drop back to 0 at midnight or on the 1st. Everyone else keeps the page's usual period.
+    function defaultRange(usual = 'month') {
+        let role = '';
+        try { role = String(JSON.parse(localStorage.getItem('currentUser') || '{}').role || '').toLowerCase().trim().replace(/[\s-]+/g, '_'); } catch (_) { }
+        const today = ghanaTodayIso();
+        if (role === 'super_admin') return { from: '2000-01-01', to: today, preset: 'all' };
+        if (usual === 'today') return { from: today, to: today, preset: 'today' };
+        return { from: `${today.slice(0, 8)}01`, to: today, preset: 'month' };
+    }
+
     function dateRangePicker(container, onChange, options = {}) {
         const el = typeof container === 'string' ? document.querySelector(container) : container;
         if (!el) return;
@@ -3332,6 +3343,7 @@
         directPrint,
         printRegisterDetails,
         openRegisterModal,
+        defaultRange,
         filterDropdown,
         getCompanyProfile,
         getCompanyProfileAsync,

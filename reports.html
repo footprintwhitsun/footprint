@@ -62,7 +62,7 @@
     function mountOverview(panel, ctx) {
         destroyOverviewCharts();
 
-        let range = { from: monthStart(), to: todayStr(), preset: 'month' };
+        let range = OkwUI.defaultRange();
         let branch = 'All Branches';
 
         ctx.kpis.innerHTML = `<div class="okw-kpi-row" id="ov-kpis"></div>`;
@@ -115,7 +115,7 @@
                 });
             }).catch(() => { });
         branchSel.addEventListener('change', () => { branch = branchSel.value; load(); });
-        OkwUI.dateRangePicker('#ov-date-picker', (r) => { range = r; load(); });
+        OkwUI.dateRangePicker('#ov-date-picker', (r) => { range = r; load(); }, { defaultPreset: range.preset });
 
         async function load() {
             const body = panel.querySelector('#ov-body');
@@ -525,7 +525,7 @@
             const topTitle = document.querySelector(".okw-topbar-title");
             if (topTitle) topTitle.textContent = activeLabel;
 
-            let dateRange = { from: monthStart(), to: todayStr(), preset: 'month' };
+            let dateRange = OkwUI.defaultRange();
             let selectedBranch = "All Branches";
             const branchSelect = document.getElementById("rep-branch");
             let cacheAll = null;
@@ -559,7 +559,7 @@
                 dateRange = r;
                 cacheAll = null;
                 loadAndRender();
-            });
+            }, { defaultPreset: dateRange.preset });
 
             async function loadAndRender() {
                 const host = document.getElementById("rep-host");
@@ -2971,7 +2971,7 @@
 
         const userSel = ctx.toolbar.querySelector('#sr-user');
         const brSel = ctx.toolbar.querySelector('#sr-branch');
-        OkwUI.dateRangePicker('#sr-date-picker', (r) => { repRange = r; loadRep(); });
+        OkwUI.dateRangePicker('#sr-date-picker', (r) => { repRange = r; loadRep(); }, { defaultPreset: repRange.preset });
         userSel.addEventListener('change', () => { repUser = userSel.value; loadRep(); });
         brSel.addEventListener('change', () => { repBranch = brSel.value; loadRep(); });
 
@@ -3113,7 +3113,7 @@
     function mountDrilldown(panel, ctx) {
         destroyOverviewCharts();
         ctx.toolbar.style.flexWrap = 'wrap';
-        let range = { from: monthStart(), to: todayStr(), preset: 'month' };
+        let range = OkwUI.defaultRange();
         const viewParam = new URLSearchParams(window.location.search).get('view');
         const initialView = (viewParam && Object.prototype.hasOwnProperty.call(DRILLDOWN_LABELS, viewParam)) ? viewParam : 'items_today';
         let active = initialView;
@@ -3175,7 +3175,7 @@
         const $ = (sel) => ctx.toolbar.querySelector(sel);
         const filters = () => ({ brand: $('#cr-brand').value, category: $('#cr-category').value, item: $('#cr-item').value, method: $('#cr-method').value });
 
-        OkwUI.dateRangePicker('#cr-date-picker', (r) => { range = r; load(); });
+        OkwUI.dateRangePicker('#cr-date-picker', (r) => { range = r; load(); }, { defaultPreset: range.preset });
 
         async function load() {
             const f = filters();

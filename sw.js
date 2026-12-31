@@ -3,7 +3,7 @@
  * OKWESIWA CO LTD Enterprise POS & ERP
  */
 
-const CACHE_NAME = 'okwesiwa-v45';
+const CACHE_NAME = 'okwesiwa-v46';
 const STATIC_ASSETS = [
     '/currency.js',
     '/user-session.js',

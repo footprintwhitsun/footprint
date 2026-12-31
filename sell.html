@@ -106,6 +106,7 @@
         catch (_) { return new Date().toISOString().slice(0, 10); }
     })();
     let dateRange = { from: ghanaTodaySell.slice(0, 8) + '01', to: ghanaTodaySell, preset: 'month' };
+    if (window.OkwUI && OkwUI.defaultRange && OkwUI.defaultRange().preset === 'all') dateRange = { from: '', to: '', preset: 'all' };
     let paymentStatusFilter = 'all';
 
     const filterHost = document.getElementById('sell-filter-host');

@@ -7,6 +7,63 @@ const { authenticateToken, MANAGER_ROLES } = require('../middleware/auth');
 const { DEFAULT_BRANCH_NAME, resolveScopedBranch } = require('../services/branches');
 
 
+// The dashboard's two pie charts, added up by the database. /api/reports/all loads every sale of the period
+// into memory, which took seconds on All Time once there were tens of thousands of sales.
+router.get('/api/reports/dashboard-charts', authenticateToken, async (req, res) => {
+    if (!MANAGER_ROLES.includes((req.user.role || '').toLowerCase())) {
+        return res.status(403).json({ message: 'Manager or CEO access required' });
+    }
+    const isDay = (v) => /^\d{4}-\d{2}-\d{2}$/.test(String(v || ''));
+    if (!isDay(req.query.from) || !isDay(req.query.to)) return res.status(400).json({ message: 'from and to dates are required' });
+    try {
+        const branch = await resolveScopedBranch(pool, req.user, req.query.branch);
+        const params = [`${req.query.from} 00:00:00`, `${req.query.to} 23:59:59.999`, req.user.tenant_id || 1, branch || null];
+        const sales = `SELECT t.id, t.items, t.total_amount, t.payment_method, t.payment_splits, t.change_amount
+            FROM transactions t
+            WHERE COALESCE(t.tenant_id, 1) = $3 AND t.created_at >= $1 AND t.created_at <= $2
+              AND COALESCE(t.is_return, false) = false
+              AND LOWER(COALESCE(t.status, '')) IN ('completed', 'pending', 'partial', 'part-paid', 'credit')
+              AND ($4::text IS NULL OR LOWER(COALESCE(t.store_location, '')) = LOWER($4))`;
+        const [cats, pays] = await Promise.all([
+            pool.query(`WITH s AS (${sales}),
+                sold AS (
+                    SELECT i->>'barcode' AS barcode, SUM(COALESCE((i->>'qty')::numeric, 0)) AS qty,
+                           SUM(COALESCE((i->>'qty')::numeric, 0) * COALESCE((i->>'price')::numeric, 0)) AS revenue
+                    FROM s, jsonb_array_elements(CASE WHEN jsonb_typeof(s.items) = 'array' THEN s.items ELSE '[]'::jsonb END) i
+                    GROUP BY 1)
+                SELECT COALESCE(NULLIF(p.category, ''), 'General') AS category, SUM(sold.qty) AS qty, SUM(sold.revenue) AS revenue
+                FROM sold LEFT JOIN LATERAL (
+                    SELECT category FROM products WHERE barcode = sold.barcode AND COALESCE(tenant_id, 1) = $3 LIMIT 1) p ON true
+                GROUP BY 1 ORDER BY 3 DESC`, params),
+            pool.query(`WITH s AS (${sales}),
+                parts AS (
+                    SELECT s.id, s.change_amount, LOWER(COALESCE(x->>'method', 'cash')) AS m, COALESCE((x->>'amount')::numeric, 0) AS amt
+                    FROM s, jsonb_array_elements(CASE WHEN jsonb_typeof(s.payment_splits) = 'array' AND jsonb_array_length(s.payment_splits) > 0
+                        THEN s.payment_splits
+                        ELSE jsonb_build_array(jsonb_build_object('method', COALESCE(s.payment_method, 'cash'), 'amount', COALESCE(s.total_amount, 0))) END) x),
+                kinds AS (
+                    SELECT id, change_amount, amt,
+                        CASE WHEN m LIKE '%momo%' THEN 'momo' WHEN m LIKE '%card%' THEN 'card' WHEN m LIKE '%bank%' OR m LIKE '%cheque%' THEN 'bank'
+                             WHEN m LIKE '%credit%' THEN 'credit' ELSE 'cash' END AS kind,
+                        COUNT(*) OVER (PARTITION BY id) AS n
+                    FROM parts),
+                per_sale AS (
+                    SELECT id, kind, SUM(amt) AS amt, MAX(COALESCE(change_amount, 0)) AS chg, MAX(n) AS n FROM kinds GROUP BY id, kind)
+                SELECT kind, SUM(CASE WHEN kind = 'cash' AND n > 1 THEN GREATEST(0, amt - GREATEST(0, chg)) ELSE amt END) AS total
+                FROM per_sale GROUP BY kind`, params)
+        ]);
+        const pay = { cash: 0, momo: 0, card: 0, bank: 0, credit: 0 };
+        for (const r of pays.rows) pay[r.kind] = Number(r.total || 0);
+        res.json({
+            salesByCategory: cats.rows.map(r => ({ category: r.category, qty: Number(r.qty || 0), revenue: Number(r.revenue || 0) })),
+            salesByPaymentMethod: [pay]
+        });
+    } catch (err) {
+        console.error('GET /api/reports/dashboard-charts error:', err);
+        res.status(500).json({ message: 'Failed to load the charts' });
+    }
+});
+
 router.get('/api/reports/all', authenticateToken, async (req, res) => {
     if (!MANAGER_ROLES.includes((req.user.role || '').toLowerCase())) {
         return res.status(403).json({ message: 'Manager or CEO access required' });

@@ -448,7 +448,7 @@ async function initDb() {
             );
             
             -- Sync branches_id_seq with the actual max id to prevent duplicate key errors
-            SELECT setval(pg_get_serial_sequence('branches', 'id'), COALESCE((SELECT MAX(id) FROM branches), 1), false);
+            SELECT setval(pg_get_serial_sequence('branches', 'id'), COALESCE((SELECT MAX(id) FROM branches), 0) + 1, false);
 
             -- Create Products Table if not exists
             CREATE TABLE IF NOT EXISTS products (
@@ -2815,7 +2815,11 @@ app.get('/api/dashboard', authenticateToken, async (req, res) => {
 
         const user = req.user;
         const tenantId = user.tenant_id || 1;
-        const storeLocation = dbUser?.store_location || user.store_location;
+        // Super Admin, CEO and Admin see every branch, or the one picked in the filter; others see their own
+        const isGlobalDash = ['super_admin', 'admin', 'ceo'].includes(dashRole);
+        const pickedBranch = String(req.query.branch || '').trim();
+        const branchFilter = isGlobalDash && pickedBranch && pickedBranch !== 'All Branches' ? pickedBranch : null;
+        const storeLocation = isGlobalDash ? branchFilter : (dbUser?.store_location || user.store_location);
 
         const todayStr = (() => {
             try { return new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Accra', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date()); }
@@ -2831,7 +2835,6 @@ app.get('/api/dashboard', authenticateToken, async (req, res) => {
         let locationFilter = "AND COALESCE(t.tenant_id, 1) = $3";
         let queryParams = [fromTs, toTs, tenantId];
 
-        const isGlobalDash = ['super_admin', 'admin', 'ceo'].includes(dashRole);
         if (storeLocation) {
             locationFilter = "AND t.store_location = $4 AND COALESCE(t.tenant_id, 1) = $3";
             queryParams.push(storeLocation);
@@ -2890,8 +2893,9 @@ app.get('/api/dashboard', authenticateToken, async (req, res) => {
                     WHERE COALESCE(tenant_id, 1) = $1
                     GROUP BY purchase_order_id
                  ) sp ON sp.purchase_order_id = po.id
-                 WHERE COALESCE(po.tenant_id, 1) = $1 AND po.created_at >= $2 AND po.created_at <= $3`,
-                    [tenantId, fromTs, toTs]
+                 WHERE COALESCE(po.tenant_id, 1) = $1 AND po.created_at >= $2 AND po.created_at <= $3
+                   AND ($4::text IS NULL OR po.branch_id IN (SELECT id FROM branches WHERE name = $4 OR location = $4))`,
+                    [tenantId, fromTs, toTs, branchFilter]
                 );
                 totalPurchase = Number(poSummary.rows[0]?.total_purchase || 0);
                 purchaseDue = Number(poSummary.rows[0]?.purchase_due || 0);
@@ -2907,8 +2911,9 @@ app.get('/api/dashboard', authenticateToken, async (req, res) => {
                 const expSummary = await pool.query(
                     `SELECT COALESCE(SUM(amount), 0) AS total_expense
                  FROM expenses
-                 WHERE COALESCE(tenant_id, 1) = $1 AND created_at >= $2 AND created_at <= $3`,
-                    [tenantId, fromTs, toTs]
+                 WHERE COALESCE(tenant_id, 1) = $1 AND created_at >= $2 AND created_at <= $3
+                   AND ($4::text IS NULL OR branch_id IN (SELECT id FROM branches WHERE name = $4 OR location = $4))`,
+                    [tenantId, fromTs, toTs, branchFilter]
                 );
                 totalExpense = Number(expSummary.rows[0]?.total_expense || 0);
             } catch (_) { }
@@ -10108,6 +10113,25 @@ app.get('/api/ceo/risks', authenticateToken, async (req, res) => {
 app.get('/api/ceo/analytics/trend', authenticateToken, async (req, res) => {
     if (req.user.role !== 'super_admin' && req.user.role !== 'admin' && req.user.role !== 'ceo') return res.status(403).json({ message: 'Unauthorized' });
     try {
+        const isDay = (v) => /^\d{4}-\d{2}-\d{2}$/.test(String(v || ''));
+        if (isDay(req.query.startDate) && isDay(req.query.endDate)) {
+            // Chosen period: a point per day, or per month once the sales cover more than about two months
+            const tenantScope = userTenantScope(req);
+            const branch = String(req.query.branch || '').trim();
+            const params = [`${req.query.startDate} 00:00:00`, `${req.query.endDate} 23:59:59.999`, tenantScope, branch && branch !== 'All Branches' ? branch : null];
+            const where = `LOWER(COALESCE(status, '')) IN ('completed', 'part-paid') AND COALESCE(is_return, false) = false
+                AND created_at >= $1 AND created_at <= $2
+                AND ($3::int IS NULL OR COALESCE(tenant_id, 1) = $3)
+                AND ($4::text IS NULL OR LOWER(COALESCE(store_location, '')) = LOWER($4))`;
+            const span = await pool.query(`SELECT MAX(created_at)::date - MIN(created_at)::date AS days FROM transactions WHERE ${where}`, params);
+            const unit = Number(span.rows[0]?.days || 0) > 62 ? 'month' : 'day';
+            const r = await pool.query(`
+                SELECT TO_CHAR(DATE_TRUNC('${unit}', created_at), '${unit === 'month' ? 'Mon YYYY' : 'DD Mon'}') AS label, SUM(total_amount) AS revenue
+                FROM transactions WHERE ${where}
+                GROUP BY DATE_TRUNC('${unit}', created_at) ORDER BY DATE_TRUNC('${unit}', created_at)`, params);
+            const revenue = r.rows.map(x => Number(x.revenue || 0));
+            return res.json({ labels: r.rows.map(x => x.label), revenue, costs: revenue.map(v => v * 0.7), forecast: revenue.map(v => v * 1.1) });
+        }
         // Get last 7 days revenue
         const result = await pool.query(`
             SELECT TO_CHAR(created_at, 'Dy') as day, SUM(total_amount) as revenue
