@@ -83,8 +83,8 @@
     <main class="main-content">
         <div class="okw-page-header">
             <div class="okw-page-header-text">
-                <h1 class="okw-page-title">POS Transactions</h1>
-                <p class="okw-page-subtitle">View all POS sales, track Due / Partial credit sales, collect payments, and reprint receipts.</p>
+                <h1 class="okw-page-title" id="ptTitle">POS Transactions</h1>
+                <p class="okw-page-subtitle" id="ptSubtitle">View all POS sales, track Due / Partial credit sales, collect payments, and reprint receipts.</p>
             </div>
             <div class="okw-page-header-actions">
                 <button type="button" id="ptRefresh" class="okw-btn okw-btn-outline"><i class="fas fa-sync-alt"></i> Refresh</button>
@@ -150,6 +150,10 @@
             </div>
         </details>
         <div class="pt-toolbar">
+            <select id="ptScope" class="okw-select" aria-label="Whose sales">
+                <option value="mine">My sales</option>
+                <option value="all">All sales</option>
+            </select>
             <input type="search" id="ptSearch" class="okw-input" placeholder="Search receipt #, customer, item, or cashier...">
         </div>
 
@@ -168,6 +172,19 @@
             return h;
         }
 
+        // The till's "Transactions" link opens this page with ?mine=1: only the signed-in user's sales
+        const scopeSel = document.getElementById('ptScope');
+        scopeSel.value = new URLSearchParams(location.search).get('mine') === '1' ? 'mine' : 'all';
+        function applyScopeText() {
+            const mine = scopeSel.value === 'mine';
+            document.getElementById('ptTitle').textContent = mine ? 'My Transactions' : 'POS Transactions';
+            document.getElementById('ptSubtitle').textContent = mine
+                ? 'Sales you made. Collect due payments and reprint receipts.'
+                : 'View all POS sales, track Due / Partial credit sales, collect payments, and reprint receipts.';
+        }
+        applyScopeText();
+
+        let loadSeq = 0;
         let allRows = [];
         let dateRange = { from: '', to: '', preset: 'all' };
 
@@ -335,13 +352,16 @@
         }
 
         async function load() {
+            const seq = ++loadSeq;
             try {
-                const res = await fetch('/api/transactions', { headers: authHeaders(), credentials: 'include' });
+                const res = await fetch('/api/transactions' + (scopeSel.value === 'mine' ? '?mine=1' : ''), { headers: authHeaders(), credentials: 'include' });
                 if (res.status === 401) {
                     (window.top || window).location.href = '/login';
                     return;
                 }
+                if (!res.ok) throw new Error('load failed');
                 const data = await res.json().catch(() => []);
+                if (seq !== loadSeq) return; // a newer My/All choice is loading
                 allRows = (Array.isArray(data) ? data : []).map(mapRow);
                 render();
             } catch (_) {
@@ -376,6 +396,11 @@
             render();
         });
         document.getElementById('ptRefresh').addEventListener('click', load);
+        scopeSel.addEventListener('change', () => {
+            history.replaceState(null, '', scopeSel.value === 'mine' ? '/pos-transactions?mine=1' : '/pos-transactions');
+            applyScopeText();
+            load();
+        });
 
         load();
     })();

@@ -5517,6 +5517,11 @@ app.get(['/transactions/all', '/api/transactions'], authenticateToken, async (re
             query += ` AND t.store_location = $2`;
             params.push(storeLocation);
         }
+        // ?mine=1: only the sales made by the signed-in user (the till's "Transactions" list)
+        if (String(req.query.mine || '') === '1') {
+            params.push(req.user.id);
+            query += ` AND t.user_id = $${params.length}`;
+        }
 
         query += ` ORDER BY t.created_at DESC`;
 
