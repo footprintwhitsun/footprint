@@ -24,6 +24,9 @@ const numOrNull = (e) => `(CASE WHEN (${e}) ~ '^\\s*-?[0-9]+(\\.[0-9]+)?\\s*$' T
 const num = (e) => `COALESCE(${numOrNull(e)}, 0)`;
 const arr = (c) => `(CASE WHEN jsonb_typeof(${c}) = 'array' THEN ${c} ELSE '[]'::jsonb END)`;
 
+// Value of a line before the sale's discount. A returned line records its own refund, already net of its share.
+const LIST_VALUE = `COALESCE(${numOrNull("i->>'refund_amount'")}, ${num("i->>'qty'")} * ${num("i->>'price'")})`;
+
 // Tax recorded on a sale: a list of { name, amount }, or an object from older versions.
 const taxSql = (c) => `COALESCE(CASE jsonb_typeof(${c})
     WHEN 'array' THEN (SELECT SUM(CASE jsonb_typeof(x) WHEN 'object' THEN ${num("COALESCE(x->>'amount', x->>'value', x->>'tax')")} ELSE ${num("x #>> '{}'")} END) FROM jsonb_array_elements(${arr(c)}) x)
@@ -60,8 +63,8 @@ const factsCte = (where) => `
         FROM products ORDER BY COALESCE(tenant_id, 1), barcode, (deleted_at IS NULL) DESC, id DESC),
     l0 AS MATERIALIZED (
         SELECT s.id, s.sign, s.created_at, i->>'barcode' AS barcode, i->>'name' AS name, s.total - s.delivery AS paid_for_goods, s.tax,
-               ${num("i->>'qty'")} AS qty, ${num("i->>'qty'")} * ${num("i->>'price'")} AS list_value,
-               SUM(${num("i->>'qty'")} * ${num("i->>'price'")}) OVER (PARTITION BY s.id) AS list_total,
+               ${num("i->>'qty'")} AS qty, ${LIST_VALUE} AS list_value,
+               SUM(${LIST_VALUE}) OVER (PARTITION BY s.id) AS list_total,
                COALESCE(NULLIF(${num("i->>'unit_factor'")}, 0), 1) AS factor, ${num("i->>'unit_cost'")} AS unit_cost, s.tenant_id
         FROM s CROSS JOIN LATERAL jsonb_array_elements(s.items) i),
     l AS MATERIALIZED (
@@ -414,13 +417,14 @@ function saleFacts(tx, products) {
     const tax = tx.is_return ? total * Number(tx.orig_tax_share || 0) : taxOf(tx.tax_breakdown);
     const raw = parseJson(tx.items, []);
     const items = Array.isArray(raw) ? raw : [];
-    const listTotal = items.reduce((s, it) => s + (Number(it.qty || 0) || 0) * (Number(it.price || 0) || 0), 0);
+    const valueOf = (it) => (it.refund_amount !== undefined && it.refund_amount !== null ? Number(it.refund_amount) || 0 : (Number(it.qty || 0) || 0) * (Number(it.price || 0) || 0));
+    const listTotal = items.reduce((s, it) => s + valueOf(it), 0);
     const goods = sign * (total - tax - delivery);
     let cost = 0;
     const lines = items.map((it) => {
         const product = products.get(it.barcode) || {};
         const qty = Number(it.qty || 0) || 0;
-        const listValue = qty * (Number(it.price || 0) || 0);
+        const listValue = valueOf(it);
         const share = listTotal > 0 ? listValue / listTotal : 0;
         const unitCost = Number(it.unit_cost || 0) || Number(product.cost_price || 0) || 0;
         const lineCost = sign * qty * (Number(it.unit_factor || 1) || 1) * unitCost;

@@ -800,6 +800,16 @@
                 document.getElementById('rTotalQty').textContent = String(Number(totalQtyAll.toFixed(3)));
                 document.getElementById('rSubtotal').textContent = formatCurrency(calculatedSubtotal);
                 document.getElementById('rTotal').textContent = formatCurrency(calculatedTotal);
+                // With a discount or delivery fee the total is what was charged, as saved on the sale: the items alone
+                // add up to the price before both.
+                const savedTotal = Math.abs(Number(data.total_amount || 0));
+                const savedDiscount = Math.abs(Number(data.discount_amount || 0));
+                const savedDelivery = data.delivery_info && data.delivery_info.enabled ? Math.max(0, Number(data.delivery_info.fee || 0)) : 0;
+                if (savedTotal > 0 && (savedDiscount > 0 || savedDelivery > 0)) {
+                    const taxInside = (Array.isArray(data.taxBreakdown) ? data.taxBreakdown : []).reduce((sum, t) => sum + (Number(t.amount) || 0), 0);
+                    document.getElementById('rSubtotal').textContent = formatCurrency(savedTotal - taxInside - savedDelivery + savedDiscount);
+                    document.getElementById('rTotal').textContent = formatCurrency(savedTotal);
+                }
                 document.getElementById('rMethod').textContent = (data.payment_method || 'Cash').toUpperCase();
 
                 if (data.discount > 0 || Number(data.discount_amount || 0) > 0) {
@@ -859,6 +869,7 @@
                     delBox.innerHTML = `
                         <div><strong>DELIVERY NOTE</strong></div>
                         <div>Site: ${escHtml(data.delivery_info.site_address || '')}</div>
+                        ${Number(data.delivery_info.fee || 0) > 0 ? `<div>Delivery fee (in total): ${formatCurrency(Number(data.delivery_info.fee))}</div>` : ''}
                         ${data.delivery_info.truck ? `<div>Truck: ${escHtml(data.delivery_info.truck)}</div>` : ''}
                         ${data.delivery_info.driver ? `<div>Driver: ${escHtml(data.delivery_info.driver)}</div>` : ''}
                     `;

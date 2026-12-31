@@ -142,6 +142,26 @@
         return { from: `${today.slice(0, 8)}01`, to: today, preset: 'month' };
     }
 
+    // Refund for `qty` of a line from /api/pos/returns/quote. The same sum as services/returns.js: by the running
+    // quantity returned, in whole pesewas, so several part returns add up to what was paid.
+    function returnRefund(line, qty) {
+        const m = (v) => Math.round(Number(v || 0) * 1000);
+        const sold = m(line.sold_qty), back = m(line.returned_qty), net = Math.round(Number(line.net || 0) * 100);
+        if (!(sold > 0)) return 0;
+        const upTo = (q) => Math.round((net * Math.min(sold, q)) / sold);
+        return (upTo(back + Math.max(0, m(qty))) - upTo(back)) / 100;
+    }
+
+    // One row of a return window: price as sold, the line's share of the discount, and what is refunded
+    function returnLineFigures(line, qty) {
+        const m = (v) => Math.round(Number(v || 0) * 1000);
+        const sold = m(line.sold_qty) || 1, back = m(line.returned_qty), gross = Math.round(Number(line.gross || 0) * 100);
+        const upTo = (q) => Math.round((gross * Math.min(sold, q)) / sold);
+        const listed = (upTo(back + Math.max(0, m(qty))) - upTo(back)) / 100;
+        const refund = returnRefund(line, qty);
+        return { listed, refund, discount: Math.max(0, Number((listed - refund).toFixed(2))) };
+    }
+
     function dateRangePicker(container, onChange, options = {}) {
         const el = typeof container === 'string' ? document.querySelector(container) : container;
         if (!el) return;
@@ -3345,6 +3365,8 @@
         printRegisterDetails,
         openRegisterModal,
         defaultRange,
+        returnRefund,
+        returnLineFigures,
         filterDropdown,
         getCompanyProfile,
         getCompanyProfileAsync,

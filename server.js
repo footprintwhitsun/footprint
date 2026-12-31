@@ -8698,6 +8698,12 @@ app.put('/api/transactions/:id/edit-receipt', authenticateToken, requireRole(MAN
             await client.query('ROLLBACK');
             return res.status(400).json({ message: 'Only completed or part-paid receipts can be edited' });
         }
+        const returned = await client.query(
+            `SELECT 1 FROM transactions WHERE original_transaction_id = $1 AND is_return = true AND LOWER(COALESCE(status, '')) IN (${figures.SALE_STATUS_SQL}) LIMIT 1`, [id]);
+        if (returned.rows.length) {
+            await client.query('ROLLBACK');
+            return res.status(400).json({ message: 'Goods from this sale have been returned, so the receipt can no longer be edited. Process another return instead.' });
+        }
         if (!txn.is_same_day) {
             await client.query('ROLLBACK');
             return res.status(403).json({

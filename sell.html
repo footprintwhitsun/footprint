@@ -10,7 +10,7 @@
     <script data-lazy-src="/vendor/xlsx-0.20.2.full.min.js"></script>
     <script src="/auth-guard.js?v=36"></script>
     <script src="/layout.js?v=40"></script>
-    <script src="/ui-components.js?v=41"></script>
+    <script src="/ui-components.js?v=42"></script>
     <style>
         .app-shell { display: flex; min-height: 100vh; }
         .main-content { flex: 1; margin-left: var(--sidebar-width); min-width: 0; display: flex; flex-direction: column; }
@@ -553,7 +553,7 @@
         backdrop.addEventListener('click', (e) => { if (e.target === backdrop) close(); });
     }
 
-    function openSellReturnModal(row) {
+    async function openSellReturnModal(row) {
         if (row.is_return) {
             return OkwUI.toast('This record is already a return receipt.', 'warning');
         }
@@ -561,6 +561,16 @@
         if (!items.length) {
             return OkwUI.toast('No items found on this sale to return.', 'warning');
         }
+        // What each line can still give back, after its share of the discount and earlier returns
+        let quote;
+        try {
+            const qRes = await fetch('/api/pos/returns/quote?receipt_number=' + encodeURIComponent(row.receipt_number), { headers, credentials: 'include' });
+            quote = await qRes.json().catch(() => ({}));
+            if (!qRes.ok) throw new Error(quote.message || 'This sale cannot be returned');
+        } catch (err) {
+            return OkwUI.toast(err.message || 'Could not load the sale', 'danger');
+        }
+        if (!quote.lines.some(l => l.remaining_qty > 0)) return OkwUI.toast('Everything on this sale has already been returned.', 'warning');
         const esc = (v) => OkwUI.escapeHtml(v == null ? '' : String(v));
         const userRole = (() => {
             try { return String((JSON.parse(localStorage.getItem('currentUser') || localStorage.getItem('user') || '{}').role) || '').toLowerCase(); }
@@ -572,7 +582,7 @@
         backdrop.className = 'okw-modal-backdrop';
         backdrop.style.cssText = 'position:fixed;inset:0;background:rgba(15,23,42,0.55);z-index:10010;display:flex;align-items:center;justify-content:center;padding:16px;';
         backdrop.innerHTML = `
-            <div style="background:var(--sheet,#fff);color:var(--ink,#0f172a);border:1px solid var(--edge,#e2e8f0);border-radius:14px;width:min(740px,100%);max-height:90vh;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 24px 60px rgba(15,23,42,0.28);">
+            <div style="background:var(--sheet,#fff);color:var(--ink,#0f172a);border:1px solid var(--edge,#e2e8f0);border-radius:14px;width:min(860px,100%);max-height:90vh;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 24px 60px rgba(15,23,42,0.28);">
                 <div style="display:flex;justify-content:space-between;align-items:center;padding:14px 20px;border-bottom:1px solid var(--edge,#e2e8f0);">
                     <div>
                         <h3 style="margin:0;font-size:16px;font-weight:700;">Process Sell Return · ${esc(row.receipt_number || row.invoice_no)}</h3>
@@ -581,32 +591,31 @@
                     <button type="button" id="srClose" style="border:0;background:transparent;font-size:22px;cursor:pointer;color:var(--muted,#64748b);line-height:1;">&times;</button>
                 </div>
                 <div style="padding:16px 20px;overflow-y:auto;display:flex;flex-direction:column;gap:14px;">
-                    <table style="width:100%;border-collapse:collapse;font-size:13px;">
+                    <table data-no-table-tools="1" data-no-pagination="1" style="width:100%;border-collapse:collapse;font-size:13px;">
                         <thead>
                             <tr style="background:var(--frame,#f8fafc);border-bottom:1px solid var(--edge,#e2e8f0);text-align:left;color:#64748b;font-size:11px;text-transform:uppercase;">
                                 <th style="padding:8px;">Item</th>
                                 <th style="padding:8px;text-align:right;">Unit Price</th>
                                 <th style="padding:8px;text-align:center;">Sold Qty</th>
                                 <th style="padding:8px;text-align:center;">Return Qty</th>
+                                <th style="padding:8px;text-align:right;">Original Price</th>
+                                <th style="padding:8px;text-align:right;">Discount Share</th>
                                 <th style="padding:8px;text-align:right;">Refund</th>
                             </tr>
                         </thead>
                         <tbody>
-                            ${items.map((it, i) => {
-                                const q = Number(it.qty ?? it.quantity ?? 0) || 0;
-                                const p = Number(it.price ?? it.unit_price ?? 0) || 0;
-                                return `
+                            ${quote.lines.map((l, i) => `
                                     <tr style="border-bottom:1px solid var(--edge,#f1f5f9);" data-sr-idx="${i}">
-                                        <td style="padding:9px 8px;"><strong>${esc(it.name || it.product_name || 'Item')}</strong><div style="font-size:11px;color:#64748b;font-family:monospace;">${esc(it.barcode || '')}</div></td>
-                                        <td style="padding:9px 8px;text-align:right;">${fmt(p)}</td>
-                                        <td style="padding:9px 8px;text-align:center;">${q}</td>
+                                        <td style="padding:9px 8px;"><strong>${esc(l.name || 'Item')}</strong><div style="font-size:11px;color:#64748b;font-family:monospace;">${esc(l.barcode || '')}</div></td>
+                                        <td style="padding:9px 8px;text-align:right;">${fmt(l.price)}</td>
+                                        <td style="padding:9px 8px;text-align:center;">${l.sold_qty}${l.returned_qty > 0 ? `<div style="font-size:11px;color:#64748b;">${l.returned_qty} returned</div>` : ''}</td>
                                         <td style="padding:9px 8px;text-align:center;">
-                                            <input type="number" class="okw-input sr-qty" data-price="${p}" data-max="${q}" data-bc="${esc(it.barcode || '')}" min="0" max="${q}" step="any" value="0" style="width:76px;height:32px;text-align:center;">
+                                            <input type="number" class="okw-input sr-qty" data-idx="${i}" aria-label="Quantity of ${esc(l.name || 'item')} to return" min="0" max="${l.remaining_qty}" step="any" value="0" ${l.remaining_qty > 0 ? '' : 'disabled'} style="width:76px;height:32px;text-align:center;">
                                         </td>
+                                        <td style="padding:9px 8px;text-align:right;" class="sr-listed">${fmt(0)}</td>
+                                        <td style="padding:9px 8px;text-align:right;" class="sr-disc">${fmt(0)}</td>
                                         <td style="padding:9px 8px;text-align:right;font-weight:700;" class="sr-line">${fmt(0)}</td>
-                                    </tr>
-                                `;
-                            }).join('')}
+                                    </tr>`).join('')}
                         </tbody>
                     </table>
                     <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
@@ -645,17 +654,22 @@
         `;
         document.body.appendChild(backdrop);
 
+        const srRows = () => [...backdrop.querySelectorAll('.sr-qty')].map(inp => {
+            const line = quote.lines[Number(inp.dataset.idx)];
+            const qty = Math.max(0, Math.min(line.remaining_qty, Number(inp.value) || 0));
+            if (Number(inp.value) > line.remaining_qty) inp.value = line.remaining_qty;
+            return { line, qty, tr: inp.closest('tr'), ...OkwUI.returnLineFigures(line, qty) };
+        });
+        // never more than what is left of the amount paid for this sale
+        const srRefund = (rows) => Math.min(Number(quote.refundable), Number(rows.reduce((t, r) => t + r.refund, 0).toFixed(2)));
         const recalcSr = () => {
-            let total = 0;
-            backdrop.querySelectorAll('.sr-qty').forEach(inp => {
-                const max = Number(inp.dataset.max) || 0;
-                let v = Math.max(0, Number(inp.value) || 0);
-                if (v > max) { v = max; inp.value = max; }
-                const line = v * (Number(inp.dataset.price) || 0);
-                total += line;
-                inp.closest('tr').querySelector('.sr-line').textContent = fmt(line);
-            });
-            backdrop.querySelector('#srTotal').textContent = fmt(total);
+            const rows = srRows();
+            for (const r of rows) {
+                r.tr.querySelector('.sr-listed').textContent = fmt(r.listed);
+                r.tr.querySelector('.sr-disc').textContent = r.discount > 0 ? `-${fmt(r.discount)}` : fmt(0);
+                r.tr.querySelector('.sr-line').textContent = fmt(r.refund);
+            }
+            backdrop.querySelector('#srTotal').textContent = fmt(srRefund(rows));
         };
         backdrop.querySelectorAll('.sr-qty').forEach(inp => inp.addEventListener('input', recalcSr));
 
@@ -665,11 +679,8 @@
         backdrop.addEventListener('click', (e) => { if (e.target === backdrop) close(); });
 
         backdrop.querySelector('#srSubmit').addEventListener('click', async () => {
-            const retItems = [];
-            backdrop.querySelectorAll('.sr-qty').forEach(inp => {
-                const q = Math.max(0, Number(inp.value) || 0);
-                if (q > 0) retItems.push({ barcode: inp.dataset.bc, qty: q });
-            });
+            const rows = srRows().filter(r => r.qty > 0);
+            const retItems = rows.map(r => ({ barcode: r.line.barcode, line: r.line.line, qty: r.qty }));
             if (!retItems.length) {
                 return OkwUI.toast('Enter a return quantity for at least one item.', 'warning');
             }
@@ -683,6 +694,7 @@
                     body: JSON.stringify({
                         receipt_number: row.receipt_number,
                         items: retItems,
+                        expected_refund: srRefund(rows),
                         refund_method: backdrop.querySelector('#srMethod').value,
                         reason: backdrop.querySelector('#srReason').value.trim(),
                         approval_token: backdrop.querySelector('#srToken') ? backdrop.querySelector('#srToken').value.trim() : null

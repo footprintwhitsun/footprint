@@ -3,6 +3,8 @@ const router = express.Router();
 const bcrypt = require('bcryptjs');
 const crypto = require('crypto');
 const { pool, adminPool } = require('../db/pool');
+const figures = require('../services/figures');
+const returns = require('../services/returns');
 const { authenticateToken, requirePermission, requireRole, PAGE_ROLES, MANAGER_ROLES } = require('../middleware/auth');
 const { logActivity } = require('../services/audit');
 const { DEFAULT_BRANCH_NAME, resolveStockKey, toQty } = require('../services/branches');
@@ -1252,13 +1254,32 @@ router.post('/api/pos/checkout', authenticateToken, requirePermission('sales', '
     }
 });
 
+const PRIOR_RETURNS_SQL = `SELECT items, total_amount FROM transactions WHERE original_transaction_id = $1 AND is_return = true
+    AND LOWER(COALESCE(status, '')) NOT IN ('deleted', 'voided', 'cancelled') ORDER BY id`;
+
+// What can still be returned on a receipt: original price, share of the discount and refund for each line
+router.get('/api/pos/returns/quote', authenticateToken, async (req, res) => {
+    try {
+        const tenantId = req.user.tenant_id || 1;
+        const sale = (await pool.query('SELECT * FROM transactions WHERE receipt_number = $1 AND COALESCE(tenant_id, 1) = $2', [String(req.query.receipt_number || ''), tenantId])).rows[0];
+        if (!sale) return res.status(404).json({ message: 'Original receipt not found' });
+        if (sale.is_return) return res.status(400).json({ message: 'Cannot return a return receipt' });
+        if (!figures.isSaleStatus(sale.status)) return res.status(400).json({ message: 'Only a completed sale can be returned' });
+        const prior = (await pool.query(PRIOR_RETURNS_SQL, [sale.id])).rows;
+        res.json({ receipt_number: sale.receipt_number, ...returns.describe(sale, prior) });
+    } catch (err) {
+        console.error('GET /api/pos/returns/quote error:', err);
+        res.status(500).json({ message: 'Could not work out the refund' });
+    }
+});
+
 // 7. Verified POS Returns (enforces manager role or approval_token, original receipt quantities & prices)
 router.post('/api/pos/returns', authenticateToken, async (req, res) => {
     const client = await pool.connect();
     let released = false;
     try {
         await ensurePosPhase2Schema();
-        const { receipt_number, items = [], refund_method = 'cash', approval_token = null, reason = '' } = req.body;
+        const { receipt_number, items = [], refund_method = 'cash', approval_token = null, reason = '', expected_refund = null } = req.body;
         if (!receipt_number || !Array.isArray(items) || !items.length) {
             return res.status(400).json({ message: 'Receipt number and return items are required' });
         }
@@ -1291,50 +1312,35 @@ router.post('/api/pos/returns', authenticateToken, async (req, res) => {
             return res.status(400).json({ message: 'Cannot return a return receipt' });
         }
 
-        const origItems = Array.isArray(orig.items) ? orig.items : JSON.parse(orig.items || '[]');
-        const prevReturnsRes = await client.query(
-            'SELECT items FROM transactions WHERE original_transaction_id = $1 AND is_return = true AND LOWER(COALESCE(status, \'\')) <> \'deleted\'',
-            [orig.id]
-        );
-        const alreadyReturnedMap = new Map();
-        for (const rTx of prevReturnsRes.rows) {
-            const rItems = Array.isArray(rTx.items) ? rTx.items : JSON.parse(rTx.items || '[]');
-            for (const ri of rItems) {
-                alreadyReturnedMap.set(ri.barcode, (alreadyReturnedMap.get(ri.barcode) || 0) + Number(ri.qty || 0));
-            }
+        if (!figures.isSaleStatus(orig.status)) {
+            await client.query('ROLLBACK');
+            return res.status(400).json({ message: 'Only a completed sale can be returned' });
         }
 
-        let refundTotal = 0;
-        const verifiedReturnItems = [];
-        for (const it of items) {
-            const qty = Number(it.qty);
-            if (!it.barcode || !Number.isFinite(qty) || qty <= 0) {
-                await client.query('ROLLBACK');
-                return res.status(400).json({ message: 'Invalid return item or quantity' });
-            }
-            const origItem = origItems.find(oi => oi.barcode === it.barcode);
-            if (!origItem) {
-                await client.query('ROLLBACK');
-                return res.status(400).json({ message: `Item ${it.barcode} was not on receipt ${receipt_number}` });
-            }
-            const alreadyRet = alreadyReturnedMap.get(it.barcode) || 0;
-            if (alreadyRet + qty > Number(origItem.qty)) {
-                await client.query('ROLLBACK');
-                return res.status(400).json({ message: `Cannot return ${qty} of ${origItem.name} (only ${Number(origItem.qty) - alreadyRet} remaining)` });
-            }
-            const origPrice = Number(origItem.price);
-            refundTotal += origPrice * qty;
-            verifiedReturnItems.push({
-                barcode: origItem.barcode,
-                name: origItem.name,
-                qty,
-                unit_factor: Number(origItem.unit_factor || 1),
-                unit_cost: Number(origItem.unit_cost || 0),
-                price: origPrice
-            });
+        // The receipt row is locked, so two tills returning it at once are priced one after the other
+        const prior = (await client.query(PRIOR_RETURNS_SQL, [orig.id])).rows;
+        const plan = returns.planReturn(orig, prior, items);
+        const refundTotal = plan.refundTotal;
+        if (expected_refund !== null && expected_refund !== undefined && Math.abs(Number(expected_refund) - refundTotal) > 0.004) {
+            await client.query('ROLLBACK');
+            return res.status(409).json({ message: `The refund for this receipt is now GH₵ ${refundTotal.toFixed(2)}. Open the return again and check it.`, refund_total: refundTotal });
         }
+        const verifiedReturnItems = plan.lines.map(({ line, qty, listed, refund, discount }) => ({
+            barcode: line.item.barcode,
+            name: line.item.name,
+            qty,
+            unit_name: line.item.unit_name || line.item.unit || undefined,
+            unit_factor: Number(line.item.unit_factor || 1) || 1,
+            unit_cost: Number(line.item.unit_cost || 0),
+            price: line.price, // as sold
+            // how the refund was worked out, kept with the return
+            sale_line: line.index,
+            list_amount: listed,
+            discount,
+            refund_amount: refund,
+            line_total: refund
+        }));
 
-        refundTotal = Number(refundTotal.toFixed(2));
         if (refund_method === 'store_credit' && !orig.customer_id) {
             await client.query('ROLLBACK');
             return res.status(400).json({ message: 'Store credit refund requires a customer on the original sale' });
@@ -1380,7 +1386,14 @@ router.post('/api/pos/returns', authenticateToken, async (req, res) => {
 
         // Goods bought on credit and not yet paid for: the return first cancels what is still owed on that
         // sale. Only the part the customer really paid is handed back.
-        const debtCancelled = orig.customer_id ? Number(Math.min(refundTotal, Math.max(0, Number(orig.balance_due || 0))).toFixed(2)) : 0;
+        // Money paid on the customer's account since the sale counts as paid, oldest sale first.
+        let stillOwed = 0;
+        if (orig.customer_id && Number(orig.balance_due || 0) > 0) {
+            await client.query('SELECT id FROM customers WHERE id = $1 FOR UPDATE', [orig.customer_id]);
+            const owed = await client.query(`SELECT owed FROM (${figures.OWED_SQL}) o WHERE o.id = $1 AND o.customer_id = $2`, [orig.id, orig.customer_id]);
+            stillOwed = Math.max(0, Number(owed.rows[0]?.owed || 0));
+        }
+        const debtCancelled = Number(Math.min(refundTotal, stillOwed).toFixed(2));
         const moneyBack = Number((refundTotal - debtCancelled).toFixed(2));
         if (refund_method === 'store_credit' && orig.customer_id && moneyBack > 0) {
             await client.query(
@@ -1393,9 +1406,9 @@ router.post('/api/pos/returns', authenticateToken, async (req, res) => {
         const retRes = await client.query(
             `INSERT INTO transactions
                 (tenant_id, user_id, customer_id, customer_name, store_location, total_amount, original_total, current_total,
-                 payment_method, receipt_number, items, status, is_return, original_transaction_id, discount_approved_by, paid_amount)
-             VALUES ($1,$2,$3,$4,$5,$6,$6,$6,$7,$8,$9,'completed',true,$10,$11,$12) RETURNING *`,
-            [orig.tenant_id || req.user.tenant_id || 1, req.user.id || null, orig.customer_id, orig.customer_name, storeLoc, -refundTotal, moneyBack > 0 ? refund_method : 'credit', tempRetReceipt, JSON.stringify(verifiedReturnItems), orig.id, approverId, -moneyBack]
+                 payment_method, receipt_number, items, status, is_return, original_transaction_id, discount_approved_by, paid_amount, discount_amount, return_items)
+             VALUES ($1,$2,$3,$4,$5,$6,$6,$6,$7,$8,$9,'completed',true,$10,$11,$12,$13,$14) RETURNING *`,
+            [orig.tenant_id || req.user.tenant_id || 1, req.user.id || null, orig.customer_id, orig.customer_name, storeLoc, -refundTotal, moneyBack > 0 || !debtCancelled ? refund_method : 'credit', tempRetReceipt, JSON.stringify(verifiedReturnItems), orig.id, approverId, -moneyBack, plan.discountTotal, JSON.stringify(verifiedReturnItems)]
         );
         if (debtCancelled > 0) {
             await client.query(
@@ -1449,14 +1462,16 @@ router.post('/api/pos/returns', authenticateToken, async (req, res) => {
             customer_name: orig.customer_name || 'Walk-in',
             store_location: storeLoc,
             refund_total: refundTotal,
+            discount_share: plan.discountTotal,
             refund_method,
             reason,
             item_count: verifiedReturnItems.length,
-            items_removed: verifiedReturnItems.map(it => ({ barcode: it.barcode, name: it.name, qty: it.qty, price: it.price, line_total: Number((it.price * it.qty).toFixed(2)) }))
+            items_removed: verifiedReturnItems.map(it => ({ barcode: it.barcode, name: it.name, qty: it.qty, price: it.price, discount: it.discount, line_total: it.refund_amount }))
         });
-        res.status(201).json({ success: true, return_transaction: retRes.rows[0], refund_total: refundTotal, debt_cancelled: debtCancelled, money_back: moneyBack });
+        res.status(201).json({ success: true, return_transaction: retRes.rows[0], refund_total: refundTotal, discount_total: plan.discountTotal, debt_cancelled: debtCancelled, money_back: moneyBack });
     } catch (err) {
         if (!released) await client.query('ROLLBACK').catch(() => {});
+        if (err instanceof returns.ReturnError) return res.status(err.status).json({ message: err.message });
         console.error('POST /api/pos/returns error:', err);
         res.status(500).json({ message: 'Return failed: ' + err.message });
     } finally {

@@ -23,7 +23,7 @@
     <script src="offline-queue.js"></script>
     <script src="auth-guard.js"></script>
     <link rel="stylesheet" href="/tokens.css">
-    <script src="/ui-components.js?v=41"></script>
+    <script src="/ui-components.js?v=42"></script>
     <script src="/pos-upgrade.js?v=35"></script>
     <script>
         (function () {
@@ -3836,10 +3836,18 @@
 
                 console.log('Original transaction items:', items);
 
+                // What each line can still give back, after its share of the sale's discount and earlier returns
+                const quoteRes = await fetch('/api/pos/returns/quote?receipt_number=' + encodeURIComponent(transaction.receipt_number), { headers: parkedAuthHeaders(), credentials: 'include' });
+                const quote = await quoteRes.json().catch(() => ({}));
+                if (!quoteRes.ok) return notify(quote.message || 'This receipt cannot be returned', 'error');
+                if (!quote.lines.some(l => l.remaining_qty > 0)) return notify(`Everything on receipt ${transaction.receipt_number} has already been returned`, 'warning');
+
                 // For returns, use the original transaction data directly
                 // This ensures we get the exact product that was sold, not just any product with the same barcode
-                const returnItems = items.map((item) => {
+                const returnItems = items.map((item, saleLine) => {
                     return {
+                        returnLine: quote.lines[saleLine],
+                        returnCap: quote.refundable,
                         id: item.id, // Use the original product ID
                         barcode: item.barcode,
                         name: item.name, // Use the original product name
@@ -3849,7 +3857,7 @@
                         selling_unit: item.selling_unit || 'Each',
                         packaging_unit: item.packaging_unit || 'Each',
                         items_per_package: item.items_per_package || 1,
-                        qty: item.qty,
+                        qty: quote.lines[saleLine].remaining_qty,
                         originalQty: item.qty, // Store original quantity
                         originalPrice: item.price,
                         returnMode: true,
@@ -3859,7 +3867,7 @@
                         originalMethod: String(transaction.payment_method || 'cash').toLowerCase(),
                         originalCustomer: transaction.customer_id || null
                     };
-                });
+                }).filter(item => item.returnLine.remaining_qty > 0);
 
                 // Add all items to cart
                 cart = returnItems;
@@ -3979,14 +3987,24 @@
             back.setAttribute('role', 'dialog');
             back.setAttribute('aria-modal', 'true');
             back.innerHTML = `
-                <div class="okw-card" style="width:100%;max-width:480px;max-height:calc(100vh - 32px);overflow:auto;padding:18px 20px;box-sizing:border-box;">
+                <div class="okw-card" style="width:100%;max-width:640px;max-height:calc(100vh - 32px);overflow:auto;padding:18px 20px;box-sizing:border-box;">
                     <h3 style="margin:0 0 4px;font-size:16px;">Return items</h3>
                     <p style="margin:0 0 12px;font-size:12.5px;color:#64748b;">Receipt ${esc(first.originalReceipt)}</p>
-                    ${items.map((it, i) => `
-                        <label style="display:flex;align-items:center;gap:10px;padding:7px 0;border-top:1px solid #e2e8f0;font-size:13px;">
-                            <span style="flex:1;">${esc(it.name)}<br><small style="color:#64748b;">Sold ${Number(it.originalQty)} at ${formatCurrency(it.originalPrice)}</small></span>
-                            <input type="number" class="okw-input rt-qty" data-i="${i}" min="0" max="${Number(it.originalQty)}" step="any" value="${Number(it.originalQty)}" aria-label="Quantity to return" style="width:90px;">
-                        </label>`).join('')}
+                    <div style="overflow-x:auto;">
+                    <table data-no-table-tools="1" data-no-pagination="1" style="width:100%;border-collapse:collapse;font-size:13px;">
+                        <thead><tr style="font-size:11px;color:#64748b;">
+                            <th style="text-align:left;padding:6px 4px;">Item</th><th style="text-align:center;padding:6px 4px;">Return qty</th>
+                            <th style="text-align:right;padding:6px 4px;">Original price</th><th style="text-align:right;padding:6px 4px;">Discount share</th><th style="text-align:right;padding:6px 4px;">Refund</th>
+                        </tr></thead>
+                        <tbody>${items.map((it, i) => {
+                            const l = it.returnLine;
+                            return `<tr style="border-top:1px solid #e2e8f0;" data-rt-row="${i}">
+                            <td style="padding:7px 4px;">${esc(it.name)}<br><small style="color:#64748b;">Sold ${l.sold_qty} at ${formatCurrency(l.price)}${l.returned_qty > 0 ? `, ${l.returned_qty} already returned` : ''}</small></td>
+                            <td style="padding:7px 4px;text-align:center;"><input type="number" class="okw-input rt-qty" data-i="${i}" min="0" max="${l.remaining_qty}" step="any" value="${l.remaining_qty}" aria-label="Quantity of ${esc(it.name)} to return" style="width:78px;text-align:center;"></td>
+                            <td style="padding:7px 4px;text-align:right;" class="rt-listed"></td><td style="padding:7px 4px;text-align:right;" class="rt-disc"></td><td style="padding:7px 4px;text-align:right;font-weight:700;" class="rt-refund"></td>
+                        </tr>`; }).join('')}</tbody>
+                    </table>
+                    </div>
                     <label style="display:block;font-size:12.5px;font-weight:600;margin-top:12px;">Give the money back by
                         <select id="rtMethod" class="okw-select" style="width:100%;margin-top:4px;">${methods.map(([v, l]) => `<option value="${v}"${v === first.originalMethod ? ' selected' : ''}>${l}</option>`).join('')}</select>
                     </label>
@@ -3996,7 +4014,11 @@
                     ${isManager ? '' : `<label style="display:block;font-size:12.5px;font-weight:600;margin-top:10px;">Manager approval code
                         <input type="text" id="rtToken" class="okw-input" autocomplete="off" style="width:100%;margin-top:4px;box-sizing:border-box;">
                     </label>`}
-                    <div style="display:flex;justify-content:space-between;margin:14px 0;font-size:14px;font-weight:700;"><span>Total returned</span><span id="rtTotal"></span></div>
+                    <div style="margin:14px 0;font-size:13px;">
+                        <div style="display:flex;justify-content:space-between;"><span>Original price</span><span id="rtListed"></span></div>
+                        <div style="display:flex;justify-content:space-between;"><span>Less share of discount</span><span id="rtDisc"></span></div>
+                        <div style="display:flex;justify-content:space-between;font-size:15px;font-weight:700;margin-top:4px;"><span>Refund</span><span id="rtTotal"></span></div>
+                    </div>
                     <div style="display:flex;justify-content:flex-end;gap:8px;">
                         <button type="button" id="rtCancel" class="okw-btn okw-btn-outline">Cancel</button>
                         <button type="button" id="rtSave" class="okw-btn okw-btn-primary">Process return</button>
@@ -4006,15 +4028,29 @@
             const $ = (q) => back.querySelector(q);
             const chosen = () => [...back.querySelectorAll('.rt-qty')].map(inp => {
                 const it = items[Number(inp.dataset.i)];
-                return { barcode: it.barcode, qty: Math.max(0, Math.min(Number(it.originalQty), Number(inp.value) || 0)), price: Number(it.originalPrice) || 0 };
-            }).filter(r => r.qty > 0);
-            const total = () => { $('#rtTotal').textContent = formatCurrency(chosen().reduce((t, r) => t + r.qty * r.price, 0)); };
+                const qty = Math.max(0, Math.min(it.returnLine.remaining_qty, Number(inp.value) || 0));
+                return { barcode: it.barcode, line: it.returnLine.line, qty, row: inp.closest('tr'), ...OkwUI.returnLineFigures(it.returnLine, qty) };
+            });
+            // never more than what is left of the amount paid for this receipt
+            const refundOf = (rows) => Math.min(Number(first.returnCap), Number(rows.reduce((t, r) => t + r.refund, 0).toFixed(2)));
+            const total = () => {
+                const rows = chosen();
+                for (const r of rows) {
+                    r.row.querySelector('.rt-listed').textContent = formatCurrency(r.listed);
+                    r.row.querySelector('.rt-disc').textContent = r.discount > 0 ? `-${formatCurrency(r.discount)}` : formatCurrency(0);
+                    r.row.querySelector('.rt-refund').textContent = formatCurrency(r.refund);
+                }
+                const listed = rows.reduce((t, r) => t + r.listed, 0);
+                $('#rtListed').textContent = formatCurrency(listed);
+                $('#rtDisc').textContent = `-${formatCurrency(Math.max(0, listed - refundOf(rows)))}`;
+                $('#rtTotal').textContent = formatCurrency(refundOf(rows));
+            };
             back.querySelectorAll('.rt-qty').forEach(inp => inp.addEventListener('input', total));
             total();
             const close = () => back.remove();
             $('#rtCancel').onclick = close;
             $('#rtSave').onclick = async () => {
-                const list = chosen();
+                const list = chosen().filter(r => r.qty > 0);
                 if (!list.length) return notify('Enter a quantity for at least one item', 'error');
                 const btn = $('#rtSave');
                 btn.disabled = true;
@@ -4026,7 +4062,8 @@
                         credentials: 'include',
                         body: JSON.stringify({
                             receipt_number: first.originalReceipt,
-                            items: list.map(({ barcode, qty }) => ({ barcode, qty })),
+                            items: list.map(({ barcode, qty, line }) => ({ barcode, qty, line })),
+                            expected_refund: refundOf(list),
                             refund_method: $('#rtMethod').value,
                             reason: $('#rtReason').value.trim(),
                             approval_token: $('#rtToken') ? $('#rtToken').value.trim() : null
@@ -4721,7 +4758,7 @@
                 displaySubtotal += itemTotal;
 
                 if (isReturnMode && item.selectedForReturn) {
-                    refundTotal += (item.originalQty - item.qty) * item.price;
+                    refundTotal = Math.min(Number(item.returnCap), refundTotal + Number(item.returnLine.refundable || 0));
                 }
 
                 const hasPromo = item.promoCode ? 'has-promo' : '';
@@ -4797,7 +4834,8 @@
             });
             cartItems.innerHTML = itemsHtml;
 
-            const discount = Math.min(displaySubtotal, (displaySubtotal * discountRate) + (Number(flatDiscount) || 0));
+            const discount = isReturnMode ? Math.max(0, displaySubtotal - cart.reduce((t, i) => t + Number((i.returnLine && i.returnLine.refundable) || 0), 0))
+                : Math.min(displaySubtotal, (displaySubtotal * discountRate) + (Number(flatDiscount) || 0));
             const taxable = Math.max(0, displaySubtotal - discount);
 
             // Calculate Taxes dynamically
