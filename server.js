@@ -5497,10 +5497,12 @@ app.get(['/transactions/all', '/api/transactions'], authenticateToken, async (re
              CASE WHEN u.id IS NOT NULL THEN COALESCE(u.name, u.username, 'Staff') || ' (@' || COALESCE(u.username, SPLIT_PART(u.email, '@', 1)) || ' · ' || UPPER(COALESCE(u.role, 'staff')) || ')' ELSE NULL END as cashier_name,
              COALESCE(u.name, u.username, 'Staff') as added_by_name,
              u.username as cashier_username, u.role as cashier_role,
-             COALESCE(c.phone, '') as customer_phone
+             COALESCE(c.phone, '') as customer_phone,
+             COALESCE(o.owed, 0) AS owed_now
              FROM transactions t 
              LEFT JOIN users u ON t.user_id = u.id
              LEFT JOIN customers c ON t.customer_id = c.id
+             LEFT JOIN (${figures.OWED_SQL}) o ON o.id = t.id
              WHERE t.status IN ('completed', 'part-paid') AND COALESCE(t.tenant_id, 1) = $1`;
 
         const params = [tenantId];
