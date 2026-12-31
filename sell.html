@@ -55,6 +55,11 @@
         .okw-act-tbl thead th { background: var(--frame, #f8fafc); color: var(--muted, #475569); font-size: 10.5px !important; font-weight: 700; border-bottom: 1px solid var(--edge-strong, #cbd5e1); white-space: nowrap; }
         .okw-act-tbl th.okw-act-fit, .okw-act-tbl td.okw-act-fit { width: 1%; white-space: nowrap; }
         .okw-act-pill { display: inline-block; padding: 1px 6px; border-radius: 999px; font-size: 10.5px; font-weight: 700; line-height: 1.3; white-space: nowrap; }
+        /* Columns as wide as their data: long headings go on two lines instead of pushing the columns apart */
+        @media (min-width: 761px) {
+            #sell-tbl table th, #sell-tbl table td { padding-left: 6px !important; padding-right: 6px !important; }
+            #sell-tbl table th { white-space: normal !important; line-height: 1.2; vertical-align: bottom; }
+        }
         #sell-tbl td[data-label="Activity"] { padding-top: 4px !important; padding-bottom: 4px !important; white-space: nowrap; }
         @media (max-width: 1040px) { .as-grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
         @media (max-width: 760px) { .as-grid-4, .as-grid-3, .as-grid-2 { grid-template-columns: 1fr; } }
