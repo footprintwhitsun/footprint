@@ -1679,6 +1679,8 @@
                         t.customer = { id: h.customer_id || null, name: h.customer_name };
                     }
                     pushTabStateToTill(t);
+                    // remember which draft this is, so it leaves the list once it is sold
+                    window.okwActiveDraft = { id: Number(h.id), ref: h.label || ('Draft #' + h.id) };
                     renderAll();
                     OkwUI.toast(`Draft "${h.label || ('#' + h.id)}" loaded into POS`, 'success');
                     try {

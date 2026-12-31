@@ -120,14 +120,17 @@ const requireRole = (allowedRoles) => (req, res, next) => {
     next();
 };
 
+const ROLE_ALIASES = { cashier: 'teller', store_manager: 'manager' };
 const requirePermission = (moduleKey, action) => async (req, res, next) => {
     const role = (req.user?.role || '').toLowerCase().trim().replace(/[\s-]+/g, '_');
     if (role === 'super_admin' || role === 'ceo' || role === 'admin') return next();
     try {
         if (pool) {
             const r = await pool.query(
-                'SELECT permissions FROM roles WHERE LOWER(slug) = $1 AND tenant_id = $2 LIMIT 1',
-                [role, req.user.tenant_id || 1]
+                // "cashier" and "store_manager" have no row of their own unless one was created: they do the
+                // same job as teller and manager, so use that row instead of refusing them
+                'SELECT permissions FROM roles WHERE LOWER(slug) IN ($1, $3) AND tenant_id = $2 ORDER BY (LOWER(slug) = $1) DESC LIMIT 1',
+                [role, req.user.tenant_id || 1, ROLE_ALIASES[role] || role]
             );
             if (r.rows.length > 0) {
                 const perms = r.rows[0].permissions || {};
@@ -145,6 +148,8 @@ const requirePermission = (moduleKey, action) => async (req, res, next) => {
         }
     }
     if (MANAGER_ROLES.includes(role)) return next();
+    // roles not set up yet: till staff can still sell and quote, as the default Teller role allows
+    if (['cashier', 'teller'].includes(role) && ['sales', 'quotations'].includes(moduleKey) && ['view', 'create'].includes(action)) return next();
     return res.status(403).json({ message: `Permission denied: ${moduleKey}.${action}` });
 };
 

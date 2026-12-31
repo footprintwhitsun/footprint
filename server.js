@@ -3126,54 +3126,30 @@ app.post('/api/shifts/open', authenticateToken, async (req, res) => {
     }
 });
 
+// Same figures as Register Details, so no two screens can disagree about the cash in the drawer
 app.get('/api/shifts/summary', authenticateToken, async (req, res) => {
     if (!req.user) return res.status(401).json({ message: 'Not authenticated' });
-
     try {
-        // Get active shift
-        const shiftRes = await pool.query(
-            "SELECT * FROM shifts WHERE user_id = $1 AND end_time IS NULL",
-            [req.user.id]
-        );
-
-        if (shiftRes.rows.length === 0) {
-            return res.status(404).json({ message: 'No active shift found' });
-        }
-
-        const shift = shiftRes.rows[0];
-
-        // Calculate sales for this shift
-        const salesRes = await pool.query(
-            `SELECT payment_method, COALESCE(SUM(total_amount), 0) as total 
-             FROM transactions 
-             WHERE user_id = $1 AND created_at >= $2 AND status = 'completed'
-             GROUP BY payment_method`,
-            [req.user.id, shift.start_time]
-        );
-
-        let cashSales = 0;
-        let momoSales = 0;
-        let cardSales = 0;
-
-        salesRes.rows.forEach(row => {
-            const method = (row.payment_method || '').toLowerCase();
-            const amount = parseFloat(row.total);
-            if (method === 'cash') cashSales += amount;
-            else if (method === 'momo' || method.includes('mobile')) momoSales += amount;
-            else if (method === 'card') cardSales += amount;
+        const open = await pool.query('SELECT 1 FROM shifts WHERE user_id = $1 AND end_time IS NULL', [req.user.id]);
+        if (!open.rows.length) return res.status(404).json({ message: 'No active shift found' });
+        let code = 200, rd = null;
+        await registerDetails({ user: req.user, query: {} }, { status(c) { code = c; return this; }, json(d) { rd = d; return this; } });
+        if (code !== 200 || !rd) return res.status(500).json({ message: 'Server error' });
+        const by = (test) => rd.payments_collected.filter(p => test(String(p.method))).reduce((t, p) => t + p.amount, 0);
+        res.json({
+            startCash: rd.cash_drawer.opening_balance,
+            cashSales: rd.cash_drawer.cash_sales,
+            momoSales: by(m => m.startsWith('momo') || m.includes('mobile')),
+            cardSales: by(m => m === 'card'),
+            expectedCash: rd.cash_drawer.expected_cash
         });
-
-        const startCash = parseFloat(shift.start_cash || 0);
-        const expectedCash = startCash + cashSales;
-
-        res.json({ startCash, cashSales, momoSales, cardSales, expectedCash });
     } catch (err) {
         console.error(err);
         res.status(500).json({ message: 'Server error' });
     }
 });
 
-app.get('/api/shifts/register-details', authenticateToken, async (req, res) => {
+async function registerDetails(req, res) {
     if (!req.user) return res.status(401).json({ message: 'Not authenticated' });
     const tenantId = req.user.tenant_id || 1;
     try {
@@ -3223,7 +3199,9 @@ app.get('/api/shifts/register-details', authenticateToken, async (req, res) => {
             const pm = String(t.payment_method || 'cash').toLowerCase();
             if (isRet) {
                 totalRefund += amt;
-                if (pm === 'cash') cashRefunds += amt;
+                // paid_amount on a return is the money handed back; the rest cancelled a debt. Older returns have none.
+                const back = Math.abs(Number(t.paid_amount || 0));
+                if (pm === 'cash') cashRefunds += back > 0 ? back : amt;
             } else {
                 grossSales += amt;
                 const due = Math.max(0, Number(t.balance_due || 0));
@@ -3280,8 +3258,9 @@ app.get('/api/shifts/register-details', authenticateToken, async (req, res) => {
             const dpRes = await pool.query(
                 `SELECT amount, payment_method, transaction_id
                  FROM credit_sale_payments
-                 WHERE tenant_id = $1 AND paid_at >= $2::timestamptz AND paid_at <= $3::timestamptz`,
-                [tenantId, startTime, endTime]
+                 WHERE tenant_id = $1 AND paid_at >= $2::timestamptz AND paid_at <= $3::timestamptz
+                   AND received_by = $4`,
+                [tenantId, startTime, endTime, targetUserId]
             );
             for (const dp of dpRes.rows) {
                 const a = Number(dp.amount || 0);
@@ -3291,7 +3270,18 @@ app.get('/api/shifts/register-details', authenticateToken, async (req, res) => {
             }
         } catch (_) {}
 
-        // Cash expenses in this shift window
+        // Debt payments taken on the Customers page by this user
+        try {
+            const cpRes = await pool.query(
+                `SELECT COALESCE(SUM(amount), 0) AS total FROM customer_payments
+                 WHERE COALESCE(tenant_id, 1) = $1 AND payment_date >= $2::timestamptz AND payment_date <= $3::timestamptz
+                   AND recorded_by = $4 AND LOWER(COALESCE(payment_method, 'cash')) = 'cash'`,
+                [tenantId, startTime, endTime, targetUserId]
+            );
+            cashDuePayments += Number(cpRes.rows[0]?.total || 0);
+        } catch (_) {}
+
+        // Cash expenses recorded by this user in this shift window (other tills have their own drawers)
         let cashExpenses = 0;
         try {
             const exRes = await pool.query(
@@ -3299,8 +3289,9 @@ app.get('/api/shifts/register-details', authenticateToken, async (req, res) => {
                  FROM expenses
                  WHERE COALESCE(tenant_id, 1) = $1
                    AND created_at >= $2::timestamptz AND created_at <= $3::timestamptz
+                   AND created_by = $4
                    AND LOWER(COALESCE(payment_method, 'cash')) = 'cash'`,
-                [tenantId, startTime, endTime]
+                [tenantId, startTime, endTime, targetUserId]
             );
             cashExpenses = Number(exRes.rows[0]?.total || 0);
         } catch (_) {}
@@ -3389,7 +3380,8 @@ app.get('/api/shifts/register-details', authenticateToken, async (req, res) => {
         console.error('GET /api/shifts/register-details error:', err);
         res.status(500).json({ message: 'Failed to load register details' });
     }
-});
+}
+app.get('/api/shifts/register-details', authenticateToken, registerDetails);
 
 app.post('/api/shifts/close', authenticateToken, async (req, res) => {
     if (!req.user) return res.status(401).json({ message: 'Not authenticated' });
@@ -10531,10 +10523,14 @@ app.post('/api/transactions', authenticateToken, async (req, res) => {
         if (!originalTransactionId) {
             return res.status(400).json({ message: 'Returns must reference an original transaction' });
         }
+        // Returns go through /api/pos/returns, which checks what was sold and what was already returned.
+        // Only a till page opened before that change still sends them here.
+        return res.status(400).json({ message: 'Refresh the till page, then process the return again.' });
     }
 
     try {
         const client = await pool.connect();
+        let released = false;
         try {
             await client.query('BEGIN');
 
@@ -10594,10 +10590,14 @@ app.post('/api/transactions', authenticateToken, async (req, res) => {
             for (const item of items) {
                 const qty = Number(item.qty);
                 if (!item.barcode || !Number.isFinite(qty) || qty <= 0) {
-                    throw new Error('Each item must have a valid barcode and positive quantity');
+                    await client.query('ROLLBACK');
+                    return res.status(400).json({ message: 'Each item must have a valid barcode and positive quantity' });
                 }
                 const pRes = await client.query('SELECT * FROM products WHERE barcode = $1 AND COALESCE(tenant_id, 1) = $2 FOR UPDATE', [item.barcode, tenantId]);
-                if (pRes.rows.length === 0) throw new Error(`Product ${item.barcode} not found`);
+                if (pRes.rows.length === 0) {
+                    await client.query('ROLLBACK');
+                    return res.status(400).json({ message: `Product ${item.name || item.barcode} is no longer in the system. Remove it and add it again.` });
+                }
                 const prod = pRes.rows[0];
                 if (!isReturn) {
                     const totalAvail = Number(prod.stock || 0);
@@ -10811,7 +10811,7 @@ app.post('/api/transactions', authenticateToken, async (req, res) => {
                 // Resolve canonical branch name for POS user
                 let storeLoc = req.user.store_location || DEFAULT_BRANCH_NAME;
                 const branchRes = await client.query('SELECT id, name FROM branches WHERE name = $1 OR location = $1', [storeLoc]);
-                let branchId = req.user.store_id || (await mainBranchId(pool, req.user.tenant_id || 1));
+                let branchId = req.user.store_id || (await mainBranchId(client, req.user.tenant_id || 1));
 
                 if (branchRes.rows.length > 0) {
                     storeLoc = branchRes.rows[0].name;
@@ -10822,7 +10822,9 @@ app.post('/api/transactions', authenticateToken, async (req, res) => {
                 // Process in a fixed product order: two carts touching the same products in
                 // opposite orders would otherwise take the batch row locks in conflicting
                 // sequence and deadlock (40P01).
-                const saleItems = [...items].sort((a, b) => String(a.id || a.barcode).localeCompare(String(b.id || b.barcode)));
+                // verifiedItems carries the server's own product id: carts loaded from a draft or quotation have none,
+                // and stock was silently left untouched for them.
+                const saleItems = [...verifiedItems].sort((a, b) => String(a.id || a.barcode).localeCompare(String(b.id || b.barcode)));
                 for (const item of saleItems) {
                     // Deduct from total stock and specific location using product ID (not barcode)
                     // This prevents affecting other products sharing the same barcode
@@ -10875,7 +10877,7 @@ app.post('/api/transactions', authenticateToken, async (req, res) => {
                 );
 
                 // Update branch specific usage
-                const branchId = req.user.store_id || (await mainBranchId(pool, req.user.tenant_id || 1));
+                const branchId = req.user.store_id || (await mainBranchId(client, req.user.tenant_id || 1));
                 await client.query(`
                     INSERT INTO promotion_usage (promotion_code, branch_id, total_discounted)
                     VALUES ($1, $2, $3)
@@ -10894,6 +10896,10 @@ app.post('/api/transactions', authenticateToken, async (req, res) => {
             }
 
             await client.query('COMMIT');
+            // Give the connection back before anything else needs one. Holding it while the activity log waits
+            // for a second connection made busy tills block each other.
+            client.release();
+            released = true;
 
             // Log appropriate activity with full itemized breakdown
             const mappedItems = verifiedItems.map(it => ({
@@ -10938,10 +10944,10 @@ app.post('/api/transactions', authenticateToken, async (req, res) => {
                 balanceDue: computedBalanceDue
             });
         } catch (e) {
-            await client.query('ROLLBACK');
+            if (!released) await client.query('ROLLBACK').catch(() => { });
             throw e;
         } finally {
-            client.release();
+            if (!released) client.release();
         }
     } catch (err) {
         console.error('Transaction error:', err);

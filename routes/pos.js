@@ -215,7 +215,8 @@ router.get('/api/pos/search', authenticateToken, async (req, res) => {
             params.push(`%${q}%`);
             params.push(q);
             where += ` AND (LOWER(name) LIKE LOWER($2) OR LOWER(COALESCE(brand,'')) LIKE LOWER($2) OR LOWER(barcode) LIKE LOWER($2) OR LOWER(COALESCE(category,'')) LIKE LOWER($2))`;
-            orderClause = 'CASE WHEN COALESCE(stock, 0) > 0 THEN 0 ELSE 1 END, CASE WHEN LOWER(barcode) = LOWER($3) THEN 0 ELSE 1 END, name ASC';
+            // the exact barcode always comes first, even when out of stock, so the limit can never cut it off
+            orderClause = 'CASE WHEN LOWER(TRIM(barcode)) = LOWER($3) THEN 0 ELSE 1 END, CASE WHEN COALESCE(stock, 0) > 0 THEN 0 ELSE 1 END, name ASC';
         }
         params.push(limit);
 
@@ -836,6 +837,7 @@ router.post('/api/pos/quotations/:id/convert', authenticateToken, async (req, re
 // 6. Hardened Split-Payment Checkout (Server-Authoritative Prices, Credit & Stock)
 router.post('/api/pos/checkout', authenticateToken, requirePermission('sales', 'create'), async (req, res) => {
     const client = await pool.connect();
+    let released = false;
     try {
         await ensurePosPhase2Schema();
         const {
@@ -932,6 +934,7 @@ router.post('/api/pos/checkout', authenticateToken, requirePermission('sales', '
         }
 
         // Server-authoritative item lookup & price calculation
+        const userRole = (req.user.role || '').toLowerCase();
         const verifiedItems = [];
         let itemsSubtotal = 0;
         for (const it of items) {
@@ -993,7 +996,6 @@ router.post('/api/pos/checkout', authenticateToken, requirePermission('sales', '
             return res.status(400).json({ message: 'Invalid discount amount' });
         }
 
-        const userRole = (req.user.role || '').toLowerCase();
         const roleCapPct = (userRole === 'super_admin' || userRole === 'ceo' || userRole === 'admin') ? 100
             : (MANAGER_ROLES.includes(userRole) ? 20 : 5);
         const discountPct = itemsSubtotal > 0 ? (requestedDiscount / itemsSubtotal) * 100 : 0;
@@ -1202,6 +1204,8 @@ router.post('/api/pos/checkout', authenticateToken, requirePermission('sales', '
         }
 
         await client.query('COMMIT');
+        client.release();
+        released = true;
         // The sale is saved at this point: a failure while writing the activity log must not
         // tell the till "Checkout failed", or the cashier rings the same sale up twice.
         await Promise.resolve().then(() => logActivity(req, 'POS_SALE_COMPLETED', {
@@ -1243,13 +1247,14 @@ router.post('/api/pos/checkout', authenticateToken, requirePermission('sales', '
         console.error('POST /api/pos/checkout error:', err);
         res.status(500).json({ message: 'Checkout failed: ' + err.message });
     } finally {
-        client.release();
+        if (!released) client.release();
     }
 });
 
 // 7. Verified POS Returns (enforces manager role or approval_token, original receipt quantities & prices)
 router.post('/api/pos/returns', authenticateToken, async (req, res) => {
     const client = await pool.connect();
+    let released = false;
     try {
         await ensurePosPhase2Schema();
         const { receipt_number, items = [], refund_method = 'cash', approval_token = null, reason = '' } = req.body;
@@ -1260,7 +1265,7 @@ router.post('/api/pos/returns', authenticateToken, async (req, res) => {
         const role = (req.user.role || '').toLowerCase();
         let approverId = null;
         if (!MANAGER_ROLES.includes(role)) {
-            const approval = await consumeApprovalToken(pool, approval_token, null, req.user.tenant_id || 1);
+            const approval = await consumeApprovalToken(client, approval_token, null, req.user.tenant_id || 1);
             if (!approval) {
                 return res.status(403).json({ message: 'Returns require Manager role or valid Manager PIN approval' });
             }
@@ -1371,10 +1376,14 @@ router.post('/api/pos/returns', authenticateToken, async (req, res) => {
             );
         }
 
-        if (refund_method === 'store_credit' && orig.customer_id) {
+        // Goods bought on credit and not yet paid for: the return first cancels what is still owed on that
+        // sale. Only the part the customer really paid is handed back.
+        const debtCancelled = orig.customer_id ? Number(Math.min(refundTotal, Math.max(0, Number(orig.balance_due || 0))).toFixed(2)) : 0;
+        const moneyBack = Number((refundTotal - debtCancelled).toFixed(2));
+        if (refund_method === 'store_credit' && orig.customer_id && moneyBack > 0) {
             await client.query(
                 'UPDATE customers SET store_credit = COALESCE(store_credit, 0) + $1 WHERE id = $2 AND COALESCE(tenant_id, 1) = $3',
-                [refundTotal, orig.customer_id, tenantId]
+                [moneyBack, orig.customer_id, tenantId]
             );
         }
 
@@ -1382,10 +1391,33 @@ router.post('/api/pos/returns', authenticateToken, async (req, res) => {
         const retRes = await client.query(
             `INSERT INTO transactions
                 (tenant_id, user_id, customer_id, customer_name, store_location, total_amount, original_total, current_total,
-                 payment_method, receipt_number, items, status, is_return, original_transaction_id, discount_approved_by)
-             VALUES ($1,$2,$3,$4,$5,$6,$6,$6,$7,$8,$9,'completed',true,$10,$11) RETURNING *`,
-            [orig.tenant_id || req.user.tenant_id || 1, req.user.id || null, orig.customer_id, orig.customer_name, storeLoc, -refundTotal, refund_method, tempRetReceipt, JSON.stringify(verifiedReturnItems), orig.id, approverId]
+                 payment_method, receipt_number, items, status, is_return, original_transaction_id, discount_approved_by, paid_amount)
+             VALUES ($1,$2,$3,$4,$5,$6,$6,$6,$7,$8,$9,'completed',true,$10,$11,$12) RETURNING *`,
+            [orig.tenant_id || req.user.tenant_id || 1, req.user.id || null, orig.customer_id, orig.customer_name, storeLoc, -refundTotal, moneyBack > 0 ? refund_method : 'credit', tempRetReceipt, JSON.stringify(verifiedReturnItems), orig.id, approverId, -moneyBack]
         );
+        if (debtCancelled > 0) {
+            await client.query(
+                `UPDATE transactions SET balance_due = GREATEST(0, COALESCE(balance_due, 0) - $1),
+                        status = CASE WHEN COALESCE(balance_due, 0) - $1 <= 0.009 THEN 'completed' ELSE status END
+                 WHERE id = $2 AND COALESCE(tenant_id, 1) = $3`,
+                [debtCancelled, orig.id, tenantId]
+            );
+            const cu = await client.query(
+                'UPDATE customers SET current_balance = GREATEST(0, COALESCE(current_balance, 0) - $1) WHERE id = $2 AND COALESCE(tenant_id, 1) = $3 RETURNING current_balance',
+                [debtCancelled, orig.customer_id, tenantId]
+            );
+            await runOptional(client, 'sp_ret_credit_sale', () => client.query(
+                `UPDATE credit_sales SET balance_due = GREATEST(0, balance_due - $1),
+                        payment_status = CASE WHEN balance_due - $1 <= 0.009 THEN 'Paid' ELSE payment_status END
+                 WHERE transaction_id = $2 AND tenant_id = $3`,
+                [debtCancelled, orig.id, tenantId]
+            ));
+            await runOptional(client, 'sp_ret_ledger', () => client.query(
+                `INSERT INTO customer_ledger (customer_id, date, description, type, debit, credit, balance, transaction_id)
+                 VALUES ($1, NOW(), $2, 'RETURN', 0, $3, $4, $5)`,
+                [orig.customer_id, `Credit Return - ${orig.receipt_number}`, debtCancelled, cu.rows[0]?.current_balance ?? 0, retRes.rows[0].id]
+            ));
+        }
         const retReceipt = 'REF' + String(retRes.rows[0].id).padStart(6, '0');
         await client.query('UPDATE transactions SET receipt_number = $1 WHERE id = $2', [retReceipt, retRes.rows[0].id]);
         retRes.rows[0].receipt_number = retReceipt;
@@ -1406,6 +1438,8 @@ router.post('/api/pos/returns', authenticateToken, async (req, res) => {
             [origTotalNum, nextCurrentTotal, orig.id, tenantId]
         );
         await client.query('COMMIT');
+        client.release();
+        released = true;
 
         await logActivity(req, 'POS_RETURN_PROCESSED', {
             original_receipt: receipt_number,
@@ -1418,13 +1452,13 @@ router.post('/api/pos/returns', authenticateToken, async (req, res) => {
             item_count: verifiedReturnItems.length,
             items_removed: verifiedReturnItems.map(it => ({ barcode: it.barcode, name: it.name, qty: it.qty, price: it.price, line_total: Number((it.price * it.qty).toFixed(2)) }))
         });
-        res.status(201).json({ success: true, return_transaction: retRes.rows[0], refund_total: refundTotal });
+        res.status(201).json({ success: true, return_transaction: retRes.rows[0], refund_total: refundTotal, debt_cancelled: debtCancelled, money_back: moneyBack });
     } catch (err) {
-        await client.query('ROLLBACK').catch(() => {});
+        if (!released) await client.query('ROLLBACK').catch(() => {});
         console.error('POST /api/pos/returns error:', err);
         res.status(500).json({ message: 'Return failed: ' + err.message });
     } finally {
-        client.release();
+        if (!released) client.release();
     }
 });
 

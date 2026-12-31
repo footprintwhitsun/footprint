@@ -2327,7 +2327,7 @@
     <div id="productSelectionModal" class="scanner-modal">
         <div class="scanner-content" style="max-width: 500px;">
             <div class="scanner-header">
-                <h3>Multiple Products Found</h3>
+                <h3 style="color:#ffffff;">Choose the product</h3>
                 <button data-onclick="closeProductSelection()"
                     style="background:none;border:none;color:white;cursor:pointer;font-size:20px;"
                     aria-label="Close">&times;</button>
@@ -3423,128 +3423,70 @@
             console.log('Processing barcode:', cleanVal);
 
             const scanResult = document.getElementById('scanResult');
-            scanResult.innerHTML = `Scanning: <strong>${cleanVal}</strong>`;
+            scanResult.textContent = `Scanning: ${cleanVal}`;
 
-            // First check if this is a receipt barcode (starts with RCP or is numeric)
-            if (cleanVal.startsWith('RCP') || /^\d+$/.test(cleanVal)) {
-                console.log('Detected receipt barcode, checking for return...');
+            const norm = (v) => String(v == null ? '' : v).trim().toLowerCase();
+            const lc = norm(cleanVal);
+            const isReceiptCode = /^RCP/i.test(cleanVal);
+            const exactIn = (list) => {
+                const own = (list || []).filter(p => norm(p.barcode) === lc);
+                return own.length ? own : (list || []).filter(p => p.group_barcode && norm(p.group_barcode) === lc);
+            };
 
-                // Normalize receipt number (add RCP prefix if not present)
-                const normalizedReceipt = cleanVal.startsWith('RCP') ? cleanVal : 'RCP' + cleanVal;
+            // Only an exact barcode is ever added by itself. The till holds part of a large catalogue, so an
+            // item missing here is looked up on the server before anything else is tried.
+            let matchedProducts = isReceiptCode ? [] : exactIn(products);
+            let remote = [];
+            if (matchedProducts.length === 0 && !isReceiptCode) {
+                remote = (await fetchServerProducts(cleanVal)).list;
+                matchedProducts = exactIn(remote);
+            }
 
+            // A receipt number (RCP..., or digits that are no product's barcode) opens the sale for a return
+            if (matchedProducts.length === 0 && (isReceiptCode || /^\d+$/.test(cleanVal))) {
+                const normalizedReceipt = isReceiptCode ? cleanVal.toUpperCase() : 'RCP' + cleanVal;
                 try {
                     const token = localStorage.getItem('authToken');
-                    const response = await fetch(`/transactions/receipt/${normalizedReceipt}`, {
+                    const response = await fetch(`/transactions/receipt/${encodeURIComponent(normalizedReceipt)}`, {
                         headers: { 'Authorization': `Bearer ${token}` }
                     });
-
                     if (response.ok) {
-                        const transaction = await response.json();
-                        console.log('Found transaction:', transaction);
-                        await loadReturnTransaction(transaction);
-                        scanResult.innerHTML = `Loaded receipt: <strong>${normalizedReceipt}</strong>`;
+                        await loadReturnTransaction(await response.json());
+                        scanResult.textContent = `Loaded receipt: ${normalizedReceipt}`;
                         return;
                     }
-                } catch (err) {
-                    console.log('Not a valid receipt barcode, checking products...');
-                }
+                } catch (err) { /* not a receipt */ }
             }
 
             // Ensure products are loaded
-            if (!products || !products.length) {
-                console.log('No products loaded, refreshing...');
-                try {
-                    await refreshProducts();
-                    if (!products.length) {
-                        throw new Error('No products available after refresh');
-                    }
-                } catch (err) {
-                    const errorMsg = 'Failed to load products. Please try again.';
-                    console.error(errorMsg, err);
-                    scanResult.textContent = errorMsg;
-                    notify(errorMsg, 'error');
-                    return;
-                }
+            if (matchedProducts.length === 0 && !isReceiptCode && (!products || !products.length)) {
+                await refreshProducts();
+                matchedProducts = exactIn(products);
             }
 
-            // Find all products matching the barcode (support multiple products per barcode)
-            let matchedProducts = [];
-
-            // 1. Exact match on barcode (case sensitive)
-            matchedProducts = products.filter(p => p.barcode === cleanVal);
-
-            // 2. Exact match on group_barcode (for shared barcodes)
-            if (matchedProducts.length === 0) {
-                matchedProducts = products.filter(p => p.group_barcode === cleanVal);
-            }
-
-            // 3. Case-insensitive match on barcode
-            if (matchedProducts.length === 0) {
-                matchedProducts = products.filter(p =>
-                    p.barcode && p.barcode.toString().toLowerCase() === cleanVal.toLowerCase()
-                );
-            }
-
-            // 4. Case-insensitive match on group_barcode
-            if (matchedProducts.length === 0) {
-                matchedProducts = products.filter(p =>
-                    p.group_barcode && p.group_barcode.toString().toLowerCase() === cleanVal.toLowerCase()
-                );
-            }
-
-            // 5. Try with trimmed barcodes
-            if (matchedProducts.length === 0) {
-                matchedProducts = products.filter(p =>
-                    p.barcode && p.barcode.toString().trim() === cleanVal
-                );
-            }
-
-            // 6. Try with trimmed group_barcodes
-            if (matchedProducts.length === 0) {
-                matchedProducts = products.filter(p =>
-                    p.group_barcode && p.group_barcode.toString().trim() === cleanVal
-                );
-            }
-
-            // 7. Try partial match on barcode
-            if (matchedProducts.length === 0) {
-                matchedProducts = products.filter(p =>
-                    p.barcode && (p.barcode.toString().includes(cleanVal) || cleanVal.includes(p.barcode))
-                );
-            }
-
-            // 8. Try partial match on group_barcode
-            if (matchedProducts.length === 0) {
-                matchedProducts = products.filter(p =>
-                    p.group_barcode && (p.group_barcode.toString().includes(cleanVal) || cleanVal.includes(p.group_barcode))
-                );
-            }
-
-            // 9. Try name match as last resort
-            if (matchedProducts.length === 0) {
-                matchedProducts = products.filter(p =>
-                    p.name && p.name.toLowerCase() === cleanVal.toLowerCase()
-                );
-            }
-
-            // 10. Not on this device: look it up on the server (large catalogues are only partly cached here)
-            if (matchedProducts.length === 0) {
-                const { list: remote } = await fetchServerProducts(cleanVal);
-                const lc = cleanVal.toLowerCase();
-                matchedProducts = remote.filter(p =>
-                    String(p.barcode || '').trim().toLowerCase() === lc || String(p.group_barcode || '').trim().toLowerCase() === lc);
-                if (matchedProducts.length === 0) matchedProducts = remote.filter(p => (p.name || '').toLowerCase() === lc);
-                if (matchedProducts.length === 0 && remote.length === 1) matchedProducts = remote;
+            // No exact barcode: a typed name, or part of a barcode. Close matches are offered, never assumed.
+            let mustChoose = false;
+            if (matchedProducts.length === 0 && !isReceiptCode) {
+                const seen = new Set();
+                const near = remote.concat(products || []).filter(p => {
+                    if (seen.has(String(p.id))) return false;
+                    seen.add(String(p.id));
+                    return norm(p.name).includes(lc) || norm(p.barcode).includes(lc);
+                });
+                const sameName = near.filter(p => norm(p.name) === lc);
+                matchedProducts = (sameName.length ? sameName : near).slice(0, 25);
+                // a misread barcode must not pick an item by itself; a typed name with one result may
+                mustChoose = /^[\d\s-]+$/.test(cleanVal) || !matchedProducts.every(p => norm(p.name).includes(lc));
             }
 
             if (matchedProducts.length === 0) {
                 const errorMsg = `Product not found for barcode: ${cleanVal}`;
-                scanResult.innerHTML = errorMsg;
+                scanResult.textContent = errorMsg;
                 notify(errorMsg, 'error');
                 return;
             }
 
-            if (matchedProducts.length === 1) {
+            if (matchedProducts.length === 1 && !mustChoose) {
                 // Single product found - add to cart directly
                 addToCart(matchedProducts[0]);
                 scanResult.innerHTML = '';
@@ -3912,7 +3854,10 @@
                         originalPrice: item.price,
                         returnMode: true,
                         selectedForReturn: true, // Pre-select all items for return
-                        originalTransactionId: transaction.id
+                        originalTransactionId: transaction.id,
+                        originalReceipt: transaction.receipt_number,
+                        originalMethod: String(transaction.payment_method || 'cash').toLowerCase(),
+                        originalCustomer: transaction.customer_id || null
                     };
                 });
 
@@ -4017,45 +3962,91 @@
                 return;
             }
 
-            // Calculate return amount based on selected items
-            const returnAmount = itemsBeingReturned.reduce((sum, item) => {
-                return sum + (item.originalQty * item.originalPrice);
-            }, 0);
+            openReturnDialog(itemsBeingReturned);
+        }
 
-            if (returnAmount <= 0) {
-                notify("Invalid return amount", "error");
-                return;
-            }
-
-            // Confirm return
-            const confirmMessage = `Process return of ${formatCurrency(returnAmount)}?\n\nItems being returned:\n${itemsBeingReturned.map(item =>
-                `${item.name}: ${item.originalQty} units`
-            ).join('\n')}`;
-
-            if (!confirm(confirmMessage)) {
-                return;
-            }
-
-            // Create cart with only selected items for return
-            const originalCart = [...cart];
-            cart = itemsBeingReturned.map(item => ({
-                ...item,
-                qty: item.originalQty // Use full original quantity for return
-            }));
-
-            try {
-                // Create return transaction
-                await checkout();
-
-                // The checkout function will handle the return-specific logic
-                // and automatically exit return mode after successful return
-
-            } catch (err) {
-                console.error('Error processing return:', err);
-                // Restore original cart on error
-                cart = originalCart;
-                notify('Error processing return', 'error');
-            }
+        // Quantities, refund method and approval, then the checked returns route: it refuses anything that was
+        // not on the receipt or was already returned, and cancels unpaid credit before giving money back.
+        function openReturnDialog(items) {
+            const role = String((currentUser && currentUser.role) || '').toLowerCase();
+            const isManager = ['super_admin', 'admin', 'ceo', 'manager', 'store_manager'].includes(role);
+            const first = items[0];
+            const esc = window.escapeHtml;
+            const methods = [['cash', 'Cash'], ['momo', 'Mobile Money'], ['card', 'Card']];
+            if (first.originalCustomer) methods.push(['store_credit', 'Store credit']);
+            const back = document.createElement('div');
+            back.className = 'okw-modal-backdrop';
+            back.setAttribute('role', 'dialog');
+            back.setAttribute('aria-modal', 'true');
+            back.innerHTML = `
+                <div class="okw-card" style="width:100%;max-width:480px;max-height:calc(100vh - 32px);overflow:auto;padding:18px 20px;box-sizing:border-box;">
+                    <h3 style="margin:0 0 4px;font-size:16px;">Return items</h3>
+                    <p style="margin:0 0 12px;font-size:12.5px;color:#64748b;">Receipt ${esc(first.originalReceipt)}</p>
+                    ${items.map((it, i) => `
+                        <label style="display:flex;align-items:center;gap:10px;padding:7px 0;border-top:1px solid #e2e8f0;font-size:13px;">
+                            <span style="flex:1;">${esc(it.name)}<br><small style="color:#64748b;">Sold ${Number(it.originalQty)} at ${formatCurrency(it.originalPrice)}</small></span>
+                            <input type="number" class="okw-input rt-qty" data-i="${i}" min="0" max="${Number(it.originalQty)}" step="any" value="${Number(it.originalQty)}" aria-label="Quantity to return" style="width:90px;">
+                        </label>`).join('')}
+                    <label style="display:block;font-size:12.5px;font-weight:600;margin-top:12px;">Give the money back by
+                        <select id="rtMethod" class="okw-select" style="width:100%;margin-top:4px;">${methods.map(([v, l]) => `<option value="${v}"${v === first.originalMethod ? ' selected' : ''}>${l}</option>`).join('')}</select>
+                    </label>
+                    <label style="display:block;font-size:12.5px;font-weight:600;margin-top:10px;">Reason (optional)
+                        <input type="text" id="rtReason" class="okw-input" style="width:100%;margin-top:4px;box-sizing:border-box;">
+                    </label>
+                    ${isManager ? '' : `<label style="display:block;font-size:12.5px;font-weight:600;margin-top:10px;">Manager approval code
+                        <input type="text" id="rtToken" class="okw-input" autocomplete="off" style="width:100%;margin-top:4px;box-sizing:border-box;">
+                    </label>`}
+                    <div style="display:flex;justify-content:space-between;margin:14px 0;font-size:14px;font-weight:700;"><span>Total returned</span><span id="rtTotal"></span></div>
+                    <div style="display:flex;justify-content:flex-end;gap:8px;">
+                        <button type="button" id="rtCancel" class="okw-btn okw-btn-outline">Cancel</button>
+                        <button type="button" id="rtSave" class="okw-btn okw-btn-primary">Process return</button>
+                    </div>
+                </div>`;
+            document.body.appendChild(back);
+            const $ = (q) => back.querySelector(q);
+            const chosen = () => [...back.querySelectorAll('.rt-qty')].map(inp => {
+                const it = items[Number(inp.dataset.i)];
+                return { barcode: it.barcode, qty: Math.max(0, Math.min(Number(it.originalQty), Number(inp.value) || 0)), price: Number(it.originalPrice) || 0 };
+            }).filter(r => r.qty > 0);
+            const total = () => { $('#rtTotal').textContent = formatCurrency(chosen().reduce((t, r) => t + r.qty * r.price, 0)); };
+            back.querySelectorAll('.rt-qty').forEach(inp => inp.addEventListener('input', total));
+            total();
+            const close = () => back.remove();
+            $('#rtCancel').onclick = close;
+            $('#rtSave').onclick = async () => {
+                const list = chosen();
+                if (!list.length) return notify('Enter a quantity for at least one item', 'error');
+                const btn = $('#rtSave');
+                btn.disabled = true;
+                btn.textContent = 'Processing...';
+                try {
+                    const res = await fetch('/api/pos/returns', {
+                        method: 'POST',
+                        headers: parkedAuthHeaders(),
+                        credentials: 'include',
+                        body: JSON.stringify({
+                            receipt_number: first.originalReceipt,
+                            items: list.map(({ barcode, qty }) => ({ barcode, qty })),
+                            refund_method: $('#rtMethod').value,
+                            reason: $('#rtReason').value.trim(),
+                            approval_token: $('#rtToken') ? $('#rtToken').value.trim() : null
+                        })
+                    });
+                    const data = await res.json().catch(() => ({}));
+                    if (!res.ok) throw new Error(data.message || 'The return was not saved');
+                    close();
+                    exitReturnMode();
+                    clearCart();
+                    const owed = Number(data.debt_cancelled || 0);
+                    notify(`Return saved. Give back ${formatCurrency(data.money_back || 0)}` + (owed > 0 ? `; ${formatCurrency(owed)} taken off what the customer owes` : ''), 'success');
+                    directPrintReceipt(data.return_transaction && data.return_transaction.id);
+                    refreshProducts();
+                } catch (err) {
+                    notify(err.message || 'The return was not saved', 'error');
+                    btn.disabled = false;
+                    btn.textContent = 'Process return';
+                }
+            };
         }
 
         function setItemPrice(index, val) {
@@ -5824,6 +5815,7 @@
                         for (const it of recItems) {
                             const live = (Array.isArray(products) ? products : []).find(p => String(p.barcode) === String(it.barcode));
                             cart.push({
+                                id: (live && live.id) || it.id || null,
                                 barcode: it.barcode || (live && live.barcode) || '',
                                 name: (live && live.name) || it.name || it.barcode || 'Item',
                                 price: Number(it.price ?? (live && live.price) ?? 0),
