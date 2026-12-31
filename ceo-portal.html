@@ -1476,7 +1476,7 @@
     <script src="telemetry-guard.js"></script>
     <script src="instant-nav.js"></script>
     <script src="/layout.js?v=40"></script>
-    <script src="/ui-components.js?v=41"></script>
+    <script src="/ui-components.js?v=43"></script>
     <link rel="stylesheet" href="/portal-skin.css?v=41">
     <style id="ceo-face">
         .kpi-icon, .kpi-sub i { display: none !important; }
@@ -1533,7 +1533,11 @@
         .mini-strip b { font-family: var(--font-display); font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; }
         #tab-ops-performance .charts-grid > .chart-card:first-child { display: none; }
         #tab-ops-performance .charts-grid { grid-template-columns: 1fr !important; }
-    </style>
+            /* All Time figures run into the millions: keep them inside their tile */
+        #tab-overview .kpi-grid .kpi-card { min-width: 0; }
+        #tab-overview .kpi-grid .kpi-value { font-size: clamp(14px, 1.18vw, 20px) !important; white-space: nowrap; }
+        @media (max-width: 992px) { #tab-overview .kpi-grid .kpi-value { font-size: 17px !important; } }
+</style>
     <script src="/okw-events.js"></script>
 </head>
 
@@ -1575,12 +1579,9 @@
                 </div>
             </div>
             <div class="header-controls">
-                <div class="date-range-container"
-                    style="display:flex; gap:5px; background:white; padding:5px; border-radius:8px; border:1px solid #e2e8f0;">
-                    <input type="date" id="analyticsStart" aria-label="From date" class="control-select"
-                        style="border:none; padding:5px; font-size:12px;">
-                    <input type="date" id="analyticsEnd" aria-label="To date" class="control-select"
-                        style="border:none; padding:5px; font-size:12px;">
+                <div class="date-range-container">
+                    <div id="ceo-date-picker"></div>
+                    <input type="hidden" id="analyticsStart"><input type="hidden" id="analyticsEnd">
                 </div>
                 <select id="globalBranchFilter" aria-label="Branch" class="control-select"
                     data-onchange="refreshActiveTab()">
@@ -1608,7 +1609,7 @@
                     <div id="aiInsightsList">
                         <div class="ai-insight">
                             <div>
-                                <h4>Checking this month's figures</h4>
+                                <h4>Checking the figures</h4>
                                 <p>One moment.</p>
                             </div>
                         </div>
@@ -1650,13 +1651,13 @@
                     <i class="fas fa-money-bill-trend-up kpi-icon"></i>
                 </div>
                 <div class="kpi-card" data-onclick="switchTab('overview')">
-                    <div class="kpi-title">Monthly Revenue</div>
+                    <div class="kpi-title">Revenue</div>
                     <div class="kpi-value" id="kpiRevenue">--</div>
-                    <div class="kpi-sub"><i class="fas fa-arrow-up"></i> Gross Sales</div>
+                    <div class="kpi-sub"><i class="fas fa-arrow-up"></i> Sales less returns, <span class="ceo-period">this month</span></div>
                     <i class="fas fa-wallet kpi-icon"></i>
                 </div>
                 <div class="kpi-card" data-onclick="switchTab('overview')">
-                    <div class="kpi-title">Monthly Net Profit</div>
+                    <div class="kpi-title">Net Profit</div>
                     <div class="kpi-value" id="kpiProfit">--</div>
                     <div class="kpi-sub"><i class="fas fa-check-circle"></i> After cost of goods and expenses</div>
                     <i class="fas fa-chart-pie kpi-icon"></i>
@@ -1718,7 +1719,7 @@
             <div class="charts-grid" style="margin-top: 20px;">
                 <div class="chart-card">
                     <div class="card-header">
-                        <div class="card-title">Peak Trading Hours (This Month)</div>
+                        <div class="card-title">Peak Trading Hours (<span class="ceo-period">this month</span>)</div>
                     </div>
                     <div style="height: 250px; position: relative;">
                         <canvas id="peakHoursChart"></canvas>
@@ -1726,7 +1727,7 @@
                 </div>
                 <div class="table-card" style="box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);">
                     <div class="card-header">
-                        <div class="card-title">High-Value Sales (This Month)</div>
+                        <div class="card-title">High-Value Sales (<span class="ceo-period">this month</span>)</div>
                     </div>
                     <div class="table-scroll-wrapper">
                         <table class="card-table">
@@ -1796,7 +1797,7 @@
 
             <div class="table-card" style="margin-top: 20px;">
                 <div class="card-header">
-                    <div class="card-title">Staff Performance Summary</div>
+                    <div class="card-title">Staff Performance Summary (<span class="ceo-period">this month</span>)</div>
                 </div>
                 <div class="table-scroll-wrapper">
                     <table class="card-table">
@@ -2942,6 +2943,23 @@
 
         let branchChartInstance = null;
         let trendChartInstance = null;
+        // The Super Admin opens on All Time, others on this month; every choice reloads the page's figures
+        (function setUpPeriod() {
+            const labels = { today: 'today', yesterday: 'yesterday', last_7_days: 'last 7 days', last_30_days: 'last 30 days', month: 'this month', last_month: 'last month',
+                this_month_last_year: 'this month last year', this_year: 'this year', last_year: 'last year', current_fy: 'this financial year', last_fy: 'last financial year', all: 'all time', custom: 'chosen dates' };
+            const use = (range) => {
+                document.getElementById('analyticsStart').value = range.from || '';
+                document.getElementById('analyticsEnd').value = range.to || '';
+                document.querySelectorAll('.ceo-period').forEach(el => { el.textContent = labels[range.preset] || 'chosen dates'; });
+            };
+            const first = OkwUI.defaultRange();
+            use(first);
+            OkwUI.dateRangePicker('#ceo-date-picker', (range) => {
+                if (!range.from || !range.to) return;
+                use(range);
+                refreshActiveTab();
+            }, { defaultPreset: first.preset });
+        })();
         let ceoFigureParams = ''; // branch and dates now shown, so every chart covers the same sales
         let paymentChartInstance = null;
         let financialChartInstance = null;
@@ -3249,7 +3267,9 @@
             }
         });
 
+        const initPortalLoad = OkwUI.latestLoad();
         async function initPortal() {
+            const fetch = initPortalLoad();
             try {
                 const token = localStorage.getItem('authToken');
                 if (!token) {
@@ -3318,7 +3338,7 @@
                     document.getElementById('kpiAvgTxn').textContent = `${formatCurrency(avgTxn)}`;
 
                     // Update Goal Tracker
-                    updateGoalTracker(revenue, Number(fin.target) || 0);
+                    updateGoalTracker(Number(fin.monthRevenue) || 0, Number(fin.target) || 0); // the target is always for this month
 
                     // Render New Widgets
                     // each widget fails alone: one bad payload must not blank the whole dashboard
@@ -3387,7 +3407,10 @@
                     }
 
                     const perfRes = await fetch(`/api/ceo/branches${queryParams}`, { headers: { 'Authorization': `Bearer ${token}` } });
-                    allBranchPerf = perfRes.ok ? await perfRes.json() : [];
+                    const perf = perfRes.ok ? await perfRes.json() : [];
+                    // another period was chosen while this was loading: that load fills the table
+                    if (startDate !== document.getElementById('analyticsStart').value || endDate !== document.getElementById('analyticsEnd').value) return;
+                    allBranchPerf = perf;
                     filteredBranches = [...allBranches];
 
                     renderBranchTable();
@@ -3502,11 +3525,10 @@
             document.getElementById('goalPercent').textContent = hasTarget ? `${percent}%` : 'No target set';
             document.getElementById('goalTargetDisplay').textContent = hasTarget ? `${formatCurrency(target)}` : 'Set a target';
 
-            // Where we should be today. Only meaningful for the calendar month, so a custom date range hides it.
+            // Where we should be today
             const pace = document.getElementById('goalPace');
             const note = document.getElementById('goalPaceNote');
-            const customRange = (document.getElementById('analyticsStart') || {}).value || (document.getElementById('analyticsEnd') || {}).value;
-            if (!hasTarget || customRange) { if (pace) pace.hidden = true; if (note) note.textContent = ''; window.__ceoPace = null; return; }
+            if (!hasTarget) { if (pace) pace.hidden = true; if (note) note.textContent = ''; window.__ceoPace = null; return; }
             const now = new Date();
             const daysInMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
             const frac = now.getDate() / daysInMonth;
@@ -3616,7 +3638,9 @@
             });
         }
 
+        const loadPeakHoursLoad = OkwUI.latestLoad();
         async function loadPeakHours() {
+            const fetch = loadPeakHoursLoad();
             const token = localStorage.getItem('authToken');
             try {
                 const res = await fetch(`/api/ceo/analytics/peak-hours?${ceoFigureParams}`, { headers: { 'Authorization': `Bearer ${token}` } });
@@ -3653,7 +3677,9 @@
             } catch (e) { console.error(e); }
         }
 
+        const loadHighValueTxnsLoad = OkwUI.latestLoad();
         async function loadHighValueTxns() {
+            const fetch = loadHighValueTxnsLoad();
             const token = localStorage.getItem('authToken');
             try {
                 const res = await fetch(`/api/ceo/transactions/high-value?${ceoFigureParams}`, { headers: { 'Authorization': `Bearer ${token}` } });
@@ -3737,7 +3763,9 @@
                 </ul>`;
         }
 
+        const renderTrendChartLoad = OkwUI.latestLoad();
         async function renderTrendChart() {
+            const fetch = renderTrendChartLoad();
             const token = localStorage.getItem('authToken');
             try {
                 const res = await fetch(`/api/ceo/analytics/trend?${ceoFigureParams}`, { headers: { 'Authorization': `Bearer ${token}` } });
@@ -4357,10 +4385,12 @@
             );
         }
 
+        const loadPeopleLoad = OkwUI.latestLoad();
         async function loadPeople() {
+            const fetch = loadPeopleLoad();
             const token = localStorage.getItem('authToken');
             try {
-                const res = await fetch('/api/ceo/staff-performance', { headers: { 'Authorization': `Bearer ${token}` } });
+                const res = await fetch('/api/ceo/staff-performance?' + new URLSearchParams({ startDate: document.getElementById('analyticsStart').value, endDate: document.getElementById('analyticsEnd').value, branch: document.getElementById('globalBranchFilter').value }), { headers: { 'Authorization': `Bearer ${token}` } });
                 if (res.ok) {
                     const data = await res.json();
                     const stats = data.staff || [];

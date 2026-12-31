@@ -198,7 +198,7 @@
         { label: 'Account & Cash Report', url: '/extras?tab=accounts', roles: ['ceo', 'admin', 'manager', 'store_manager'], group: 'Reports', subgroup: 'Operations & Cash', icon: 'creditCard' },
 
         // Quick Reports (Items, Brands & Customers)
-        { label: 'Items Sold Today', url: '/reports?tab=drilldown&view=items_today', roles: ['ceo', 'admin', 'manager', 'store_manager'], group: 'Insights', icon: 'shoppingBag' },
+        { label: 'Items Sold', url: '/reports?tab=drilldown&view=items_today', roles: ['ceo', 'admin', 'manager', 'store_manager'], group: 'Insights', icon: 'shoppingBag' },
         { label: 'Items Sold (Any Period)', url: '/reports?tab=drilldown&view=items_period', roles: ['ceo', 'admin', 'manager', 'store_manager'], group: 'Insights', icon: 'barChart' },
         { label: 'Sales by Brand', url: '/reports?tab=drilldown&view=by_brand', roles: ['ceo', 'admin', 'manager', 'store_manager'], group: 'Insights', icon: 'tag' },
         { label: 'Top Customers', url: '/reports?tab=drilldown&view=top_customers', roles: ['ceo', 'admin', 'manager', 'store_manager'], group: 'Insights', icon: 'users' },

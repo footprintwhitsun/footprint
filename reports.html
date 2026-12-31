@@ -12,7 +12,7 @@
     <script src="/auth-guard.js?v=36"></script>
     <script src="/currency.js"></script>
     <script src="/layout.js?v=40"></script>
-    <script src="/ui-components.js?v=41"></script>
+    <script src="/ui-components.js?v=43"></script>
     <style>
         .app-shell { display: flex; min-height: 100vh; }
         .main-content { flex: 1; margin-left: var(--sidebar-width); min-width: 0; display: flex; flex-direction: column; }
@@ -120,9 +120,11 @@
         branchSel.addEventListener('change', () => { branch = branchSel.value; load(); });
         OkwUI.dateRangePicker('#ov-date-picker', (r) => { range = r; load(); }, { defaultPreset: range.preset });
 
+        const startLoad = OkwUI.latestLoad();
         async function load() {
             const body = panel.querySelector('#ov-body');
             if (!body) return;
+            const fetch = startLoad();
             const qs = new URLSearchParams({ from: range.from, to: range.to, only: 'profitAndLoss,dailySummary,fastMovers,salesByTeller,salesByCategory,salesByPaymentMethod,hourlySales,expenseReport' });
             if (branch !== 'All Branches') qs.set('branch', branch);
             let d;
@@ -564,9 +566,11 @@
                 loadAndRender();
             }, { defaultPreset: dateRange.preset });
 
+            const startLoad = OkwUI.latestLoad();
             async function loadAndRender() {
                 const host = document.getElementById("rep-host");
                 if (!host) return;
+                const fetch = startLoad();
                 host.innerHTML = "<div style=\"padding:20px;color:var(--color-text-muted);\">Loading report...</div>";
 
                 try {
@@ -2977,6 +2981,7 @@
 
         const userSel = ctx.toolbar.querySelector('#sr-user');
         const brSel = ctx.toolbar.querySelector('#sr-branch');
+        const startRepLoad = OkwUI.latestLoad();
         OkwUI.dateRangePicker('#sr-date-picker', (r) => { repRange = r; loadRep(); }, { defaultPreset: repRange.preset });
         userSel.addEventListener('change', () => { repUser = userSel.value; loadRep(); });
         brSel.addEventListener('change', () => { repBranch = brSel.value; loadRep(); });
@@ -3061,6 +3066,7 @@
         }
 
         async function loadRep() {
+            const fetch = startRepLoad();
             const qs = new URLSearchParams({ from: repRange.from, to: repRange.to });
             if (repBranch && repBranch !== 'All Branches') qs.set('branch', repBranch);
             if (repUser && repUser !== 'all') qs.set('user_id', repUser);
@@ -3108,7 +3114,7 @@
        Saved views are stored in the database for each user.
        ==================================================================== */
     const DRILLDOWN_LABELS = {
-        items_today: 'Items Sold Today',
+        items_today: 'Items Sold',
         items_period: 'Items Sold (Any Period)',
         by_brand: 'Sales by Brand',
         top_customers: 'Top Customers',
@@ -3119,15 +3125,15 @@
     function mountDrilldown(panel, ctx) {
         destroyOverviewCharts();
         ctx.toolbar.style.flexWrap = 'wrap';
-        let range = OkwUI.defaultRange();
         const viewParam = new URLSearchParams(window.location.search).get('view');
         const initialView = (viewParam && Object.prototype.hasOwnProperty.call(DRILLDOWN_LABELS, viewParam)) ? viewParam : 'items_today';
+        let range = OkwUI.defaultRange(initialView === 'items_today' ? 'today' : 'month');
         let active = initialView;
         let data = null;
         let drillBrand = null;
         let views = [];
 
-        const activeViewLabel = DRILLDOWN_LABELS[active] || 'Items Sold Today';
+        const activeViewLabel = DRILLDOWN_LABELS[active] || 'Items Sold';
         const hubH1 = document.querySelector('.okw-hub-head h1');
         if (hubH1) hubH1.textContent = activeViewLabel;
         const topTitle = document.querySelector('.okw-topbar-title');
@@ -3181,14 +3187,15 @@
         const $ = (sel) => ctx.toolbar.querySelector(sel);
         const filters = () => ({ brand: $('#cr-brand').value, category: $('#cr-category').value, item: $('#cr-item').value, method: $('#cr-method').value });
 
+        const startLoad = OkwUI.latestLoad();
         OkwUI.dateRangePicker('#cr-date-picker', (r) => { range = r; load(); }, { defaultPreset: range.preset });
 
         async function load() {
+            const fetch = startLoad();
             const f = filters();
-            const day = todayStr();
             const qs = new URLSearchParams({
-                from: active === 'items_today' ? day : range.from,
-                to: active === 'items_today' ? day : range.to,
+                from: range.from,
+                to: range.to,
                 brand: f.brand, category: f.category, item: f.item, payment_method: f.method
             });
             try {
@@ -3238,8 +3245,8 @@
                     { key: 'brand', label: 'Brand' },
                     { key: 'item', label: 'Item' },
                     { key: 'unit', label: 'Unit' },
-                    { key: 'qty', label: active === 'items_today' ? 'Today Qty Sold' : 'Qty', numeric: true },
-                    ...(active === 'items_today' ? [{ key: 'yesterday_qty', label: 'Yesterday Qty Sold', numeric: true, render: v => Number(v || 0) }] : []),
+                    { key: 'qty', label: 'Qty Sold', numeric: true },
+                    ...(active === 'items_today' && range.preset !== 'all' ? [{ key: 'yesterday_qty', label: range.preset === 'today' ? 'Yesterday Qty Sold' : 'Qty Sold in the Period Before', numeric: true, render: v => Number(v || 0) }] : []),
                     { key: 'revenue', label: 'Revenue', numeric: true, render: fmt },
                     { key: 'profit', label: 'Profit', numeric: true, render: fmt },
                     { key: 'customer', label: 'Customer' },
@@ -3247,7 +3254,7 @@
                 ];
                 OkwUI.dataTable(host, {
                     columns: itemCols,
-                    rows, exportFilename: `okwesiwa-${active}.xlsx`, printTitle: active === 'items_today' ? 'Items Sold Today' : 'Items sold'
+                    rows, exportFilename: `okwesiwa-${active}.xlsx`, printTitle: 'Items Sold'
                 });
             } else if (active === 'by_brand') {
                 OkwUI.dataTable(host, {

@@ -9577,8 +9577,12 @@ app.get('/api/ceo/financials', authenticateToken, async (req, res) => {
         const payParams = [];
         const paySql = `SELECT payment_method, payment_splits, total_amount, change_amount FROM transactions t
             WHERE ${figures.saleWhere(payParams, scope)} AND COALESCE(is_return, false) = false AND LOWER(COALESCE(status, '')) IN (${figures.SALE_STATUS_SQL})`;
-        const [fig, productRows, paidRows] = await Promise.all([
-            figures.profitSummary(rowsOf, scope), rowsOf(topSql, topParams), rowsOf(paySql, payParams)
+        // The revenue target is monthly, whatever period is shown
+        const monthParams = [];
+        const monthSql = `SELECT COALESCE(SUM(total_amount), 0) AS total FROM transactions t
+            WHERE ${figures.saleWhere(monthParams, { ...scope, from: today.slice(0, 8) + '01', to: today })} AND LOWER(COALESCE(status, '')) IN (${figures.SALE_STATUS_SQL})`;
+        const [fig, productRows, paidRows, monthRows] = await Promise.all([
+            figures.profitSummary(rowsOf, scope), rowsOf(topSql, topParams), rowsOf(paySql, payParams), rowsOf(monthSql, monthParams)
         ]);
         // each part of a split payment under its own method
         const paid = {};
@@ -9621,6 +9625,7 @@ app.get('/api/ceo/financials', authenticateToken, async (req, res) => {
         await logActivity(req, 'VIEW_CEO_FINANCIALS');
         res.json({
             revenue: Number((fig.charged - fig.refunded).toFixed(2)),
+            monthRevenue: Number(monthRows[0].total || 0),
             companyRevenue,
             netSales: fig.net_sales,
             taxCollected: fig.tax,
@@ -10240,24 +10245,32 @@ app.get('/api/ceo/transactions/high-value', authenticateToken, async (req, res) 
 app.get('/api/ceo/staff-performance', authenticateToken, async (req, res) => {
     if (req.user.role !== 'super_admin' && req.user.role !== 'admin' && req.user.role !== 'ceo') return res.status(403).json({ message: 'Unauthorized' });
     try {
-        const tenantScope = userTenantScope(req);
-        const tFilter = tenantScope !== null ? ' AND COALESCE(t.tenant_id, 1) = $1' : '';
-        const tParams = tenantScope !== null ? [tenantScope] : [];
+        // The chosen dates, or this month
+        const isDay = (v) => /^\d{4}-\d{2}-\d{2}$/.test(String(v || ''));
+        const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Accra', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+        const dated = isDay(req.query.startDate) && isDay(req.query.endDate);
+        const branch = String(req.query.branch || '').trim();
+        const params = [];
+        const where = figures.saleWhere(params, {
+            tenantId: userTenantScope(req), branch: branch && branch !== 'All Branches' ? branch : '',
+            from: dated ? req.query.startDate : today.slice(0, 8) + '01', to: dated ? req.query.endDate : today
+        });
         const result = await pool.query(`
-            SELECT u.name, COUNT(CASE WHEN t.is_return = FALSE THEN 1 END) as transactions, SUM(t.total_amount) as sales
-            FROM users u
-            LEFT JOIN transactions t ON u.id = t.user_id
-            WHERE LOWER(t.status) IN (${figures.SALE_STATUS_SQL}) AND t.created_at >= date_trunc('month', CURRENT_DATE)${tFilter}
+            SELECT u.name, COUNT(*) FILTER (WHERE COALESCE(t.is_return, false) = false) AS transactions, SUM(t.total_amount) AS sales
+            FROM transactions t JOIN users u ON u.id = t.user_id
+            WHERE ${where} AND LOWER(COALESCE(t.status, '')) IN (${figures.SALE_STATUS_SQL})
             GROUP BY u.id, u.name
             ORDER BY sales DESC
             LIMIT 10
-        `, tParams);
+        `, params);
 
+        // High: at or above the average of the staff listed
+        const average = result.rows.reduce((sum, r) => sum + Number(r.sales || 0), 0) / (result.rows.length || 1);
         const staff = result.rows.map(r => ({
             name: r.name,
             transactions: r.transactions,
             sales: r.sales || 0,
-            performance: parseFloat(r.sales) > 5000 ? 'High' : 'Normal'
+            performance: Number(r.sales || 0) >= average ? 'High' : 'Normal'
         }));
 
         const countRes = await pool.query("SELECT COUNT(*) FROM users WHERE status = 'Active' AND deleted_at IS NULL");

@@ -623,9 +623,11 @@
             const host = panel.querySelector('#tx-report');
             if (!host) return;
             host.textContent = 'Generating report...';
+            const mine = `${branch}|${range.from}|${range.to}`;
             try {
                 const qs = new URLSearchParams({ startDate: range.from, endDate: range.to, branch });
                 const r = await api('/api/ceo/tax-report?' + qs);
+                if (mine !== `${branch}|${range.from}|${range.to}`) return; // another period was chosen meanwhile
                 if (r.status === 403) { host.innerHTML = '<div class="okw-empty">The tax liability report is for CEO and admin users.</div>'; panel.querySelector('#tx-kpis').innerHTML = ''; return; }
                 if (!r.ok) throw new Error(r.data.message || 'Failed to generate the report');
                 const ruleList = r.data.rules || [];

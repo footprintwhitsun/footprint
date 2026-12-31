@@ -12,7 +12,7 @@
     <script src="/telemetry-guard.js"></script>
     <script src="/instant-nav.js"></script>
     <script src="/layout.js?v=40"></script>
-    <script src="/ui-components.js?v=41"></script>
+    <script src="/ui-components.js?v=43"></script>
     <link rel="stylesheet" href="/portal-skin.css?v=41">
     <style>
         .sr-kpis {
@@ -477,7 +477,9 @@
             }
         }
 
+        const startLoad = OkwUI.latestLoad();
         async function loadReport() {
+            const fetch = startLoad();
             const loc = document.getElementById('srLocation').value;
             const from = document.getElementById('srFrom')?.value || '';
             const to = document.getElementById('srTo')?.value || '';

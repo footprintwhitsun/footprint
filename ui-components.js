@@ -162,6 +162,26 @@
         return { listed, refund, discount: Math.max(0, Number((listed - refund).toFixed(2))) };
     }
 
+    // For a page that reloads when a filter changes. Each call starts a new load and returns the fetch to use in it;
+    // a load that has been replaced is cancelled and never answers, so a slow old period cannot cover the new one.
+    function latestLoad() {
+        let run = 0;
+        let stop = null;
+        return () => {
+            const mine = ++run;
+            if (stop) stop.abort();
+            const control = stop = new AbortController();
+            const never = () => new Promise(() => { });
+            const keep = (p) => p.then(v => (mine === run ? v : never()), e => (mine === run ? Promise.reject(e) : never()));
+            return async (url, options = {}) => {
+                const res = await keep(window.fetch(url, { ...options, signal: control.signal }));
+                const read = res.json.bind(res);
+                res.json = () => keep(read());
+                return res;
+            };
+        };
+    }
+
     function dateRangePicker(container, onChange, options = {}) {
         const el = typeof container === 'string' ? document.querySelector(container) : container;
         if (!el) return;
@@ -3367,6 +3387,7 @@
         defaultRange,
         returnRefund,
         returnLineFigures,
+        latestLoad,
         filterDropdown,
         getCompanyProfile,
         getCompanyProfileAsync,
