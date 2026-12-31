@@ -10843,10 +10843,12 @@ app.post('/api/transactions', authenticateToken, async (req, res) => {
                 `, [promoCode, branchId, discountChange]);
             }
 
-            if (idempotencyKey) {
+            if (scopedIdemKey) {
+                // Claims are stored under the tenant-scoped key; updating the raw key matched nothing,
+                // so a retried sale got back an empty receipt / transaction id.
                 await client.query(
                     'UPDATE idempotency_claims SET receipt_number = $1, transaction_id = $2 WHERE key = $3',
-                    [receiptNumber, txnRes.rows[0].id, idempotencyKey]
+                    [receiptNumber, txnRes.rows[0].id, scopedIdemKey]
                 );
             }
 

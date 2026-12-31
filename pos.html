@@ -4336,8 +4336,12 @@
         // "Try Again" after a failed finalize cannot create a second sale. It resets when the
         // cart empties, so the next customer gets a fresh key.
         let saleIdempotencyKey = null;
+        let saleIdempotencyCart = null;
         function getSaleIdempotencyKey() {
-            if (!cart.length) { saleIdempotencyKey = null; return null; }
+            if (!cart.length) { saleIdempotencyKey = null; saleIdempotencyCart = null; return null; }
+            // The key belongs to this cart only. After a sale the till starts a new cart (clearCart), so the
+            // next sale gets a fresh key instead of being taken by the server as a replay of the last one.
+            if (saleIdempotencyCart !== cart) { saleIdempotencyKey = null; saleIdempotencyCart = cart; }
             if (!saleIdempotencyKey) {
                 saleIdempotencyKey = (window.OfflineQueue && window.OfflineQueue.generateUUID)
                     ? window.OfflineQueue.generateUUID()
@@ -4608,7 +4612,7 @@
                     return;
                 }
                 if (data.success) {
-                    handlePostPayment(data.transactionId, method, grandTotal);
+                    handlePostPayment(data.transactionId || data.receiptNumber, method, grandTotal);
                 } else {
                     notify(data.message || 'Error processing sale', 'error');
                     actionButtons.forEach(btn => { btn.disabled = false; btn.style.opacity = '1'; });
@@ -5169,6 +5173,7 @@
 
         function handlePostPayment(id, method = '', total = null) {
             lastTransactionId = id;
+            saleIdempotencyKey = null; saleIdempotencyCart = null; // next sale = new key
             emitCustomerDisplay({ type: 'TRANSACTION_COMPLETE', method, total });
 
             const isReturn = cart.some(item => item.returnMode);
