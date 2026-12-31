@@ -91,6 +91,7 @@
             store.put(record);
 
             tx.oncomplete = () => {
+                refreshBar();
                 console.log('📦 [OfflineQueue] Enqueued transaction locally:', idempotencyKey, offlineReceipt);
                 resolve({
                     success: true,
@@ -142,6 +143,15 @@
      */
     let isSyncing = false;
 
+    // Stop waiting for a sale request after 30s (slow or stuck network). It is then queued with the same
+    // key, so if the server did save it the resend is recognised and not recorded twice.
+    function timeoutSignal(ms = 30000) {
+        if (typeof AbortController === 'undefined') return undefined;
+        const c = new AbortController();
+        setTimeout(() => c.abort(), ms);
+        return c.signal;
+    }
+
     async function syncOfflineQueue(authToken) {
         if (isSyncing || !navigator.onLine) return;
         isSyncing = true;
@@ -150,11 +160,8 @@
         const token = authToken || localStorage.getItem('authToken')
             || localStorage.getItem('token')
             || localStorage.getItem('companyToken');
-        if (!token) {
-            console.warn('[OfflineQueue] No session token found; queued sales stay pending.');
-            isSyncing = false;
-            return;
-        }
+        // No stored token is fine: the sign-in cookie is what the server checks. If it has expired the
+        // server answers 401 and the sales stay queued.
 
         try {
             const pending = await getPendingTransactions();
@@ -175,9 +182,10 @@
                         credentials: 'include',
                         headers: {
                             'Content-Type': 'application/json',
-                            'Authorization': `Bearer ${token}`,
+                            ...(token ? { 'Authorization': `Bearer ${token}` } : {}),
                             'X-Idempotency-Key': record.idempotencyKey
                         },
+                        signal: timeoutSignal(),
                         body: JSON.stringify({
                             ...record.data,
                             idempotencyKey: record.idempotencyKey,
@@ -189,26 +197,30 @@
                         // 200 OK or 409 Conflict (already recorded)
                         await removeTransaction(record.idempotencyKey);
                         console.log('✅ [OfflineQueue] Synced & cleared transaction:', record.idempotencyKey);
-                    } else if (res.status === 401 || res.status === 403) {
-                        // Expired session is not a bad sale. Keep it and retry after login,
-                        // otherwise the record would be destroyed without ever reaching the
-                        // server.
-                        await markAttempt(record, 'authentication required');
-                    } else if (res.status >= 400 && res.status < 500) {
-                        // Rejected payload — retrying cannot help, but keep it visible so the
-                        // cashier can re-enter the sale rather than losing it silently.
-                        await markAttempt(record, `server rejected payload (${res.status})`);
+                    } else if (res.status === 401) {
+                        // Expired session is not a bad sale: keep everything and retry after sign-in
+                        await markAttempt(record, 'Sign in again to send this sale', false);
+                        break;
+                    } else if (res.status === 429 || res.status >= 500) {
+                        await markAttempt(record, `The server is busy or restarting (${res.status})`, false);
+                        break; // the rest would fail the same way; next round retries
+                    } else if (res.status === 403 && /token|signed in/i.test((await res.clone().json().catch(() => ({}))).message || '')) {
+                        await markAttempt(record, 'Sign in again to send this sale', false);
+                        break;
                     } else {
-                        await markAttempt(record, `server error (${res.status})`);
+                        // Refused (e.g. not enough stock). Resending unchanged cannot help, so keep it on
+                        // screen for the cashier with the server's reason.
+                        const body = await res.json().catch(() => ({}));
+                        await markAttempt(record, body.message || `The server refused this sale (${res.status})`, true);
                     }
                 } catch (netErr) {
                     console.warn('⚠️ [OfflineQueue] Network error during replay for', record.idempotencyKey, netErr.message);
-                    if (!navigator.onLine) break; // rest of the replay would fail too
-                    await markAttempt(record, 'network error');
+                    await markAttempt(record, 'No connection to the server', false);
+                    break; // the rest of the replay would fail too
                 }
             }
 
-            const remaining = await getPendingTransactions();
+            const remaining = await getUnsentTransactions(); // refused sales count too
             if (remaining.length === 0 && window.showToast) {
                 window.showToast('All offline transactions synced successfully!', 'success', 3000);
             }
@@ -216,15 +228,16 @@
             console.error('❌ [OfflineQueue] Sync failed:', e);
         } finally {
             isSyncing = false;
+            refreshBar();
         }
     }
 
     /**
-     * Count an unsuccessful replay. Records that keep failing are parked as 'failed' so they
-     * drop out of getPendingTransactions instead of being retried on every online event, and
-     * so the cashier can still see them rather than losing the sale silently.
+     * Note an unsuccessful replay. A sale the server refused is parked as 'failed': it is not resent on its
+     * own, but stays in the bar on the till until someone deals with it. Connection, sign-in and server
+     * trouble never parks a sale.
      */
-    async function markAttempt(record, reason) {
+    async function markAttempt(record, reason, refused) {
         const db = await openDb();
         const attempts = (record.retries || 0) + 1;
         return new Promise((resolve, reject) => {
@@ -234,7 +247,7 @@
                 ...record,
                 retries: attempts,
                 lastError: reason,
-                status: attempts >= 8 ? 'failed' : 'pending'
+                status: refused ? 'failed' : 'pending'
             });
             tx.oncomplete = () => resolve(attempts);
             tx.onerror = (e) => reject(e.target.error);
@@ -292,6 +305,80 @@
         }
     }
 
+    /** Every sale still on this device: waiting to be sent, or refused by the server */
+    async function getUnsentTransactions() {
+        const db = await openDb();
+        return new Promise((resolve, reject) => {
+            const req = db.transaction(TX_STORE, 'readonly').objectStore(TX_STORE).getAll();
+            req.onsuccess = () => resolve(req.result || []);
+            req.onerror = (e) => reject(e.target.error);
+        });
+    }
+
+    async function retryAll() {
+        const db = await openDb();
+        const all = await getUnsentTransactions();
+        await new Promise((resolve, reject) => {
+            const tx = db.transaction(TX_STORE, 'readwrite');
+            all.forEach(r => tx.objectStore(TX_STORE).put({ ...r, status: 'pending' }));
+            tx.oncomplete = resolve;
+            tx.onerror = (e) => reject(e.target.error);
+        });
+        return syncOfflineQueue();
+    }
+
+    const esc = (v) => String(v == null ? '' : v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    function describe(r) {
+        const d = r.data || {};
+        const items = Array.isArray(d.items) ? d.items : [];
+        const total = d.total != null ? Number(d.total) : (d.payments || []).reduce((s, p) => s + Number(p.amount || 0), 0);
+        return { total: total.toFixed(2), items: items.map(i => `${i.qty || i.quantity || 1} x ${i.name || i.barcode || 'item'}`).join(', '), when: new Date(r.createdAt).toLocaleString('en-GB') };
+    }
+
+    // Bar on the till while any sale has not reached the server, so none goes missing unnoticed
+    async function refreshBar() {
+        if (!document.body) return;
+        let list = [];
+        try { list = await getUnsentTransactions(); } catch (_) { return; }
+        let bar = document.getElementById('okwUnsentBar');
+        if (!list.length) { if (bar) bar.remove(); return; }
+        const refused = list.filter(r => r.status === 'failed').length;
+        if (!bar) {
+            bar = document.createElement('div');
+            bar.id = 'okwUnsentBar';
+            bar.setAttribute('role', 'status');
+            document.body.appendChild(bar);
+            bar.addEventListener('click', async (e) => {
+                const act = e.target.getAttribute && e.target.getAttribute('data-act');
+                if (act === 'retry') { e.target.disabled = true; e.target.textContent = 'Sending...'; await retryAll(); refreshBar(); }
+                if (act === 'view') { bar.dataset.open = bar.dataset.open === '1' ? '' : '1'; refreshBar(); }
+                if (act === 'done') {
+                    if (!confirm('Remove this sale from the list? Only do this after you have entered it again, because it is not saved anywhere else.')) return;
+                    await removeTransaction(e.target.getAttribute('data-key'));
+                    refreshBar();
+                }
+            });
+        }
+        bar.style.cssText = `position:fixed;left:50%;transform:translateX(-50%);bottom:34px;z-index:10040;width:min(620px,calc(100vw - 24px));box-sizing:border-box;padding:10px 14px;border-radius:10px;color:#fff;font:600 13px/1.4 Inter,system-ui,sans-serif;box-shadow:0 10px 30px rgba(0,0,0,.3);background:${refused ? '#b91c1c' : '#92400e'};`;
+        const btn = 'style="border:0;border-radius:6px;padding:6px 11px;font:inherit;font-size:12px;cursor:pointer;background:#fff;color:#0f172a;"';
+        const msg = refused
+            ? `${refused} sale${refused === 1 ? ' was' : 's were'} refused by the server and ${refused === 1 ? 'is' : 'are'} not saved.`
+            : `${list.length} sale${list.length === 1 ? '' : 's'} not sent yet. Sending automatically.`;
+        bar.innerHTML = `<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;"><span style="flex:1 1 220px;">${msg}</span>
+            <button type="button" data-act="view" ${btn}>${bar.dataset.open === '1' ? 'Hide' : 'View'}</button><button type="button" data-act="retry" ${btn}>Send now</button></div>
+            ${bar.dataset.open === '1' ? `<div style="margin-top:8px;max-height:220px;overflow:auto;font-weight:500;font-size:12px;">${list.map(r => {
+                const d = describe(r);
+                return `<div style="border-top:1px solid rgba(255,255,255,.3);padding:7px 0;"><strong>GH₵ ${esc(d.total)}</strong> · ${esc(d.when)}<br>${esc(d.items)}${r.lastError ? `<br>Reason: ${esc(r.lastError)}` : ''}${r.status === 'failed' ? `<br><button type="button" data-act="done" data-key="${esc(r.idempotencyKey)}" ${btn}>I entered it again, remove</button>` : ''}</div>`;
+            }).join('')}</div>` : ''}`;
+    }
+
+    // Ask the browser not to clear this site's storage when the disk is low: unsent sales live there
+    try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => { }); } catch (_) { }
+
+    // 'online' is not fired when the server was down but the network was up, so also check regularly
+    setInterval(() => { syncOfflineQueue(); }, 30000);
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', refreshBar); else refreshBar();
+
     // Auto-sync on connection recovery
     window.addEventListener('online', () => {
         setTimeout(() => syncOfflineQueue(), 1200);
@@ -312,7 +399,9 @@
         enqueue,
         enqueueTransaction,
         getPendingTransactions,
+        getUnsentTransactions,
         syncOfflineQueue,
+        timeoutSignal,
         cacheProducts,
         getCachedProduct,
         getAllCachedProducts,

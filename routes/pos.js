@@ -870,6 +870,11 @@ router.post('/api/pos/checkout', authenticateToken, requirePermission('sales', '
             });
         }
 
+        const tillUser = req.headers['x-till-user'];
+        if (tillUser && String(tillUser) !== String(req.user.id)) {
+            return res.status(403).json({ message: `This browser is now signed in as ${req.user.name || 'another user'}. Refresh the page and sign in again before selling.`, code: 'USER_CHANGED' });
+        }
+
         const tenantId = req.user.tenant_id || 1;
         const scopedIdemKey = idempotency_key ? `${tenantId}:${String(idempotency_key)}` : null;
         await client.query('BEGIN');
@@ -889,7 +894,8 @@ router.post('/api/pos/checkout', authenticateToken, requirePermission('sales', '
                 return res.json({
                     success: true,
                     isReplay: true,
-                    receipt_number: prior?.rows?.[0]?.receipt_number || null
+                    receipt_number: prior?.rows?.[0]?.receipt_number || null,
+                    transaction_id: prior?.rows?.[0]?.transaction_id || null
                 });
             }
         }

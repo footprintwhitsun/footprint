@@ -785,6 +785,7 @@ async function initDb() {
                 transaction_id INTEGER,
                 created_at TIMESTAMPTZ DEFAULT NOW()
             );
+            ALTER TABLE idempotency_claims ADD COLUMN IF NOT EXISTS fingerprint TEXT;
         `);
 
         // Only one open shift per user at a time. Existing overlapping rows (created before
@@ -1510,6 +1511,22 @@ app.post('/api/csp-report', express.json({ type: ['application/csp-report', 'app
     res.status(204).end();
 });
 app.use(security.limiter);
+
+// Fingerprint of the pages and scripts this server is running. Open browser tabs compare it with the one
+// they started with (layout.js), so a till left open all day moves to the new version after a deploy.
+const APP_VERSION = (() => {
+    try {
+        const h = crypto.createHash('sha256');
+        for (const f of fs.readdirSync(__dirname).filter(n => /\.(html|js|css)$/i.test(n)).sort()) {
+            h.update(f); h.update(fs.readFileSync(path.join(__dirname, f)));
+        }
+        return h.digest('hex').slice(0, 16);
+    } catch (e) { console.error('APP_VERSION:', e.message); return 'unknown'; }
+})();
+app.get('/api/app-version', (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({ version: APP_VERSION });
+});
 
 app.get('/healthz', async (req, res) => {
     try {
@@ -10491,7 +10508,14 @@ app.post('/api/transactions', authenticateToken, async (req, res) => {
 
     const { items, total, refundAmount, paymentMethod, promoCode, discount, customerId, taxBreakdown, status, isReturn, originalTransactionId, returnItems } = req.body;
     const tenantId = req.user.tenant_id || 1;
-    const scopedIdemKey = idempotencyKey ? `${tenantId}:${String(idempotencyKey)}` : null;
+    let scopedIdemKey = idempotencyKey ? `${tenantId}:${String(idempotencyKey)}` : null;
+
+    // The sign-in cookie is shared by every tab. If someone else signed in on another tab, this till would
+    // record its sales under them, so stop and say so.
+    const tillUser = req.headers['x-till-user'];
+    if (tillUser && String(tillUser) !== String(req.user.id)) {
+        return res.status(403).json({ message: `This browser is now signed in as ${req.user.name || 'another user'}. Refresh the page and sign in again before selling.`, code: 'USER_CHANGED' });
+    }
 
     if (!Array.isArray(items) || items.length === 0) {
         return res.status(400).json({ message: 'Invalid request: items must be a non-empty array' });
@@ -10515,16 +10539,28 @@ app.post('/api/transactions', authenticateToken, async (req, res) => {
             await client.query('BEGIN');
 
             if (scopedIdemKey) {
-                const claim = await client.query(
-                    `INSERT INTO idempotency_claims (key, user_id) VALUES ($1, $2)
+                // What is being sold. A resend of the same sale has the same items; the same key with other
+                // items is a different sale and must be recorded, never answered as "already saved".
+                const fingerprint = crypto.createHash('sha256').update(JSON.stringify(
+                    items.map(i => `${i.barcode || i.id || i.name || ''}|${Number(i.qty ?? i.quantity ?? 0)}`).sort()
+                )).digest('hex').slice(0, 32);
+                const claimKey = () => client.query(
+                    `INSERT INTO idempotency_claims (key, user_id, fingerprint) VALUES ($1, $2, $3)
                      ON CONFLICT (key) DO NOTHING RETURNING key`,
-                    [scopedIdemKey, req.user.id]
+                    [scopedIdemKey, req.user.id, fingerprint]
                 );
+                const readClaim = () => client.query(
+                    'SELECT receipt_number, transaction_id, fingerprint FROM idempotency_claims WHERE key = $1',
+                    [scopedIdemKey]
+                );
+                let claim = await claimKey();
+                let prior = claim.rows.length === 0 ? await readClaim() : null;
+                if (prior && prior.rows[0]?.fingerprint && prior.rows[0].fingerprint !== fingerprint) {
+                    scopedIdemKey = `${scopedIdemKey}:${fingerprint}`;
+                    claim = await claimKey();
+                    prior = claim.rows.length === 0 ? await readClaim() : null;
+                }
                 if (claim.rows.length === 0) {
-                    const prior = await client.query(
-                        'SELECT receipt_number, transaction_id FROM idempotency_claims WHERE key = $1',
-                        [scopedIdemKey]
-                    );
                     await client.query('ROLLBACK');
                     return res.json({
                         success: true,

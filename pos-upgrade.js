@@ -992,9 +992,18 @@
                 delivery: t.delivery
             };
 
-            const queueOffline = () => {
+            const queueOffline = async () => {
                 if (typeof OfflineQueue !== 'undefined' && OfflineQueue && typeof OfflineQueue.enqueue === 'function') {
-                    OfflineQueue.enqueue('/api/pos/checkout', 'POST', payload);
+                    try {
+                        await OfflineQueue.enqueue('/api/pos/checkout', 'POST', payload);
+                    } catch (e) {
+                        // not stored: keep the sale on screen rather than clearing it
+                        OkwUI.toast('This sale could not be saved. Check the connection and press Complete again.', 'danger');
+                        submitting = false;
+                        btn.disabled = false;
+                        btn.textContent = origText;
+                        return;
+                    }
                 } else {
                     const q = JSON.parse(localStorage.getItem('offlineSalesQueue') || '[]');
                     q.push({ url: '/api/pos/checkout', method: 'POST', payload, queued_at: new Date().toISOString() });
@@ -1017,7 +1026,7 @@
             }
 
             try {
-                const res = await fetch('/api/pos/checkout', { method: 'POST', headers: { ...authHeaders(), 'X-Idempotency-Key': idempKey }, body: JSON.stringify(payload) });
+                const res = await fetch('/api/pos/checkout', { method: 'POST', headers: { ...authHeaders(), 'X-Idempotency-Key': idempKey, 'X-Till-User': String((window.currentUser && window.currentUser.id) || '') }, body: JSON.stringify(payload), signal: typeof OfflineQueue !== 'undefined' && OfflineQueue.timeoutSignal ? OfflineQueue.timeoutSignal() : undefined });
                 const data = await res.json().catch(() => ({}));
                 if (res.ok) {
                     modal.remove();
@@ -1056,6 +1065,8 @@
 
     // Expose globally so the Split button in pos.html's Current Sale payment grid invokes it directly
     window.okwOpenSplitPayment = openSplitPaymentModal;
+    // Items waiting in any sale tab: layout.js must not reload the till for an update while there are
+    window.okwTillHasItems = () => tabs.some(t => t.items && t.items.length > 0);
 
     async function holdCurrentSale() {
         const t = syncTabFromTillCart();

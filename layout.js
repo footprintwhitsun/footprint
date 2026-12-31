@@ -2084,6 +2084,64 @@
         }, true);
     }
 
+    // Browser tabs stay open for days. (1) After a deploy, move this tab to the new version: the till reloads by
+    // itself when it is idle and empty, every other page shows a button so nothing typed is lost.
+    // (2) The sign-in is shared by all tabs, so if another person signs in elsewhere, stop using this one.
+    function initTabFreshness() {
+        if (window.self !== window.top || window.__okwFresh) return;
+        window.__okwFresh = true;
+        let started = null, newer = false, lastInput = Date.now();
+        ['pointerdown', 'keydown'].forEach(ev => window.addEventListener(ev, () => { lastInput = Date.now(); }, { capture: true, passive: true }));
+        const isTill = /^\/pos(\.html)?\/?$/.test(location.pathname);
+        const tillBusy = () => {
+            try { if (typeof cart !== 'undefined' && cart.length) return true; } catch (_) { return true; }
+            try { if (typeof saleInFlight !== 'undefined' && saleInFlight) return true; } catch (_) { return true; }
+            if (typeof window.okwTillHasItems === 'function' && window.okwTillHasItems()) return true;
+            return Date.now() - lastInput < 60000;
+        };
+        const showBar = (id, text, label) => {
+            if (document.getElementById(id)) return;
+            const bar = document.createElement('div');
+            bar.id = id;
+            bar.setAttribute('role', 'status');
+            bar.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);top:62px;z-index:10060;display:flex;align-items:center;gap:10px;max-width:calc(100vw - 24px);box-sizing:border-box;padding:9px 14px;border-radius:10px;background:#0f172a;color:#fff;font-size:13px;font-weight:600;box-shadow:0 10px 30px rgba(0,0,0,.3);';
+            const span = document.createElement('span');
+            span.textContent = text;
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.textContent = label;
+            btn.style.cssText = 'border:0;border-radius:6px;padding:6px 12px;font:inherit;font-size:12px;cursor:pointer;background:#fff;color:#0f172a;white-space:nowrap;';
+            btn.onclick = () => location.reload();
+            bar.append(span, btn);
+            document.body.appendChild(bar);
+        };
+        const check = async () => {
+            if (!newer) {
+                try {
+                    const r = await fetch('/api/app-version', { cache: 'no-store' });
+                    const v = r.ok ? (await r.json()).version : null;
+                    if (!v) return;
+                    if (!started) started = v;
+                    newer = v !== started;
+                } catch (_) { return; }
+            }
+            if (!newer) return;
+            if (isTill && !tillBusy()) { location.reload(); return; }
+            showBar('okwNewVersion', isTill ? 'A new version is ready. It loads by itself after this sale.' : 'A new version is ready. Save your work, then update.', 'Update now');
+        };
+        check();
+        setInterval(check, 60000);
+        document.addEventListener('visibilitychange', () => { if (!document.hidden) check(); });
+
+        const userId = () => { try { return String(JSON.parse(localStorage.getItem('currentUser') || 'null')?.id || ''); } catch (_) { return ''; } };
+        const mine = userId();
+        window.addEventListener('storage', (e) => {
+            if (e.key !== 'currentUser' || !mine) return;
+            const now = userId();
+            if (now && now !== mine) showBar('okwUserChanged', 'Someone else signed in on another tab. This page is no longer yours.', 'Refresh');
+        });
+    }
+
     function bootLayout() {
         const safeRun = (fn) => { try { fn(); } catch (e) { console.error('OkwLayout error:', e); } };
         if (IS_PUBLIC_PAGE) { safeRun(labelOrphans); return; }
@@ -2113,6 +2171,7 @@
         safeRun(initBranchScopeObserver);
         safeRun(initPagerPlacement);
         safeRun(initRegisterPopups);
+        safeRun(initTabFreshness);
         setTimeout(() => safeRun(labelOrphans), 1500);
         setTimeout(() => safeRun(ensureStructure), 1500);
         setTimeout(() => safeRun(enforceBranchManagerScope), 800);

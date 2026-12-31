@@ -804,6 +804,21 @@
                 const submitBtn = foot.querySelector('#okwRegSubmit');
                 submitBtn.addEventListener('click', async () => {
                     if (busy) return;
+                    // Sales still waiting on this device belong to this shift: send them before closing it
+                    try {
+                        if (!window.OfflineQueue) {
+                            await new Promise((ok, bad) => { const sc = document.createElement('script'); sc.src = '/offline-queue.js'; sc.onload = ok; sc.onerror = bad; document.head.appendChild(sc); });
+                        }
+                        if ((await window.OfflineQueue.getUnsentTransactions()).length) {
+                            await window.OfflineQueue.syncOfflineQueue();
+                            const left = (await window.OfflineQueue.getUnsentTransactions()).length;
+                            if (left) { toast(`${left} sale${left === 1 ? ' has' : 's have'} not reached the server yet. Send ${left === 1 ? 'it' : 'them'} from the bar at the bottom before closing.`, 'danger', 8000); return; }
+                            toast('Waiting sales were sent. The totals have changed, so check them again.', 'info', 6000);
+                            close();
+                            openRegisterModal('close');
+                            return;
+                        }
+                    } catch (_) { /* no local storage in this browser: nothing can be waiting */ }
                     if (!confirm('Close this register now? You will be signed out after closing.')) return;
                     busy = true;
                     submitBtn.disabled = true;
@@ -1008,7 +1023,45 @@
         }
     }
 
-    function directPrint(url) {
+    // The receipt page reports back when it has loaded. If it fails or stays silent, try once more, then say
+    // so on screen with a button, so a sale never ends with a missing receipt and no explanation.
+    function watchReceiptFrame(frame, url, attempt) {
+        let settled = false;
+        const finish = (ok) => {
+            if (settled) return;
+            settled = true;
+            clearTimeout(timer);
+            window.removeEventListener('message', onMsg);
+            if (ok || !frame.isConnected) return; // printed, or replaced by a newer receipt
+            if (attempt < 2) directPrint(url, attempt + 1);
+            else showPrintFailed(url);
+        };
+        const onMsg = (e) => {
+            if (e.origin !== location.origin || e.source !== frame.contentWindow || !e.data || !e.data.okwReceipt) return;
+            finish(e.data.okwReceipt === 'ready');
+        };
+        const timer = setTimeout(() => finish(false), 15000);
+        window.addEventListener('message', onMsg);
+    }
+    function showPrintFailed(url) {
+        const old = document.getElementById('okwPrintFailed');
+        if (old) old.remove();
+        const bar = document.createElement('div');
+        bar.id = 'okwPrintFailed';
+        bar.setAttribute('role', 'alert');
+        bar.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);top:62px;z-index:10080;display:flex;align-items:center;gap:8px;flex-wrap:wrap;width:min(560px,calc(100vw - 24px));box-sizing:border-box;padding:10px 14px;border-radius:10px;background:#b91c1c;color:#fff;font-size:13px;font-weight:600;box-shadow:0 10px 30px rgba(0,0,0,.3);';
+        bar.innerHTML = '<span style="flex:1 1 220px;">The sale is saved, but the receipt did not load for printing.</span><button type="button" data-a="again">Print again</button><button type="button" data-a="close">Dismiss</button>';
+        bar.querySelectorAll('button').forEach(b => { b.style.cssText = 'border:0;border-radius:6px;padding:6px 11px;font:inherit;font-size:12px;cursor:pointer;background:#fff;color:#0f172a;'; });
+        bar.addEventListener('click', (e) => {
+            const a = e.target.getAttribute('data-a');
+            if (!a) return;
+            bar.remove();
+            if (a === 'again') directPrint(url);
+        });
+        document.body.appendChild(bar);
+    }
+
+    function directPrint(url, attempt = 1) {
         if (!url) return;
         const fullUrl = String(url).includes('print=1')
             ? (String(url).includes('direct=1') ? String(url) : String(url) + (String(url).includes('?') ? '&' : '?') + 'direct=1')
@@ -1021,8 +1074,9 @@
             frame.setAttribute('aria-hidden', 'true');
             frame.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden;pointer-events:none;';
             frame.src = fullUrl;
+            watchReceiptFrame(frame, fullUrl, attempt);
             document.body.appendChild(frame);
-            if (typeof toast === 'function') toast('Opening print dialog...', 'info');
+            if (attempt === 1) toast('Opening print dialog...', 'info');
         } catch (_) {
             window.open(fullUrl, '_blank', 'noopener');
         }

@@ -875,12 +875,15 @@
                     }
                     setTimeout(() => {
                         try { window.focus(); } catch (_) { }
+                        // tell the till the receipt loaded (print() blocks, so say it first)
+                        if (window.parent !== window) window.parent.postMessage({ okwReceipt: 'ready' }, location.origin);
                         window.print();
                     }, isDirect ? 180 : 400);
                 }
 
             } catch (e) {
                 console.error(e);
+                if (window.parent !== window) window.parent.postMessage({ okwReceipt: 'error' }, location.origin);
                 alert("Error loading receipt");
             }
         });

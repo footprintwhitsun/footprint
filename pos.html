@@ -4290,9 +4290,11 @@
                 headers: {
                     'Content-Type': 'application/json',
                     'Authorization': `Bearer ${token}`,
-                    'X-Idempotency-Key': idempotencyKey
+                    'X-Idempotency-Key': idempotencyKey,
+                    'X-Till-User': String((currentUser && currentUser.id) || '')
                 },
-                body: JSON.stringify({ ...transactionData, idempotencyKey })
+                body: JSON.stringify({ ...transactionData, idempotencyKey }),
+                signal: window.OfflineQueue && OfflineQueue.timeoutSignal ? OfflineQueue.timeoutSignal() : undefined
             })
                 .then(async (res) => {
                     const data = await res.json().catch(() => ({}));
@@ -4577,8 +4579,7 @@
                 try {
                     const offlineRes = await window.OfflineQueue.enqueueTransaction(txPayload);
                     notify(`Offline sale completed! Receipt: ${offlineRes.receiptNumber}. Auto-syncing when online.`, 'warning', 5000);
-                    cart = [];
-                    renderCart();
+                    clearCart();
                     saleInFlight = false;
                     const actionButtons = document.querySelectorAll('.actions .btn');
                     actionButtons.forEach(btn => { btn.disabled = false; btn.style.opacity = '1'; });
@@ -4594,9 +4595,11 @@
                     headers: {
                         'Content-Type': 'application/json',
                         'Authorization': `Bearer ${token}`,
-                        'X-Idempotency-Key': idempotencyKey
+                        'X-Idempotency-Key': idempotencyKey,
+                    'X-Till-User': String((currentUser && currentUser.id) || '')
                     },
-                    body: JSON.stringify(txPayload)
+                    body: JSON.stringify(txPayload),
+                    signal: window.OfflineQueue && OfflineQueue.timeoutSignal ? OfflineQueue.timeoutSignal() : undefined
                 });
 
                 const data = await res.json().catch(() => ({}));
@@ -4624,8 +4627,7 @@
                     try {
                         const offlineRes = await window.OfflineQueue.enqueueTransaction(txPayload);
                         notify(`Network dropped! Sale saved locally: ${offlineRes.receiptNumber}. Auto-syncing when online.`, 'warning', 5000);
-                        cart = [];
-                        renderCart();
+                        clearCart();
                         actionButtons.forEach(btn => { btn.disabled = false; btn.style.opacity = '1'; });
                         return;
                     } catch (offErr) {
@@ -5158,18 +5160,8 @@
         function directPrintReceipt(id) {
             if (!id) return;
             const url = `/receipt?id=${encodeURIComponent(id)}&print=1&direct=1`;
-            try {
-                let frame = document.getElementById('okwDirectPrintFrame');
-                if (frame) frame.remove();
-                frame = document.createElement('iframe');
-                frame.id = 'okwDirectPrintFrame';
-                frame.setAttribute('aria-hidden', 'true');
-                frame.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden;pointer-events:none;';
-                frame.src = url;
-                document.body.appendChild(frame);
-            } catch (_) {
-                window.open(url, '_blank', 'noopener');
-            }
+            if (window.OkwUI && typeof OkwUI.directPrint === 'function') OkwUI.directPrint(url);
+            else window.open(url, '_blank', 'noopener');
         }
 
         function handlePostPayment(id, method = '', total = null) {
@@ -5397,7 +5389,8 @@
                     headers: {
                         'Content-Type': 'application/json',
                         'Authorization': `Bearer ${token}`,
-                        'X-Idempotency-Key': creditIdempotencyKey
+                        'X-Idempotency-Key': creditIdempotencyKey,
+                    'X-Till-User': String((currentUser && currentUser.id) || '')
                     },
                     body: JSON.stringify({
                         idempotencyKey: creditIdempotencyKey,
