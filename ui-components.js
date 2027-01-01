@@ -421,7 +421,7 @@
         a.click();
     }
 
-    function printRowsList(columns, rows, title = 'Report', orientation = 'portrait') {
+    function printRowsList(columns, rows, title = 'Report', orientation = 'portrait', recordCount = rows.length) {
         const profile = getCompanyProfile();
         const detailsStackedHtml = formatCompanyDetailsStackedHtml(profile);
         const pageOrient = orientation === 'landscape' ? 'landscape' : 'portrait';
@@ -462,7 +462,7 @@
                 </div>
                 <div class="report-meta">
                     <p class="report-title">${escapeHtml(title)}</p>
-                    <span class="meta-pill">${rows.length} Record(s) &bull; ${escapeHtml(new Date().toLocaleString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }))}</span>
+                    <span class="meta-pill">${recordCount} Record(s) &bull; ${escapeHtml(new Date().toLocaleString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }))}</span>
                 </div>
             </div>
             <table><thead><tr>${headerHtml}</tr></thead><tbody>${bodyHtml}</tbody></table>

@@ -12,7 +12,9 @@
     <script src="/telemetry-guard.js"></script>
     <script src="/instant-nav.js"></script>
     <script src="/layout.js?v=40"></script>
-    <script src="/ui-components.js?v=43"></script>
+    <script src="/ui-components.js?v=44"></script>
+    <script src="/lazy-libs.js"></script>
+    <script data-lazy-src="/vendor/xlsx-0.20.2.full.min.js"></script>
     <link rel="stylesheet" href="/portal-skin.css?v=41">
     <style>
         .sr-kpis {
@@ -45,6 +47,12 @@
             font-family: var(--font-ui); font-size: 13.5px; outline: none;
         }
         .sr-input:focus, .sr-select:focus { border-color: var(--brand, #273990); box-shadow: 0 0 0 3px rgba(39,57,144,0.12); }
+
+        .sr-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 10px; }
+        .sr-tools .sr-input { flex: 1 1 260px; max-width: 420px; margin-right: auto; }
+        #srExport .okw-menu-item { white-space: nowrap; }
+        #srExport .okw-select { width: auto; min-width: 0; }
+        .sr-col-opt { display: flex; align-items: center; gap: 8px; padding: 4px 2px; font-size: 13px; cursor: pointer; color: var(--ink, #1e293b); }
 
         .sr-card { background: var(--sheet, #fff); border: 1px solid var(--edge, #e2e8f0); border-radius: 12px; overflow: hidden; }
         .sr-tbl-wrap { overflow-x: auto; }
@@ -138,7 +146,6 @@
             </div>
             <div class="okw-page-header-actions">
                 <button type="button" class="okw-btn okw-btn-outline" id="btnRefreshStock"><i class="fas fa-sync-alt"></i> Refresh</button>
-                <button type="button" class="okw-btn okw-btn-primary" id="btnExportCsv"><i class="fas fa-file-export"></i> Export CSV</button>
             </div>
         </div>
 
@@ -195,9 +202,6 @@
                 </div>
             </div>
         </details>
-        <div style="margin-bottom:10px;">
-            <input type="search" id="srSearch" class="sr-input" placeholder="Search by SKU, product name, variation, or category..." style="width:100%;max-width:420px;">
-        </div>
 
         <div class="sr-kpis">
             <div class="sr-kpi">
@@ -223,10 +227,33 @@
             </div>
         </div>
 
+        <div class="sr-tools">
+            <input type="search" id="srSearch" class="sr-input" placeholder="Search by SKU, product name, variation, or category..." aria-label="Search stock report">
+            <details class="okw-menu okw-export-menu" id="srExport">
+                <summary class="okw-btn okw-btn-outline"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="margin-right:6px;"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>Export</summary>
+                <div class="okw-menu-list">
+                    <button type="button" class="okw-menu-item" id="srCsv">Export CSV</button>
+                    <button type="button" class="okw-menu-item" id="srExcel">Export Excel</button>
+                    <button type="button" class="okw-menu-item" id="srPrint">Print</button>
+                    <div class="okw-menu-row">
+                        <button type="button" class="okw-menu-item" id="srPdf">Export PDF</button>
+                        <select class="okw-select" id="srOrient" aria-label="PDF Orientation">
+                            <option value="landscape">PDF Landscape</option>
+                            <option value="portrait">PDF Portrait</option>
+                        </select>
+                    </div>
+                </div>
+            </details>
+            <div style="position:relative;">
+                <button type="button" class="okw-btn okw-btn-outline" id="srColBtn" aria-expanded="false">Columns &#9662;</button>
+                <div data-col-menu id="srColMenu" style="display:none;position:absolute;right:0;top:40px;min-width:250px;max-height:320px;overflow-y:auto;background:var(--sheet,#fff);border:1px solid var(--edge,#e2e8f0);border-radius:8px;padding:8px 10px;box-shadow:0 8px 24px rgba(15,23,42,0.12);z-index:50;"></div>
+            </div>
+        </div>
+
         <div class="sr-card">
             <div id="srPagerTop" style="display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-start;gap:10px;padding:10px 16px;border-bottom:1px solid var(--edge,#e2e8f0);font-size:13px;color:var(--muted,#64748b);background:var(--sheet,#fff);"></div>
             <div class="sr-tbl-wrap">
-                <table class="sr-table" data-no-table-tools="1">
+                <table class="sr-table" id="srTable" data-no-table-tools="1" data-no-sort="1">
                     <thead>
                         <tr>
                             <th>Action</th>
@@ -241,7 +268,7 @@
                             <th class="num" data-sr-sort="stock_value_sale" style="cursor:pointer;user-select:none;" title="Click to sort">Current Stock Value<br>(By sale price)</th>
                             <th class="num" data-sr-sort="potential_profit" style="cursor:pointer;user-select:none;" title="Click to sort">Potential profit</th>
                             <th class="num" data-sr-sort="total_unit_sold" style="cursor:pointer;user-select:none;" title="Click to sort">Total unit sold</th>
-                            <th class="num" data-sr-sort="total_unit_transferred" style="cursor:pointer;user-select:none;" title="Click to sort">Total Unit Transfered</th>
+                            <th class="num" data-sr-sort="total_unit_transferred" style="cursor:pointer;user-select:none;" title="Click to sort">Total Unit Transferred</th>
                             <th class="num" data-sr-sort="total_unit_adjusted" style="cursor:pointer;user-select:none;" title="Click to sort">Total Unit Adjusted</th>
                             <th class="num" data-sr-sort="manufacturing_stock" style="cursor:pointer;user-select:none;" title="Click to sort">Current Stock (Manufacturing)</th>
                         </tr>
@@ -303,6 +330,55 @@
             const brSel = document.getElementById('srBrand');
             const prevBr = brSel.value;
             brSel.innerHTML = `<option value="">All Brands</option>` + brands.map((b) => `<option value="${esc(b)}"${prevBr === b ? ' selected' : ''}>${esc(b)}</option>`).join('');
+        }
+
+        // Every column that can be hidden or exported, in table order (the Action column is number 0)
+        const SR_COLS = [
+            { key: 'sku', label: 'SKU' }, { key: 'product', label: 'Product' }, { key: 'variation', label: 'Variation' },
+            { key: 'category', label: 'Category' }, { key: 'location', label: 'Location' },
+            { key: 'unit_selling_price', label: 'Unit Selling Price', money: true },
+            { key: 'current_stock', label: 'Current stock', qty: true },
+            { key: 'stock_value_purchase', label: 'Current Stock Value (By purchase price)', money: true },
+            { key: 'stock_value_sale', label: 'Current Stock Value (By sale price)', money: true },
+            { key: 'potential_profit', label: 'Potential profit', money: true },
+            { key: 'total_unit_sold', label: 'Total unit sold', qty: true },
+            { key: 'total_unit_transferred', label: 'Total Unit Transferred', qty: true },
+            { key: 'total_unit_adjusted', label: 'Total Unit Adjusted', qty: true },
+            { key: 'manufacturing_stock', label: 'Current Stock (Manufacturing)', qty: true }
+        ];
+        const srHidden = new Set();
+        function applyColumns() {
+            document.querySelectorAll('#srTable thead tr, #srTable tbody tr, #srTable tfoot tr').forEach((tr) => {
+                if (tr.cells.length < 2) return; // a message across the whole table
+                SR_COLS.forEach((c, i) => { if (tr.cells[i + 1]) tr.cells[i + 1].style.display = srHidden.has(c.key) ? 'none' : ''; });
+            });
+        }
+        // Exports hold every product the filters leave, not only the page on screen, in the columns that are shown
+        async function exportReport(kind) {
+            document.getElementById('srExport').removeAttribute('open');
+            if (!filteredRows.length) return OkwUI.toast('No rows to export', 'warning');
+            const cols = SR_COLS.filter((c) => !srHidden.has(c.key));
+            if (!cols.length) return OkwUI.toast('Choose at least one column first', 'warning');
+            const file = `okwesiwa-stock-report-${new Date().toISOString().slice(0, 10)}`;
+            if (kind === 'excel' && window.__libsReady) await window.__libsReady();
+            if (kind === 'csv' || kind === 'excel') {
+                const out = cols.map((c) => ({ key: c.key, label: c.label, exportValue: (r) => (c.money || c.qty ? Number(r[c.key] || 0) : (r[c.key] || '')) }));
+                if (cols.some((c) => c.qty)) out.push({ key: 'unit', label: 'Unit', exportValue: (r) => r.unit || 'Pc(s)' });
+                if (kind === 'csv') OkwUI.exportRowsToCsv(out, filteredRows, `${file}.csv`);
+                else OkwUI.exportRowsToExcel(out, filteredRows, `${file}.xlsx`, 'Stock Report');
+                return;
+            }
+            // On paper: as on screen, with the totals as the last line
+            const shown = (c, r) => (c.money ? money(r[c.key]) : (c.qty ? qtyFmt(r[c.key], r.unit || 'Pc(s)') : (r[c.key] || '')));
+            const rows = filteredRows.map((r) => Object.fromEntries(cols.map((c) => [c.key, shown(c, r)])));
+            const foot = document.querySelector('#srFoot tr');
+            const total = {};
+            SR_COLS.forEach((c, i) => { total[c.key] = (c.money || c.qty) && foot && foot.cells[i + 1] ? [...(foot.cells[i + 1].children.length ? foot.cells[i + 1].children : [foot.cells[i + 1]])].map((x) => x.textContent.trim()).join(', ') : ''; });
+            const first = cols.find((c) => !c.money && !c.qty);
+            if (first) total[first.key] = 'TOTAL';
+            const loc = document.getElementById('srLocation').value;
+            OkwUI.printRowsList(cols.map((c) => ({ key: c.key, label: c.label, numeric: !!(c.money || c.qty) })), [...rows, total], `Stock Report${loc ? ` - ${loc}` : ''}`,
+                kind === 'pdf' ? document.getElementById('srOrient').value : 'landscape', filteredRows.length);
         }
 
         function renderTable() {
@@ -444,7 +520,7 @@
 
             tfoot.innerHTML = `
                 <tr>
-                    <td colspan="7" style="text-align:right;">Total:</td>
+                    <td></td><td></td><td>Total:</td><td></td><td></td><td></td><td></td>
                     <td class="num">${unitCell('current_stock', totStock)}</td>
                     <td class="num">${esc(money(totPurchase))}</td>
                     <td class="num">${esc(money(totSale))}</td>
@@ -454,6 +530,8 @@
                     <td class="num">${unitCell('total_unit_adjusted', totAdj)}</td>
                     <td class="num">${unitCell('manufacturing_stock', totMfg)}</td>
                 </tr>`;
+
+            applyColumns();
 
             const margin = totSale > 0 ? ((totProfit / totSale) * 100).toFixed(2) : '0.00';
             document.getElementById('kpiPurchaseVal').textContent = money(totPurchase);
@@ -657,9 +735,9 @@
                 renderTable();
             });
         });
-        document.getElementById('srSearch').addEventListener('input', renderTable);
-        document.getElementById('srCategory').addEventListener('change', renderTable);
-        document.getElementById('srBrand').addEventListener('change', renderTable);
+        document.getElementById('srSearch').addEventListener('input', () => { srPage = 1; renderTable(); });
+        document.getElementById('srCategory').addEventListener('change', () => { srPage = 1; renderTable(); });
+        document.getElementById('srBrand').addEventListener('change', () => { srPage = 1; renderTable(); });
         document.getElementById('srLocation').addEventListener('change', loadReport);
         document.getElementById('srDatePreset').addEventListener('change', (e) => {
             const v = e.target.value;
@@ -684,19 +762,25 @@
             loadReport();
         });
         document.getElementById('btnRefreshStock').addEventListener('click', loadReport);
-        document.getElementById('btnExportCsv').addEventListener('click', () => {
-            if (!filteredRows.length) return OkwUI.toast('No rows to export', 'warning');
-            const cols = ['SKU', 'Product', 'Variation', 'Category', 'Location', 'Unit Selling Price', 'Current stock', 'Current Stock Value (Purchase)', 'Current Stock Value (Sale)', 'Potential profit', 'Total unit sold', 'Total Unit Transfered', 'Total Unit Adjusted', 'Current Stock (Manufacturing)'];
-            const csv = [cols.join(',')].concat(filteredRows.map((r) => [
-                r.sku, r.product, r.variation, r.category, r.location, r.unit_selling_price,
-                r.current_stock, r.stock_value_purchase, r.stock_value_sale, r.potential_profit,
-                r.total_unit_sold, r.total_unit_transferred, r.total_unit_adjusted, r.manufacturing_stock
-            ].map((v) => `"${String(v == null ? '' : v).replace(/"/g, '""')}"`).join(','))).join('\n');
-            const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-            const a = document.createElement('a');
-            a.href = URL.createObjectURL(blob);
-            a.download = `stock-report-${new Date().toISOString().slice(0, 10)}.csv`;
-            a.click();
+        document.getElementById('srCsv').addEventListener('click', () => exportReport('csv'));
+        document.getElementById('srExcel').addEventListener('click', () => exportReport('excel'));
+        document.getElementById('srPrint').addEventListener('click', () => exportReport('print'));
+        document.getElementById('srPdf').addEventListener('click', () => exportReport('pdf'));
+        const colBtn = document.getElementById('srColBtn');
+        const colMenu = document.getElementById('srColMenu');
+        colMenu.innerHTML = SR_COLS.map((c) => `<label class="sr-col-opt"><input type="checkbox" data-sr-col="${c.key}" checked> <span>${esc(c.label)}</span></label>`).join('');
+        colMenu.addEventListener('change', (e) => {
+            const key = e.target.getAttribute('data-sr-col');
+            if (!key) return;
+            if (e.target.checked) srHidden.delete(key); else srHidden.add(key);
+            applyColumns();
+        });
+        const showCols = (open) => { colMenu.style.display = open ? 'block' : 'none'; colBtn.setAttribute('aria-expanded', String(open)); };
+        colBtn.addEventListener('click', () => showCols(colMenu.style.display === 'none'));
+        document.addEventListener('click', (e) => {
+            if (!colMenu.parentElement.contains(e.target)) showCols(false);
+            const menu = document.getElementById('srExport');
+            if (!menu.contains(e.target)) menu.removeAttribute('open');
         });
 
         document.addEventListener('DOMContentLoaded', loadReport);
